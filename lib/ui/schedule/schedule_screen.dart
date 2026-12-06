@@ -1,0 +1,959 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/theme.dart';
+import '../../data/providers.dart';
+import '../../data/queries.dart';
+import '../../data/repositories.dart';
+import '../../data/schedule_queries.dart';
+import '../../domain/schedule.dart';
+import '../../schedule/calendar_sync.dart';
+import '../../schedule/phone_calendar.dart';
+import '../common/widgets.dart';
+import 'event_sheet.dart';
+
+const _row = 50.0;
+const _calChrome = 44.0 + 22 + 12; // month head, weekdays, gap under the rows
+const _cardExtent = 182.0; // card 166 + 16 below
+const _headerExtent = 74.0;
+const _phoneGray = Color(0xFFC4C8BF);
+const _soft = Color(0xFF8B9086);
+const _sun = Color(0xFFB8634F);
+const _anim = Duration(milliseconds: 280);
+
+DateTime _today() {
+  final n = DateTime.now();
+  return DateTime(n.year, n.month, n.day);
+}
+
+DateTime _add(DateTime d, int days) => DateTime(d.year, d.month, d.day + days);
+bool _same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+int _daysFromToday(DateTime d) => (d.difference(_today()).inHours / 24).round();
+
+/// Weeks of [d]'s month, Sunday first.
+List<List<DateTime>> _monthRows(DateTime d) {
+  final first = DateTime(d.year, d.month, 1);
+  final start = _add(first, -(first.weekday % 7));
+  final rows = <List<DateTime>>[];
+  for (var r = 0; r < 6; r++) {
+    final row = [for (var c = 0; c < 7; c++) _add(start, r * 7 + c)];
+    if (r > 0 && row.first.month != d.month) break;
+    rows.add(row);
+  }
+  return rows;
+}
+
+/// 일정 tab: D-day card, a week that opens into the month, and the chosen
+/// day's events and todos in a sheet that can be dragged up to fill the screen.
+class ScheduleScreen extends ConsumerStatefulWidget {
+  const ScheduleScreen({super.key, this.day});
+  final DateTime? day;
+  @override
+  ConsumerState<ScheduleScreen> createState() => _ScheduleScreenState();
+}
+
+class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTickerProviderStateMixin {
+  DateTime _sel = _today(), _anchor = _today();
+
+  /// 0: this week, 1: the whole month.
+  late final AnimationController _month = AnimationController(vsync: this, duration: _anim);
+  final _scroll = ScrollController();
+  bool _hasCard = false;
+
+  double? _listDragStart;
+
+  /// The list is being pulled down past the top, opening the month.
+  bool _pulling = false;
+  bool _snapping = false;
+  double _calP0 = 0, _calTop0 = 0, _calDy = 0;
+
+  bool _adding = false;
+  final _todoText = TextEditingController();
+  final _todoFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _sel = _anchor = widget.day ?? _today();
+    _todoFocus.addListener(() {
+      if (!_todoFocus.hasFocus && _adding && _todoText.text.trim().isEmpty) setState(() => _adding = false);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant ScheduleScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.day case final day?) {
+      if (!_same(_sel, day)) _select(day);
+    }
+  }
+
+  @override
+  void dispose() {
+    _month.dispose();
+    _scroll.dispose();
+    _todoText.dispose();
+    _todoFocus.dispose();
+    super.dispose();
+  }
+
+  bool get _open => _month.value > .5;
+  double get _cardH => _hasCard ? _cardExtent : 0;
+  double _calH(double p) => _calChrome + _row + (_monthRows(_anchor).length - 1) * _row * p;
+
+  /// Scroll offset where the list covers the card and the calendar.
+  double get _full => _cardH + _calH(_month.value);
+
+  void _animateScroll(double to) {
+    if (!_scroll.hasClients) return;
+    _snapping = true;
+    _scroll.animateTo(to, duration: _anim, curve: Curves.easeOutCubic).whenComplete(() => _snapping = false);
+  }
+
+  // ── Month open / close ───────────────────────────────────────────────────
+
+  /// Opening pushes the card up out of view; closing brings it back.
+  void _setMonth(bool open) {
+    setState(() => _anchor = _sel);
+    _month.animateTo(open ? 1 : 0, curve: Curves.easeOutCubic);
+    _animateScroll(open ? _cardH : 0);
+  }
+
+  void _calDragStart(DragStartDetails _) {
+    _calP0 = _month.value;
+    _calTop0 = _scroll.offset;
+    _calDy = 0;
+  }
+
+  void _calDragUpdate(DragUpdateDetails d) {
+    _calDy += d.delta.dy;
+    final p = (_calP0 - _calDy / ((_monthRows(_anchor).length - 1) * _row)).clamp(0.0, 1.0);
+    _month.value = p;
+    _scroll.jumpTo(_calP0 < .5 ? _calTop0 + (_cardH - _calTop0) * p : _calTop0 * p);
+  }
+
+  void _calDragEnd(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    _setMonth(
+      v < -400
+          ? true
+          : v > 400
+          ? false
+          : _month.value > (_calP0 > .5 ? .7 : .3),
+    );
+  }
+
+  // ── List sheet: snaps to card+calendar, month only, full screen ─────────
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0) return false;
+    if (n is ScrollStartNotification && n.dragDetails != null) _listDragStart = n.metrics.pixels;
+    // Pulling the list down at the top opens the month and pushes the list down.
+    if (n is OverscrollNotification && n.dragDetails != null && n.overscroll < 0 && _month.value < 1) {
+      _pulling = true;
+      _month.value = (_month.value - n.overscroll / ((_monthRows(_anchor).length - 1) * _row)).clamp(0.0, 1.0);
+    }
+    if (n is ScrollEndNotification && _pulling) {
+      _pulling = false;
+      _listDragStart = null;
+      final open = _month.value > .3;
+      if (open) setState(() => _anchor = _sel);
+      _month.animateTo(open ? 1 : 0, curve: Curves.easeOutCubic);
+      return false;
+    }
+    if (n is ScrollEndNotification && _listDragStart != null && !_snapping) {
+      final start = _listDragStart!, px = n.metrics.pixels, full = _full;
+      _listDragStart = null;
+      if (px < full - .5) {
+        final stops = {0.0, _open ? _cardH : 0.0, full}.toList()..sort();
+        final to = px > start ? stops.firstWhere((t) => t >= px) : stops.lastWhere((t) => t <= px);
+        WidgetsBinding.instance.addPostFrameCallback((_) => _animateScroll(to));
+      }
+    }
+    return false;
+  }
+
+  void _toggleSheet() => _animateScroll(_scroll.offset < _full - 1 ? _full : (_open ? _cardH : 0));
+
+  // ── Selection ────────────────────────────────────────────────────────────
+
+  void _select(DateTime d) => setState(() {
+    _sel = d;
+    _adding = false;
+    if (!_open || d.month != _anchor.month || d.year != _anchor.year) _anchor = d;
+  });
+
+  void _stepCalendar(int dir) => setState(() {
+    if (_open) {
+      _anchor = DateTime(_anchor.year, _anchor.month + dir, 1);
+    } else {
+      _sel = _anchor = _add(_sel, dir * 7);
+    }
+  });
+
+  // ── Actions ──────────────────────────────────────────────────────────────
+
+  void _after(EventSheetResult? r) {
+    if (r == null || !mounted) return;
+    refreshSchedule(ref);
+    toast(context, r.message);
+  }
+
+  Future<void> _newEvent() async => _after(await showEventSheet(context, ref, day: _sel));
+
+  Future<void> _edit(ScheduleItem it) async => _after(await showEventSheet(context, ref, day: _sel, event: it.event));
+
+  /// A Cue event with a script opens that scene's reading; otherwise its edit sheet.
+  Future<void> _openItem(ScheduleItem it) async {
+    if (it.scriptId case final id?) {
+      final s = await ref.read(scriptRepositoryProvider).getScript(id);
+      if (s != null && s.scenes.isNotEmpty) {
+        await ref.read(scriptRepositoryProvider).markOpened(s.id, s.scenes[it.sceneIndex].id);
+        refreshData(ref);
+        if (mounted) context.push('/script/${s.id}/read/${it.sceneIndex}');
+        return;
+      }
+    }
+    await _edit(it);
+  }
+
+  Future<void> _calendarMenu() async {
+    final sync = ref.read(calendarSyncProvider);
+    final name = await sync.savedCalendarName();
+    if (!mounted) return;
+    final pick = await showCueSheet<int>(
+      context,
+      (c) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SheetOption('폰 캘린더에서 받기', icon: 'receive', onTap: () => Navigator.pop(c, 0)),
+          SheetOption('폰 캘린더로 보내기', icon: 'send', last: name == null, onTap: () => Navigator.pop(c, 1)),
+          if (name != null)
+            SheetOption(
+              '보낼 캘린더',
+              icon: 'calendar',
+              last: true,
+              trailing: Text(name, style: cue(13, color: _soft)),
+              onTap: () => Navigator.pop(c, 2),
+            ),
+        ],
+      ),
+    );
+    switch (pick) {
+      case 0:
+        await _receive();
+      case 1:
+        await _send();
+      case 2:
+        await _send(choose: true);
+    }
+  }
+
+  Future<void> _receive() async {
+    try {
+      final n = await ref.read(calendarSyncProvider).receive();
+      if (!mounted) return;
+      refreshSchedule(ref);
+      toast(context, n == null ? '캘린더 권한을 허용해 주세요.' : '폰 캘린더 일정 $n개를 받았어요.');
+    } on CalendarException catch (e) {
+      if (mounted) toast(context, e.message);
+    }
+  }
+
+  Future<void> _send({bool choose = false}) async {
+    final sync = ref.read(calendarSyncProvider);
+    final phone = ref.read(phoneCalendarProvider);
+    try {
+      if (!await phone.requestAccess(write: true)) {
+        if (mounted) toast(context, '캘린더 권한을 허용해 주세요.');
+        return;
+      }
+      final cals = await phone.calendars();
+      if (!mounted) return;
+      if (cals.isEmpty) return toast(context, '일정을 넣을 수 있는 캘린더가 없어요.');
+      var id = await sync.savedCalendarId();
+      if (choose || id == null || !cals.any((c) => c.id == id)) {
+        if (!mounted) return;
+        final c = await showCueSheet<PhoneCalendarInfo>(
+          context,
+          (c) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SheetTitle('보낼 캘린더'),
+              for (var i = 0; i < cals.length; i++)
+                SheetOption(
+                  cals[i].name,
+                  icon: 'calendar',
+                  checked: cals[i].id == id,
+                  last: i == cals.length - 1,
+                  trailing: cals[i].account == cals[i].name
+                      ? null
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(cals[i].account, style: cue(12.5, color: _soft)),
+                        ),
+                  onTap: () => Navigator.pop(c, cals[i]),
+                ),
+            ],
+          ),
+        );
+        if (c == null) return;
+        await sync.saveCalendar(c.id, c.name);
+        id = c.id;
+        if (choose) return;
+      }
+      final n = await sync.send(id);
+      if (!mounted) return;
+      refreshSchedule(ref);
+      toast(
+        context,
+        n == null
+            ? '캘린더 권한을 허용해 주세요.'
+            : n == 0
+            ? '새로 보낼 일정이 없어요.'
+            : '일정 $n개를 보냈어요.',
+      );
+    } on CalendarException catch (e) {
+      if (mounted) toast(context, e.message);
+    }
+  }
+
+  Future<void> _addTodo() async {
+    final text = _todoText.text.trim();
+    if (text.isEmpty) {
+      setState(() => _adding = false);
+      return;
+    }
+    try {
+      await ref.read(scheduleRepositoryProvider).addTodo(dayKey(_sel), text);
+      _todoText.clear();
+      refreshSchedule(ref);
+    } on RepositoryException catch (e) {
+      if (mounted) toast(context, e.message);
+    }
+  }
+
+  Future<void> _toggleTodo(Todo t) async {
+    await ref.read(scheduleRepositoryProvider).setTodoDone(t.id, !t.done);
+    refreshSchedule(ref);
+  }
+
+  Future<void> _todoMenu(Todo t) async {
+    final repo = ref.read(scheduleRepositoryProvider);
+    final pick = await showCueSheet<int>(
+      context,
+      (c) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SheetOption('수정', icon: 'edit', onTap: () => Navigator.pop(c, 0)),
+          SheetOption('삭제', icon: 'trash', last: true, onTap: () => Navigator.pop(c, 1)),
+        ],
+      ),
+    );
+    if (!mounted || pick == null) return;
+    if (pick == 1) {
+      await repo.deleteTodo(t.id);
+    } else {
+      final v = await promptText(context, title: '할 일', initial: t.text);
+      if (v == null) return;
+      try {
+        await repo.renameTodo(t.id, v);
+      } on RepositoryException catch (e) {
+        if (mounted) toast(context, e.message);
+      }
+    }
+    refreshSchedule(ref);
+  }
+
+  // ── Build ────────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    final next = ref.watch(nextCueEventProvider).value;
+    if (_hasCard != (next != null)) {
+      _hasCard = next != null;
+      // Keep the calendar where it was when the card comes or goes above it.
+      final shift = _hasCard ? _cardExtent : -_cardExtent;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo((_scroll.offset + shift).clamp(0.0, _scroll.position.maxScrollExtent));
+      });
+    }
+    return Scaffold(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppHead(
+            title: '일정',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InkWell(
+                  borderRadius: BorderRadius.circular(CueRadius.sm),
+                  onTap: _newEvent,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const CueIcon('plus', size: 18),
+                          const SizedBox(width: 4),
+                          Text('일정', style: cue(14)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                CueIconButton('more', tooltip: '캘린더 메뉴', onPressed: _calendarMenu),
+              ],
+            ),
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) => NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
+                // No stretch at the top: pulling there opens the month instead.
+                child: CustomScrollView(
+                  scrollBehavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+                  controller: _scroll,
+                  physics: const ClampingScrollPhysics(),
+                  slivers: [
+                    if (next != null) SliverToBoxAdapter(child: _ddayCard(next)),
+                    SliverToBoxAdapter(
+                      child: AnimatedBuilder(animation: _month, builder: (context, _) => _calendar()),
+                    ),
+                    SliverPersistentHeader(pinned: true, delegate: _HeaderDelegate(_dayHeader())),
+                    SliverToBoxAdapter(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: math.max(0, box.maxHeight - _headerExtent)),
+                        child: _dayList(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ddayCard(ScheduleItem it) {
+    final d = dayOf(it.day);
+    final n = _daysFromToday(d);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      child: Material(
+        color: CueColors.cream,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _select(d),
+          child: SizedBox(
+            height: 166,
+            child: Stack(
+              children: [
+                Positioned(right: -18, top: -6, width: 150, child: Image.asset('assets/illustrations/clapper.png', excludeFromSemantics: true)),
+                Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        height: 28,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(color: CueColors.ink, borderRadius: BorderRadius.circular(8)),
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text(
+                            n == 0 ? 'D-DAY' : 'D-$n',
+                            style: cue(14, weight: FontWeight.w800, color: CueColors.lime),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 110),
+                        child: Text(
+                          it.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: cue(22, weight: FontWeight.w700, spacing: -0.8),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text('${dayLabel(d)}${it.startMinute == null ? '' : ' ${hhmm(it.startMinute!)}'}', style: cue(13.5, color: const Color(0xFF4F4A3F))),
+                      const Spacer(),
+                      if (it.subIsLink)
+                        Container(
+                          height: 28,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .65), borderRadius: BorderRadius.circular(8)),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const CueIcon('book', size: 14, color: CueColors.deepGreen),
+                              const SizedBox(width: 4),
+                              Text(
+                                it.sub!,
+                                style: cue(12.5, weight: FontWeight.w600, color: CueColors.deepGreen),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _calendar() {
+    final p = _month.value;
+    final rows = _monthRows(_anchor);
+    final items = ref.watch(scheduleRangeProvider((dayKey(rows.first.first), dayKey(rows.last.last)))).value ?? const {};
+    final selRow = math.max(0, rows.indexWhere((r) => r.any((d) => _same(d, _sel))));
+    final shown = p > .5 ? _anchor : _sel;
+    final today = _today();
+    final offToday = p > .5 ? (_anchor.month != today.month || _anchor.year != today.year) : !rows[selRow].any((d) => _same(d, today));
+
+    Widget day(DateTime d) {
+      final list = items[dayKey(d)] ?? const [];
+      final sel = _same(d, _sel), isToday = _same(d, today);
+      final out = d.month != _anchor.month && p > .5;
+      final color = sel
+          ? Colors.white
+          : out
+          ? const Color(0xFFC8CBC3)
+          : d.weekday == DateTime.sunday
+          ? _sun
+          : CueColors.ink;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: sel,
+          label: dayLabel(d),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _select(d),
+            child: Column(
+              children: [
+                const SizedBox(height: 4),
+                Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: sel ? CueColors.ink : null, shape: BoxShape.circle),
+                  child: Text(
+                    '${d.day}',
+                    style: cue(
+                      15.5,
+                      weight: sel
+                          ? FontWeight.w700
+                          : isToday
+                          ? FontWeight.w800
+                          : FontWeight.w400,
+                      color: color,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                SizedBox(
+                  height: 5,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (list.any((i) => i.isCue)) _dot(CueColors.leaf),
+                      if (list.any((i) => i.isCue) && list.any((i) => !i.isCue)) const SizedBox(width: 3),
+                      if (list.any((i) => !i.isCue)) _dot(_phoneGray),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return GestureDetector(
+      onVerticalDragStart: _calDragStart,
+      onVerticalDragUpdate: _calDragUpdate,
+      onVerticalDragEnd: _calDragEnd,
+      child: Container(
+        color: Colors.white,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 44,
+              child: Row(
+                children: [
+                  const SizedBox(width: 16),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(CueRadius.sm),
+                    onTap: () => _setMonth(!_open),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('${shown.year}년 ${shown.month}월', style: cue(17, weight: FontWeight.w700, spacing: -0.5)),
+                          const SizedBox(width: 4),
+                          Transform.rotate(
+                            angle: p * math.pi,
+                            child: const CueIcon('down', size: 16, color: CueColors.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  if (offToday)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 2),
+                      child: OutlinedButton(
+                        onPressed: () => setState(() => _sel = _anchor = today),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 30),
+                          padding: const EdgeInsets.symmetric(horizontal: 11),
+                          side: const BorderSide(color: CueColors.border),
+                          shape: const StadiumBorder(),
+                          foregroundColor: CueColors.ink,
+                        ),
+                        child: Text('오늘', style: cue(12.5, weight: FontWeight.w600)),
+                      ),
+                    ),
+                  CueIconButton('back', tooltip: '이전', size: 18, extent: 40, color: CueColors.muted, onPressed: () => _stepCalendar(-1)),
+                  CueIconButton('arrow', tooltip: '다음', size: 18, extent: 40, color: CueColors.muted, onPressed: () => _stepCalendar(1)),
+                  const SizedBox(width: 8),
+                ],
+              ),
+            ),
+            SizedBox(
+              height: 22,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    for (final (i, w) in const ['일', '월', '화', '수', '목', '금', '토'].indexed)
+                      Expanded(
+                        child: Text(
+                          w,
+                          textAlign: TextAlign.center,
+                          style: cue(12, color: i == 0 ? _sun : _soft),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(
+              height: _row + (rows.length - 1) * _row * p,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minHeight: 0,
+                  maxHeight: rows.length * _row,
+                  child: Transform.translate(
+                    offset: Offset(0, -selRow * _row * (1 - p)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Column(
+                        children: [
+                          for (final r in rows)
+                            SizedBox(
+                              height: _row,
+                              child: Row(children: [for (final d in r) day(d)]),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _dot(Color c) => Container(
+    width: 5,
+    height: 5,
+    decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+  );
+
+  Widget _dayHeader() {
+    final n = _daysFromToday(_sel);
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        boxShadow: [BoxShadow(color: Color(0x2620221F), blurRadius: 24, spreadRadius: -18, offset: Offset(0, -10))],
+      ),
+      child: Column(
+        children: [
+          Semantics(
+            button: true,
+            label: '목록 올리기',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _toggleSheet,
+              child: SizedBox(
+                height: 22,
+                width: double.infinity,
+                child: Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(color: const Color(0xFFD9DCD4), borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 22, right: 10),
+              child: Row(
+                children: [
+                  Text(dayLabel(_sel), style: cue(15.5, weight: FontWeight.w700, spacing: -0.4)),
+                  if (n == 0 || n == 1) ...[const SizedBox(width: 8), Text(n == 0 ? '오늘' : '내일', style: cue(13, color: CueColors.muted))],
+                  const Spacer(),
+                  CueIconButton('back', tooltip: '전날', size: 18, extent: 40, color: CueColors.muted, onPressed: () => _select(_add(_sel, -1))),
+                  CueIconButton('arrow', tooltip: '다음 날', size: 18, extent: 40, color: CueColors.muted, onPressed: () => _select(_add(_sel, 1))),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dayList() {
+    final key = dayKey(_sel);
+    final items = ref.watch(scheduleRangeProvider((key, key))).value?[key] ?? const <ScheduleItem>[];
+    final upcoming = items.isEmpty ? ref.watch(upcomingProvider(key)).value ?? const <ScheduleItem>[] : const <ScheduleItem>[];
+    final todos = ref.watch(todosProvider(key)).value ?? const <Todo>[];
+    final done = todos.where((t) => t.done).length;
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(22, 0, 22, 40),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (items.isNotEmpty)
+            for (final it in items) _eventRow(it, _timeLead(it.startMinute))
+          else if (upcoming.isNotEmpty) ...[_section('다가오는 일정', top: 10), for (final it in upcoming) _eventRow(it, _dateLead(dayOf(it.day)), tail: _dn(it), onTap: () => _select(dayOf(it.day)))],
+          _section('할 일', count: todos.isEmpty ? null : '$done/${todos.length}', top: items.isEmpty && upcoming.isEmpty ? 10 : 26),
+          for (final t in todos) _todoRow(t),
+          _adding ? _todoInput() : _todoAddRow(),
+        ],
+      ),
+    );
+  }
+
+  Widget _section(String title, {String? count, double top = 26}) => Padding(
+    padding: EdgeInsets.only(top: top, bottom: 2),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(title, style: cue(15.5, weight: FontWeight.w700, spacing: -0.4)),
+        if (count != null) ...[const SizedBox(width: 8), Text(count, style: cue(13, color: CueColors.muted))],
+      ],
+    ),
+  );
+
+  Widget _timeLead(int? minute) => SizedBox(
+    width: 42,
+    child: Text(
+      minute == null ? '종일' : hhmm(minute),
+      style: cue(13.5, color: CueColors.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+    ),
+  );
+
+  Widget _dateLead(DateTime d) => SizedBox(
+    width: 42,
+    child: Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '${d.day}',
+            style: cue(15.5, weight: FontWeight.w600),
+          ),
+          TextSpan(
+            text: ' ${const ['월', '화', '수', '목', '금', '토', '일'][d.weekday - 1]}',
+            style: cue(13, color: CueColors.muted),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _dn(ScheduleItem it) => Padding(
+    padding: const EdgeInsets.only(left: 8),
+    child: Text(
+      'D-${_daysFromToday(dayOf(it.day))}',
+      style: cue(13, weight: it.isCue ? FontWeight.w700 : FontWeight.w400, color: it.isCue ? CueColors.deepGreen : CueColors.muted),
+    ),
+  );
+
+  Widget _eventRow(ScheduleItem it, Widget lead, {Widget? tail, VoidCallback? onTap}) => InkWell(
+    onTap: onTap ?? (it.isCue ? () => _openItem(it) : null),
+    onLongPress: it.isCue ? () => _edit(it) : null,
+    child: Container(
+      padding: const EdgeInsets.symmetric(vertical: 13),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: CueColors.line)),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(padding: const EdgeInsets.only(top: 1), child: lead),
+            const SizedBox(width: 12),
+            Container(
+              width: 3,
+              decoration: BoxDecoration(color: it.isCue ? CueColors.lime : _phoneGray, borderRadius: BorderRadius.circular(2)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    it.title,
+                    style: cue(15.5, weight: it.isCue ? FontWeight.w600 : FontWeight.w500, spacing: -0.4, color: it.isCue ? CueColors.ink : const Color(0xFF4A4D47)),
+                  ),
+                  if (it.sub case final sub?) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      sub,
+                      style: cue(13, weight: it.subIsLink ? FontWeight.w600 : FontWeight.w400, color: it.subIsLink ? CueColors.deepGreen : CueColors.muted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (tail != null) Center(child: tail) else if (it.isCue) const Center(child: CueIcon('arrow', size: 14, color: _soft)),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  static Widget _check(bool done) => Container(
+    width: 22,
+    height: 22,
+    decoration: BoxDecoration(
+      color: done ? CueColors.ink : null,
+      borderRadius: BorderRadius.circular(7),
+      border: done ? null : Border.all(color: CueColors.border, width: 1.5),
+    ),
+    child: done ? const Center(child: CueIcon('check', size: 14, color: Colors.white, strokeWidth: 2.6)) : null,
+  );
+
+  Widget _todoRow(Todo t) => Semantics(
+    checked: t.done,
+    child: InkWell(
+      onTap: () => _toggleTodo(t),
+      onLongPress: () => _todoMenu(t),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: CueColors.line)),
+        ),
+        child: Row(
+          children: [
+            _check(t.done),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                t.text,
+                style: cue(15, spacing: -0.3, color: t.done ? _soft : CueColors.ink, decoration: t.done ? TextDecoration.lineThrough : null).copyWith(decorationColor: _soft),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _todoAddRow() => InkWell(
+    onTap: () => setState(() => _adding = true),
+    child: SizedBox(
+      height: 48,
+      child: Row(
+        children: [
+          const SizedBox(
+            width: 22,
+            child: Center(child: CueIcon('plus', size: 18, color: CueColors.muted)),
+          ),
+          const SizedBox(width: 12),
+          Text('할 일', style: cue(15, color: CueColors.muted)),
+        ],
+      ),
+    ),
+  );
+
+  Widget _todoInput() => SizedBox(
+    height: 48,
+    child: Row(
+      children: [
+        _check(false),
+        const SizedBox(width: 12),
+        Expanded(
+          child: TextField(
+            controller: _todoText,
+            focusNode: _todoFocus,
+            autofocus: true,
+            style: cue(15, spacing: -0.3),
+            textInputAction: TextInputAction.done,
+            inputFormatters: [LengthLimitingTextInputFormatter(Todo.maxLength)],
+            decoration: InputDecoration.collapsed(
+              hintText: '할 일',
+              hintStyle: cue(15, color: const Color(0xFF9A9E96)),
+            ),
+            onEditingComplete: _addTodo,
+            onTapOutside: (_) => _todoFocus.unfocus(),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _HeaderDelegate extends SliverPersistentHeaderDelegate {
+  _HeaderDelegate(this.child);
+  final Widget child;
+
+  @override
+  double get minExtent => _headerExtent;
+  @override
+  double get maxExtent => _headerExtent;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => SizedBox.expand(child: child);
+
+  @override
+  bool shouldRebuild(_HeaderDelegate old) => true;
+}

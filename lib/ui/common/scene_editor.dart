@@ -1,0 +1,100 @@
+import 'package:flutter/material.dart';
+
+import '../../app/theme.dart';
+import '../../scenes/boundaries.dart';
+import 'widgets.dart';
+
+/// Dashed scene boundaries between paragraphs (design 5.3). Used by import and
+/// by "씬 다시 나누기".
+class SceneEditor extends StatelessWidget {
+  const SceneEditor({super.key, required this.paragraphs, required this.boundaries, required this.onChanged, this.header});
+  final List<String> paragraphs;
+  final List<Boundary> boundaries;
+  final ValueChanged<List<Boundary>> onChanged;
+  final Widget? header;
+
+  void _apply(BuildContext context, BoundaryResult r) {
+    switch (r) {
+      case BoundaryOk(:final boundaries):
+        onChanged(boundaries);
+      case BoundaryFail(:final error):
+        toast(context, error.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final starts = {for (var k = 0; k < boundaries.length; k++) boundaries[k].start: k};
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
+      itemCount: paragraphs.length + 1,
+      itemBuilder: (context, row) {
+        if (row == 0) return header ?? const SizedBox.shrink();
+        final i = row - 1;
+        final k = starts[i];
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (k != null) _boundaryRow(context, k) else if (i > 0) _gap(context, i),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Text(paragraphs[i], style: cue(13.5, height: 1.65, color: const Color(0xFF3B3E39))),
+          ),
+        ]);
+      },
+    );
+  }
+
+  // .boundary: dashed rule, scene number badge, name, move/delete.
+  Widget _boundaryRow(BuildContext context, int k) {
+    final b = boundaries[k];
+    final n = paragraphs.length;
+    final canUp = k > 0 && b.start - 1 > boundaries[k - 1].start;
+    final canDown = k > 0 && b.start + 1 < (k + 1 < boundaries.length ? boundaries[k + 1].start : n);
+    return Padding(
+      padding: EdgeInsets.only(top: k == 0 ? 4 : 10, bottom: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (k > 0) const Padding(padding: EdgeInsets.only(bottom: 10), child: DashedRule()),
+        Row(children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+            decoration: BoxDecoration(color: CueColors.green, borderRadius: BorderRadius.circular(6)),
+            child: Text('씬 ${(k + 1).toString().padLeft(2, '0')}', style: cue(11, weight: FontWeight.w600, color: CueColors.deepGreen)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: InkWell(
+              onTap: () async {
+                final v = await promptText(context, title: '씬 이름', initial: b.name);
+                if (v != null && context.mounted) _apply(context, BoundaryOps.rename(boundaries, k, v));
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 36),
+                child: Row(children: [
+                  Flexible(child: Text(b.name, overflow: TextOverflow.ellipsis, style: cue(15, weight: FontWeight.w600))),
+                  const SizedBox(width: 5),
+                  const CueIcon('edit', size: 14, color: CueColors.muted),
+                ]),
+              ),
+            ),
+          ),
+          if (k > 0) ...[
+            CueIconButton('up', tooltip: '경계를 위로', size: 17, extent: 40, onPressed: canUp ? () => _apply(context, BoundaryOps.move(boundaries, k, -1, n)) : null),
+            CueIconButton('down', tooltip: '경계를 아래로', size: 17, extent: 40, onPressed: canDown ? () => _apply(context, BoundaryOps.move(boundaries, k, 1, n)) : null),
+            CueIconButton('close', tooltip: '경계 삭제', size: 17, extent: 40, onPressed: () => _apply(context, BoundaryOps.remove(boundaries, k))),
+          ],
+        ]),
+      ]),
+    );
+  }
+
+  // .gap: tap between paragraphs to start a new scene there.
+  Widget _gap(BuildContext context, int i) => Semantics(
+        button: true,
+        label: '여기서 씬 나누기',
+        child: InkWell(
+          onTap: () => _apply(context, BoundaryOps.add(boundaries, i, paragraphs.length)),
+          child: SizedBox(
+            height: 16,
+          ),
+        ),
+      );
+}

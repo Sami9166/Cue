@@ -1,0 +1,62 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+/// Line icons from prototype/index.html (<symbol> set): 1.6 stroke, round caps.
+const _paths = <String, String>{
+  'plus': '<path d="M12 5v14M5 12h14"/>',
+  'arrow': '<path d="m9 5 7 7-7 7"/>',
+  'back': '<path d="m15 5-7 7 7 7"/>',
+  'up': '<path d="m6 15 6-6 6 6"/>',
+  'down': '<path d="m6 9 6 6 6-6"/>',
+  'close': '<path d="m6 6 12 12M18 6 6 18"/>',
+  'more': '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  'search': '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+  'book': '<path d="M12 5C8 2 4 3 3 4v15c3-2 6-2 9 0 3-2 6-2 9 0V4c-3-2-6-2-9 1Zm0 0v14"/>',
+  'note': '<path d="M14 3H5v18h14V8Zm0 0v5h5M8 12h8M8 16h5"/>',
+  'comment': '<path d="M20 4H4v13h4v4l5-4h7ZM8 8h8M8 12h5"/>',
+  'highlight': '<path d="m14 4 6 6-8 8H8v-4ZM8 14l-4 4v2h6M4 22h16"/>',
+  'restart': '<path d="M6 5v14M19 5 9 12l10 7Z"/>',
+  'camera': '<rect x="3" y="6" width="13" height="13" rx="2"/><path d="m16 10 5-3v11l-5-3"/>',
+  'home': '<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3Z"/>',
+  'play': '<path d="m6 3 15 9-15 9Z"/>',
+  'pause': '<path d="M7 4h3v16H7zM14 4h3v16h-3z"/>',
+  'star': '<path d="m12 3 2.8 5.6 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.5l6.2-.9Z"/>',
+  'share': '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
+  'file': '<path d="M14 3H6v18h12V7Zm0 0v4h4"/>',
+  'edit': '<path d="M4 20h4L19 9l-4-4L4 16Zm9-13 4 4"/>',
+  'trash': '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  'sound': '<path d="M4 9v6h4l5 4V5L8 9ZM16 9a4 4 0 0 1 0 6"/>',
+  'gallery': '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  'sparkle': '<path d="M10 6Q11 13 18 14Q11 15 10 22Q9 15 2 14Q9 13 10 6Z"/><path d="M18 2Q18.5 5.5 22 6Q18.5 6.5 18 10Q17.5 6.5 14 6Q17.5 5.5 18 2Z"/>',
+  'switch': '<path d="M4 7h13l-3-3M20 17H7l3 3"/>',
+  'calendar': '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  'receive': '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  'send': '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
+  'check': '<path d="m5 12.5 4.2 4L19 7"/>',
+};
+
+/// Icons that are always drawn as solid shapes.
+const _solid = {'sparkle'};
+
+class CueIcon extends StatelessWidget {
+  const CueIcon(this.name, {super.key, this.size = 22, this.color, this.filled = false, this.strokeWidth = 1.6});
+  final String name;
+  final double size;
+  final Color? color;
+
+  /// Solid shape (play, pause, filled star) instead of an outline.
+  final bool filled;
+  final double strokeWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? IconTheme.of(context).color ?? DefaultTextStyle.of(context).style.color ?? Colors.black;
+    final paint = filled || _solid.contains(name) ? 'fill="currentColor" stroke="none"' : 'fill="none" stroke="currentColor" stroke-width="$strokeWidth" stroke-linecap="round" stroke-linejoin="round"';
+    final svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g $paint>${_paths[name]}</g></svg>';
+    return SizedBox(
+      width: size,
+      height: size,
+      child: SvgPicture.string(svg, width: size, height: size, theme: SvgTheme(currentColor: c)),
+    );
+  }
+}

@@ -1,0 +1,65 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'router.dart';
+import 'theme.dart';
+import '../data/providers.dart';
+import '../schedule/dday_reminders.dart';
+
+class CueApp extends ConsumerStatefulWidget {
+  const CueApp({super.key});
+
+  @override
+  ConsumerState<CueApp> createState() => _CueAppState();
+}
+
+class _CueAppState extends ConsumerState<CueApp> with WidgetsBindingObserver {
+  late final DdayReminders _reminders;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _reminders = ref.read(ddayRemindersProvider);
+    _reminders.listenForOpen(_openReminder);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_resume());
+    });
+  }
+
+  Future<void> _openReminder() async {
+    final day = await _reminders.takeOpenedDay();
+    if (mounted && day != null) ref.read(routerProvider).go('/schedule?day=$day');
+  }
+
+  Future<void> _resume() async {
+    await _openReminder();
+    if (mounted) await _reminders.sync(ref.read(scheduleRepositoryProvider));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_resume());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _reminders.stopListening();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp.router(
+    title: 'Cue',
+    debugShowCheckedModeBanner: false,
+    theme: cueTheme(),
+    routerConfig: ref.watch(routerProvider),
+    locale: const Locale('ko'),
+    supportedLocales: const [Locale('ko'), Locale('en')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  );
+}

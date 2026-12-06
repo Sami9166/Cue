@@ -1,0 +1,700 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Cue SQL — written by the project owner. Only SQL lives in this file.
+//
+// The Dart around it (lib/data/sqlite/sqlite_repositories.dart) runs these
+// strings with sqflite and turns rows into app objects. It relies on two
+// things per query:
+//   • Params: the `?` placeholders, filled in the order written above it.
+//   • Columns: SELECT queries must return the column names written above it
+//     (use `AS` if your column is named differently).
+// An empty string means "not written yet"; the app stops with the query's
+// name if it ever reaches one.
+//
+// Value types:
+//   ids         TEXT (UUID made by the app)
+//   times       INTEGER, epoch milliseconds
+//   booleans    INTEGER 0 or 1
+//   start/end   INTEGER UTF-16 offsets into paragraphs.text, end exclusive
+//
+// Things the data must keep true (design doc section 6):
+//   • Deleting a script removes everything under it: paragraphs, scenes,
+//     highlights, memos, takes, the lines of those takes, take notes.
+//   • Paragraph and scene order is their `seq`, from 0.
+//   • `paragraphs.picked`: the line is picked for practice in its scene.
+//   • A take shot without a script (free shooting) has NULL script_id and
+//     scene_id. Each take remembers the paragraphs picked when it was shot
+//     (take lines, in order).
+//   • Scenes are updated in place when re-split; only removed scenes are
+//     deleted, and the app moves their takes to the previous scene first.
+//   • The app turns on `PRAGMA foreign_keys = ON` for every connection.
+//   • Leave scenes.seq without a UNIQUE constraint: re-splitting updates rows
+//     one by one, so two scenes can briefly share a seq inside the transaction.
+//   • Schedule days are TEXT 'YYYY-MM-DD' (sorts as a string). start_minute
+//     is minutes after midnight, NULL for an all-day event.
+//   • Deleting a script keeps its events but clears their script_id and
+//     scene_id (ON DELETE SET NULL works). A deleted scene clears scene_id.
+//   • phone_events is a copy of the phone calendar, replaced as a whole on
+//     every 받기. Nothing points at it.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Schema ──────────────────────────────────────────────────────────────────
+
+/// Bump this when tables change, and add the steps to [migrations].
+const schemaVersion = 1;
+
+/// Run in order on a brand-new database (CREATE TABLE, CREATE INDEX, ...).
+const createTables = <String>[
+  '''
+    CREATE TABLE scripts (
+        id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL,
+        source_name TEXT NOT NULL,
+        source_format TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        last_opened_at INTEGER,
+        last_scene_id TEXT,
+        display_mode INTEGER NOT NULL DEFAULT 0, -- 0 visible, 1 hidden, 2 first word only
+        hide_notes INTEGER NOT NULL DEFAULT 0
+    )
+    ''',
+  '''
+    CREATE TABLE paragraphs (
+        id TEXT PRIMARY KEY NOT NULL,
+        script_id TEXT NOT NULL REFERENCES scripts(id) ON DELETE CASCADE,
+        seq INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        picked INTEGER NOT NULL DEFAULT 0
+    )
+    ''',
+  '''
+    CREATE TABLE scenes (
+        id TEXT PRIMARY KEY NOT NULL,
+        script_id TEXT NOT NULL REFERENCES scripts(id) ON DELETE CASCADE,
+        seq INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        start_paragraph_id TEXT NOT NULL REFERENCES paragraphs(id) ON DELETE CASCADE
+    )
+    ''',
+  '''
+    CREATE TABLE highlights (
+        id TEXT PRIMARY KEY NOT NULL,
+        script_id TEXT NOT NULL REFERENCES scripts(id) ON DELETE CASCADE,
+        paragraph_id TEXT NOT NULL REFERENCES paragraphs(id) ON DELETE CASCADE,
+        start INTEGER NOT NULL,
+        end INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+    )
+    ''',
+  '''
+    CREATE TABLE memos (
+        id TEXT PRIMARY KEY NOT NULL,
+        script_id TEXT NOT NULL REFERENCES scripts(id) ON DELETE CASCADE,
+        paragraph_id TEXT NOT NULL REFERENCES paragraphs(id) ON DELETE CASCADE,
+        start INTEGER NOT NULL,
+        end INTEGER NOT NULL,
+        quote TEXT NOT NULL,
+        body TEXT NOT NULL,
+        remind_before_shoot INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    )
+    ''',
+  '''
+    CREATE TABLE takes (
+        id TEXT PRIMARY KEY NOT NULL,
+        script_id TEXT REFERENCES scripts(id) ON DELETE CASCADE,
+        scene_id TEXT REFERENCES scenes(id) ON DELETE CASCADE,
+        take_no INTEGER NOT NULL,
+        file_name TEXT NOT NULL,
+        media_uri TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL,
+        is_best INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+    )
+    ''',
+  '''
+    CREATE TABLE take_lines (
+        take_id TEXT NOT NULL REFERENCES takes(id) ON DELETE CASCADE,
+        seq INTEGER NOT NULL,
+        paragraph_id TEXT NOT NULL REFERENCES paragraphs(id) ON DELETE CASCADE,
+        PRIMARY KEY (take_id, seq)
+    )
+    ''',
+  '''
+    CREATE TABLE take_notes (
+        id TEXT PRIMARY KEY NOT NULL,
+        take_id TEXT NOT NULL REFERENCES takes(id) ON DELETE CASCADE,
+        position_ms INTEGER NOT NULL,
+        body TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+    )
+    ''',
+  '''
+    CREATE TABLE events (
+        id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL,
+        day TEXT NOT NULL,
+        start_minute INTEGER,
+        place TEXT,
+        scene_id TEXT REFERENCES scenes(id) ON DELETE SET NULL,
+        script_id TEXT REFERENCES scripts(id) ON DELETE SET NULL,
+        phone_event_id TEXT,
+        sent_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    )
+    ''',
+  '''
+    CREATE TABLE todos(
+        id TEXT PRIMARY KEY NOT NULL,
+        day TEXT NOT NULL,
+        text TEXT NOT NULL,
+        done INTEGER NOT NULL DEFAULT 0,
+        seq INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+    )
+    ''',
+  '''
+    CREATE TABLE phone_events(
+        id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL,
+        day TEXT NOT NULL,
+        start_minute INTEGER,
+        place TEXT
+    )
+    ''',
+  // pending phone deletes: phone calendar events for deletion on the next sync(Only events created by this application)
+  '''
+    CREATE TABLE pending_phone_deletes(
+        phone_event_id TEXT PRIMARY KEY
+    )
+    ''',
+];
+
+/// `migrations[v]` runs when upgrading from version v to v + 1.
+const migrations = <int, List<String>>{};
+
+// ── Scripts ─────────────────────────────────────────────────────────────────
+
+/// Params: id, title, source_name, source_format, created_at, display_mode, hide_notes
+const insertScript = '''
+        INSERT INTO scripts (
+            id,
+            title,
+            source_name,
+            source_format,
+            created_at,
+            display_mode,
+            hide_notes    
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    ''';
+
+/// Params: id, script_id, seq, text, picked
+const insertParagraph = '''
+        INSERT INTO paragraphs (
+            id,
+            script_id,
+            seq,
+            text,
+            picked    
+        )
+        VALUES (?, ?, ?, ?, ?)
+    ''';
+
+/// Params: id, script_id, seq, name, start_paragraph_id
+const insertScene = '''
+        INSERT INTO scenes (
+            id,
+            script_id,
+            seq,
+            name,
+            start_paragraph_id    
+        )
+        VALUES (?, ?, ?, ?, ?)
+    ''';
+
+/// Params: none
+/// Columns: id, title, created_at, last_opened_at, scene_count, memo_count, take_count
+/// Order: last_opened_at newest first; never-opened scripts after them, created_at newest first.
+/// Created, opened => milliseconds passed from 1970-01-01
+const selectScriptList = '''
+        SELECT id, title, source_name, source_format, created_at, last_opened_at, last_scene_id, display_mode, hide_notes,
+        (SELECT COUNT(*) FROM scenes sc WHERE scr.id = sc.script_id) AS scene_count,
+        (SELECT COUNT(*) FROM memos m WHERE scr.id = m.script_id) AS memo_count,
+        (SELECT COUNT(*) FROM takes t WHERE scr.id = t.script_id) AS take_count
+        FROM scripts scr
+        ORDER BY last_opened_at DESC, created_at DESC
+    ''';
+
+/// Params: id
+/// Columns: id, title, source_name, source_format, created_at, last_opened_at,
+///          last_scene_id, display_mode, hide_notes
+const selectScript = '''
+        SELECT id, title, source_name, source_format, created_at, last_opened_at, last_scene_id, display_mode, hide_notes
+        FROM scripts
+        WHERE id = ?
+    ''';
+
+/// Params: script_id
+/// Columns: id, seq, text, picked   — ordered by seq
+const selectParagraphs = '''
+        SELECT id, seq, text, picked
+        FROM paragraphs
+        WHERE script_id = ?
+        ORDER BY seq
+    ''';
+
+/// Params: script_id
+/// Columns: id, seq, name, start_paragraph_id   — ordered by seq
+const selectScenes = '''
+        SELECT id, seq, name, start_paragraph_id
+        FROM scenes
+        WHERE script_id = ?
+        ORDER BY seq
+    ''';
+
+/// Params: title, id
+const updateScriptTitle = '''
+        UPDATE scripts
+        SET title = ?
+        WHERE id = ?
+    ''';
+
+/// Each statement gets one param: the script id. Run in order inside one
+/// transaction. With ON DELETE CASCADE this can be a single DELETE.
+const deleteScript = '''
+        DELETE FROM scripts WHERE id = ?
+    ''';
+
+/// Params: seq, name, start_paragraph_id, id
+const updateScene = '''
+        UPDATE scenes
+        SET seq = ?, name = ?, start_paragraph_id = ?
+        WHERE id = ?
+    ''';
+
+/// Params: id
+const deleteScene = '''
+        DELETE FROM scenes WHERE id = ?
+    ''';
+
+/// Params: picked, id
+const updatePicked = '''
+        UPDATE paragraphs
+        SET picked = ?
+        WHERE id = ?
+    ''';
+
+/// Params: display_mode, hide_notes, id
+const updateToggles = '''
+        UPDATE scripts
+        SET display_mode = ?, hide_notes = ?
+        WHERE id = ?
+    ''';
+
+/// Params: last_opened_at, last_scene_id, id
+const updateOpened = '''
+        UPDATE scripts
+        SET last_opened_at = ?, last_scene_id = ?
+        WHERE id = ?
+    ''';
+
+// ── Highlights and memos ────────────────────────────────────────────────────
+
+/// Params: script_id
+/// Columns: id, script_id, paragraph_id, start, end, created_at
+const selectHighlights = '''
+        SELECT id, script_id, paragraph_id, start, end, created_at
+        FROM highlights
+        WHERE script_id = ?
+    ''';
+
+/// Params: id, script_id, paragraph_id, start, end, created_at
+const insertHighlight = '''
+        INSERT INTO highlights (
+            id,
+            script_id,
+            paragraph_id,
+            start,
+            end,
+            created_at    
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+    ''';
+
+/// Params: id
+const deleteHighlight = '''
+        DELETE FROM highlights WHERE id = ?
+    ''';
+
+/// Params: script_id
+/// Columns: id, script_id, paragraph_id, start, end, quote, body,
+///          remind_before_shoot, created_at, updated_at
+const selectMemos = '''
+        SELECT id, script_id, paragraph_id, start, end, quote, body, remind_before_shoot, created_at, updated_at
+        FROM memos
+        WHERE script_id = ?
+    ''';
+
+/// Params: limit
+/// Columns: same as [selectMemos]   — across all scripts, updated_at newest first
+const selectRecentMemos = '''
+        SELECT id, script_id, paragraph_id, start, end, quote, body, remind_before_shoot, created_at, updated_at
+        FROM memos
+        ORDER BY updated_at DESC, created_at DESC
+        LIMIT ?
+    ''';
+
+/// Params: id, script_id, paragraph_id, start, end, quote, body,
+///         remind_before_shoot, created_at, updated_at
+const insertMemo = '''
+        INSERT INTO memos (
+            id,
+            script_id,
+            paragraph_id,
+            start,
+            end,
+            quote,
+            body,
+            remind_before_shoot,
+            created_at,
+            updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ''';
+
+/// Params: body, remind_before_shoot, updated_at, id
+const updateMemo = '''
+        UPDATE memos
+        SET body = ?, remind_before_shoot = ?, updated_at = ?
+        WHERE id = ?
+    ''';
+
+/// Params: id
+const deleteMemo = '''
+        DELETE FROM memos WHERE id = ?
+    ''';
+
+// ── Takes and take notes ────────────────────────────────────────────────────
+
+/// Params: id
+/// Columns: id, script_id, scene_id, take_no, file_name, media_uri,
+///          duration_ms, is_best, created_at   (script_id, scene_id may be NULL)
+const selectTake = '''
+        SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at
+        FROM takes
+        WHERE id = ?
+    ''';
+
+/// Params: scene_id
+/// Columns: same as [selectTake]   — take_no ascending
+const selectTakesForScene = '''
+        SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at
+        FROM takes
+        WHERE scene_id = ?
+        ORDER BY take_no ASC
+    ''';
+
+/// Params: script_id
+/// Columns: same as [selectTake]
+const selectTakesForScript = '''
+        SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at
+        FROM takes
+        WHERE script_id = ?
+    ''';
+
+/// Params: limit
+/// Columns: same as [selectTake]   — all takes including free ones, created_at newest first
+const selectRecentTakes = '''
+        SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at
+        FROM takes
+        ORDER BY created_at DESC
+        LIMIT ?
+    ''';
+
+/// Params: scene_id 
+/// Columns: max_no
+const selectMaxTakeNo = '''
+        SELECT MAX(take_no) AS max_no
+        FROM takes
+        WHERE scene_id IS ?
+    ''';
+
+/// Params: id, script_id, scene_id, take_no, file_name, media_uri,
+///         duration_ms, is_best, created_at   (script_id, scene_id may be NULL)
+const insertTake = '''
+        INSERT INTO takes (
+            id,
+            script_id,
+            scene_id,
+            take_no,
+            file_name,
+            media_uri,
+            duration_ms,
+            is_best,
+            created_at    
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ''';
+
+/// Params: take_id, seq, paragraph_id   — one row per line picked when the take was shot
+const insertTakeLine = '''
+        INSERT INTO take_lines (
+            take_id,
+            seq,
+            paragraph_id   
+        )
+        VALUES (?, ?, ?)
+    ''';
+
+/// Params: take_id
+/// Columns: paragraph_id   — ordered by seq
+const selectTakeLines = '''
+        SELECT paragraph_id
+        FROM take_lines
+        WHERE take_id = ?
+        ORDER BY seq
+    ''';
+
+/// Params: is_best, id
+const updateTakeBest = '''
+        UPDATE takes
+        SET is_best = ?
+        WHERE id = ?
+    ''';
+
+/// delete take with its lines and memos(DELETE ON CASCADE)
+/// Params: id
+const deleteTake = '''
+    DELETE FROM takes WHERE id = ?
+    ''';
+
+/// Params: scene_id — id, take_no ascending
+const selectTakeNumbersForScene = '''
+        SELECT id, take_no
+        FROM takes
+        WHERE scene_id = ?
+        ORDER BY take_no ASC, created_at ASC, id ASC
+    ''';
+
+/// Params: scene_id, take_no, id
+const updateTakeSceneAndNumber = '''
+        UPDATE takes
+        SET scene_id = ?, take_no = ?
+        WHERE id = ?
+    ''';
+
+/// Params: take_id
+/// Columns: id, take_id, position_ms, body, created_at   — position_ms ascending
+const selectNotes = '''
+        SELECT id, take_id, position_ms, body, created_at
+        FROM take_notes
+        WHERE take_id = ?
+        ORDER BY position_ms ASC
+    ''';
+
+/// Params: limit
+/// Columns: same as [selectNotes]   — across all takes, created_at newest first
+const selectRecentNotes = '''
+        SELECT id, take_id, position_ms, body, created_at
+        FROM take_notes
+        ORDER BY created_at DESC
+        LIMIT ?
+    ''';
+
+/// Params: id, take_id, position_ms, body, created_at
+const insertNote = '''
+        INSERT INTO take_notes (
+            id,
+            take_id,
+            position_ms,
+            body,
+            created_at
+        )
+        VALUES (?, ?, ?, ?, ?)
+    ''';
+
+/// Params: body, id
+const updateNote = '''
+        UPDATE take_notes
+        SET body = ?
+        WHERE id = ?
+    ''';
+
+/// Params: id
+const deleteNote = '''
+        DELETE FROM take_notes WHERE id = ?
+    ''';
+
+// ── Schedule: Cue events, todos, phone calendar copy ───────────────────────
+
+/// Params: from_day, to_day   (inclusive)
+/// Columns: id, title, day, start_minute, place, script_id, scene_id,
+///          phone_event_id, sent_at, created_at, updated_at
+///          (start_minute, place, script_id, scene_id, phone_event_id, sent_at may be NULL)
+/// Order: day, then all-day (start_minute NULL) first, then start_minute.
+/// sqlite => NULL first
+const selectEventsBetween = '''
+        SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, sent_at, created_at, updated_at
+        FROM events
+        WHERE day BETWEEN ? AND ?
+        ORDER BY day ASC, start_minute ASC
+    ''';
+
+/// Params: none
+/// Columns, order: same as [selectEventsBetween]
+const selectAllEvents = '''
+        SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, sent_at, created_at, updated_at
+        FROM events
+        ORDER BY day ASC, start_minute ASC
+    ''';
+
+/// Params: id
+/// Columns: same as [selectEventsBetween]
+const selectEvent = '''
+        SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, sent_at, created_at, updated_at
+        FROM events
+        WHERE id = ?
+        ORDER BY day ASC, start_minute ASC
+    ''';
+
+/// Params: day
+/// Columns: same as [selectEventsBetween]   — the first event with day >= ?, in the same order; at most 1 row
+const selectNextEvent = '''
+        SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, sent_at, created_at, updated_at
+        FROM events
+        WHERE day >= ?
+        ORDER BY day ASC, start_minute ASC
+        LIMIT 1
+    ''';
+
+/// Params: id, title, day, start_minute, place, script_id, scene_id, created_at, updated_at
+const insertEvent = '''
+        INSERT INTO events (
+            id,
+            title,
+            day,
+            start_minute,
+            place,
+            script_id,
+            scene_id,
+            created_at,
+            updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ''';
+
+/// Params: title, day, start_minute, place, script_id, scene_id, updated_at, id
+const updateEvent = '''
+        UPDATE events
+        SET title = ?, day = ?, start_minute = ?, place = ?, script_id = ?, scene_id = ?, updated_at = ?
+        WHERE id = ?
+    ''';
+
+/// Params: phone_event_id, sent_at, id
+const updateEventSent = '''
+        UPDATE events
+        SET phone_event_id = ?, sent_at = ?
+        WHERE id = ?
+    ''';
+
+/// Params: id
+const deleteEvent = '''
+        DELETE FROM events WHERE id = ?
+    ''';
+
+/// Params: phone_event_id   — a phone copy to delete on the next 보내기
+const insertPendingPhoneDelete = '''
+        INSERT OR IGNORE INTO pending_phone_deletes (
+            phone_event_id
+        )
+        VALUES (?)
+    ''';
+
+/// Params: none
+/// Columns: phone_event_id
+const selectPendingPhoneDeletes = '''
+        SELECT phone_event_id
+        FROM pending_phone_deletes
+    ''';
+
+/// Params: phone_event_id
+const deletePendingPhoneDelete = '''
+        DELETE FROM pending_phone_deletes WHERE phone_event_id = ?
+    ''';
+
+/// Params: from_day, to_day   (inclusive)
+/// Columns: id, title, day, start_minute, place   — same order as [selectEventsBetween]
+const selectPhoneEventsBetween = '''
+        SELECT id, title, day, start_minute, place
+        FROM phone_events
+        WHERE day BETWEEN ? AND ?
+        ORDER BY day ASC, start_minute ASC
+    ''';
+
+/// Params: none   — empties phone_events before a new 받기 is stored
+const deletePhoneEvents = '''
+        DELETE FROM phone_events
+    ''';
+
+/// Params: id, title, day, start_minute, place
+const insertPhoneEvent = '''
+        INSERT INTO phone_events (
+            id,
+            title,
+            day,
+            start_minute,
+            place
+        )
+        VALUES (?, ?, ?, ?, ?)
+    ''';
+
+/// Params: day
+/// Columns: id, day, text, done, seq, created_at   — seq ascending
+const selectTodos = '''
+        SELECT id, day, text, done, seq, created_at
+        FROM todos
+        WHERE day = ?
+        ORDER BY seq
+    ''';
+
+/// Params: day
+/// Columns: max_seq   — the highest seq on that day, NULL when there is none
+const selectMaxTodoSeq = '''
+        SELECT MAX(seq) AS max_seq
+        FROM todos
+        WHERE day = ?
+    ''';
+
+/// Params: id, day, text, done, seq, created_at
+const insertTodo = '''
+        INSERT INTO todos (
+            id,
+            day,
+            text,
+            done,
+            seq,
+            created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+    ''';
+
+/// Params: done, id
+const updateTodoDone = '''
+        UPDATE todos
+        SET done = ?
+        WHERE id = ?
+    ''';
+
+/// Params: text, id
+const updateTodoText = '''
+        UPDATE todos
+        SET text = ?
+        WHERE id = ?
+    ''';
+
+/// Params: id
+const deleteTodo = '''
+        DELETE FROM todos WHERE id = ?
+    ''';
