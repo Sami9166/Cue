@@ -1,3 +1,4 @@
+import 'package:device_calendar_plus/device_calendar_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,9 +31,10 @@ class PhoneInstance {
   PhoneEvent toEvent() => PhoneEvent(id: '$eventId@$day@${startMinute ?? ''}', title: title, day: day, startMinute: startMinute, place: place);
 }
 
-/// The phone calendar. Android implementation: `CueCalendar.kt` on channel `cue/calendar`.
+/// The phone calendar, on Android and iOS through `device_calendar_plus`.
 abstract interface class PhoneCalendar {
-  /// Asks for READ_CALENDAR, plus WRITE_CALENDAR when [write]. False when refused.
+  /// Asks for calendar access. [write] is kept for callers; both platforms
+  /// grant reading and writing together. False when refused.
   Future<bool> requestAccess({required bool write});
 
   /// Calendars that accept new events.
@@ -52,12 +54,14 @@ abstract interface class PhoneCalendar {
   Future<void> delete(String eventId);
 }
 
-class ChannelPhoneCalendar implements PhoneCalendar {
-  static const _ch = MethodChannel('cue/calendar');
+class PluginPhoneCalendar implements PhoneCalendar {
+  DeviceCalendar get _cal => DeviceCalendar.instance;
 
-  Future<T> _call<T>(String method, [Map<String, Object?> args = const {}]) async {
+  Future<T> _guard<T>(Future<T> Function() body) async {
     try {
-      return (await _ch.invokeMethod<T>(method, args)) as T;
+      return await body();
+    } on DeviceCalendarException catch (e) {
+      throw CalendarException(e.message);
     } on PlatformException catch (e) {
       throw CalendarException(e.message ?? e.code);
     } on MissingPluginException {
@@ -65,56 +69,81 @@ class ChannelPhoneCalendar implements PhoneCalendar {
     }
   }
 
-  /// All-day: UTC midnight of the day. Timed: local wall time.
-  static Map<String, Object?> _payload(CueEvent e) {
+  /// Timed events last an hour; all-day events cover their one day.
+  static (DateTime, DateTime) _span(CueEvent e) {
     final d = dayOf(e.day);
-    final start = e.startMinute == null ? DateTime.utc(d.year, d.month, d.day) : DateTime(d.year, d.month, d.day, e.startMinute! ~/ 60, e.startMinute! % 60);
-    return {'title': e.title, 'start': start.millisecondsSinceEpoch, 'allDay': e.allDay, 'place': e.place};
+    if (e.startMinute == null) return (DateTime(d.year, d.month, d.day), DateTime(d.year, d.month, d.day + 1));
+    final start = DateTime(d.year, d.month, d.day, e.startMinute! ~/ 60, e.startMinute! % 60);
+    return (start, start.add(const Duration(hours: 1)));
   }
 
   @override
-  Future<bool> requestAccess({required bool write}) => _call<bool>('requestAccess', {'write': write});
+  Future<bool> requestAccess({required bool write}) => _guard(() async => await _cal.requestPermissions() == CalendarPermissionStatus.granted);
 
   @override
-  Future<List<PhoneCalendarInfo>> calendars() async => [
-        for (final m in await _call<List<Object?>>('calendars'))
-          if (m case final Map<Object?, Object?> c) PhoneCalendarInfo(id: c['id']! as String, name: c['name']! as String, account: c['account']! as String),
-      ];
+  Future<List<PhoneCalendarInfo>> calendars() => _guard(() async {
+        final all = (await _cal.listCalendars()).where((c) => !c.readOnly && !c.hidden).toList()
+          ..sort((a, b) => a.isPrimary == b.isPrimary ? a.name.compareTo(b.name) : (a.isPrimary ? -1 : 1));
+        return [for (final c in all) PhoneCalendarInfo(id: c.id, name: c.name, account: c.accountName ?? '')];
+      });
 
   @override
-  Future<List<PhoneInstance>> read(DateTime from, DateTime to) async {
-    final rows = await _call<List<Object?>>('read', {'from': from.millisecondsSinceEpoch, 'to': to.millisecondsSinceEpoch});
-    return [
-      for (final m in rows)
-        if (m case final Map<Object?, Object?> r) _instance(r),
-    ];
-  }
-
-  static PhoneInstance _instance(Map<Object?, Object?> r) {
-    final ms = (r['start']! as num).toInt();
-    final allDay = r['allDay'] == true;
-    final t = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: allDay);
-    final local = allDay ? t : t.toLocal();
-    return PhoneInstance(
-      eventId: r['eventId']! as String,
-      title: r['title']! as String,
-      day: dayKey(DateTime(local.year, local.month, local.day)),
-      startMinute: allDay ? null : local.hour * 60 + local.minute,
-      place: r['place'] as String?,
-    );
-  }
+  Future<List<PhoneInstance>> read(DateTime from, DateTime to) => _guard(() async {
+        final visible = [for (final c in await _cal.listCalendars()) if (!c.hidden) c.id];
+        if (visible.isEmpty) return const <PhoneInstance>[];
+        final events = await _cal.listEvents(from, to, calendarIds: visible)
+          ..sort((a, b) => a.startDate.compareTo(b.startDate));
+        return [
+          for (final e in events)
+            PhoneInstance(
+              eventId: e.eventId,
+              title: e.title,
+              day: dayKey(DateTime(e.startDate.year, e.startDate.month, e.startDate.day)),
+              startMinute: e.isAllDay ? null : e.startDate.toLocal().hour * 60 + e.startDate.toLocal().minute,
+              place: (e.location?.trim().isEmpty ?? true) ? null : e.location,
+            ),
+        ];
+      });
 
   @override
-  Future<String> insert(String calendarId, CueEvent event) => _call<String>('insert', {..._payload(event), 'calendarId': calendarId});
+  Future<String> insert(String calendarId, CueEvent event) => _guard(() {
+        final (start, end) = _span(event);
+        return _cal.createEvent(
+          calendarId: calendarId,
+          title: event.title,
+          startDate: start,
+          endDate: end,
+          isAllDay: event.allDay,
+          location: (event.place?.isEmpty ?? true) ? null : event.place,
+        );
+      });
 
   @override
-  Future<bool> update(String eventId, CueEvent event) => _call<bool>('update', {..._payload(event), 'id': eventId});
+  Future<bool> update(String eventId, CueEvent event) => _guard(() async {
+        if (await _cal.getEvent(eventId) == null) return false;
+        final (start, end) = _span(event);
+        await _cal.updateEvent(
+          instanceId: eventId,
+          title: event.title,
+          startDate: start,
+          endDate: end,
+          isAllDay: event.allDay,
+          location: (event.place?.isEmpty ?? true) ? const Patch.clear() : Patch.set(event.place!),
+        );
+        return true;
+      });
 
   @override
-  Future<bool> exists(String eventId) => _call<bool>('exists', {'id': eventId});
+  Future<bool> exists(String eventId) => _guard(() async => await _cal.getEvent(eventId) != null);
 
   @override
-  Future<void> delete(String eventId) => _call<bool>('delete', {'id': eventId});
+  Future<void> delete(String eventId) => _guard(() async {
+        try {
+          await _cal.deleteEvent(instanceId: eventId);
+        } on DeviceCalendarException catch (e) {
+          if (e.errorCode != DeviceCalendarError.notFound) rethrow;
+        }
+      });
 }
 
-final phoneCalendarProvider = Provider<PhoneCalendar>((ref) => ChannelPhoneCalendar());
+final phoneCalendarProvider = Provider<PhoneCalendar>((ref) => PluginPhoneCalendar());

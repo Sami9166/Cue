@@ -1,6 +1,6 @@
 # Cue
 
-한국 배우가 대본을 올리고, 내 대사를 연습하고, 촬영한 테이크와 일정을 관리하는 Android 앱입니다. Flutter로 만들었고, 지금은 서버 없이 기기 안의 SQLite에 저장하는 로컬 앱입니다.
+한국 배우가 대본을 올리고, 내 대사를 연습하고, 촬영한 테이크와 일정을 관리하는 Android, iOS 앱입니다. Flutter로 만들었고, 지금은 서버 없이 기기 안의 SQLite에 저장하는 로컬 앱입니다.
 
 ## 주요 기능
 
@@ -18,7 +18,7 @@
 | 앱 | Flutter, Dart, Riverpod, go_router |
 | 로컬 저장 | SQLite, sqflite |
 | 대본 처리 | PDF 텍스트 추출, 문서 형식 변환, 기기 내 OCR |
-| 기기 기능 | 카메라, 영상 재생, 휴대전화 캘린더, 로컬 알림 |
+| 기기 기능 | 카메라, 영상 재생, 휴대전화 캘린더, 로컬 알림 (Flutter 플러그인) |
 
 화면은 `lib/ui/`, 데이터 접근은 `lib/data/`에 있습니다. SQLite 스키마와 쿼리는 [`lib/data/sqlite/sql.dart`](lib/data/sqlite/sql.dart)에 두고, 저장소 구현이 이를 실행해 앱 모델로 매핑합니다. 현재 기본 저장소는 SQLite입니다.
 

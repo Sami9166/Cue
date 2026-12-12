@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../media/cue_media.dart';
+
 import '../../app/theme.dart';
 import '../../data/providers.dart';
 import '../../domain/take.dart';
@@ -104,12 +106,9 @@ class _CompareScreenState extends ConsumerState<CompareScreen> with WidgetsBindi
   Future<_Side> _side(String id) async {
     final repo = ref.read(takeRepositoryProvider);
     final t = await repo.getTake(id) ?? (throw StateError('테이크를 찾을 수 없어요.'));
-    final v = VideoPlayerController.contentUri(
-      Uri.parse(t.mediaUri),
-      // Both players must keep playing when the other starts. Muting B alone
-      // does not stop Android from letting B take audio focus away from A.
-      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
-    );
+    // Both players must keep playing when the other starts. Muting B alone
+    // does not stop Android from letting B take audio focus away from A.
+    final v = await ref.read(cueMediaProvider).player(t.mediaUri, mixWithOthers: true);
     _controllers.add(v);
     final side = _Side(t, await repo.notesFor(id), v);
     await v.initialize();

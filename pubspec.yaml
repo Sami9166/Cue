@@ -32,9 +32,6 @@ dependencies:
     sdk: flutter
   material_ui: ^1.1.0
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
   flutter_riverpod: ^3.5.0
   go_router: ^18.1.5
   file_picker: ^13.4.1
@@ -52,7 +49,13 @@ dependencies:
   flutter_svg: ^2.5.1
   sqflite: ^2.4.6
   path: ^1.9.1
-  google_mlkit_text_recognition: ^1.0.3
+  google_mlkit_text_recognition: 0.17.1 # last CocoaPods release: 1.x ships Latin-only on iOS
+  photo_manager: ^3.12.0
+  share_plus: ^13.3.1
+  flutter_local_notifications: ^23.0.4
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
+  device_calendar_plus: ^0.12.0
 
 dev_dependencies:
   flutter_test:
@@ -79,16 +82,8 @@ flutter:
     - family: CueSans
       fonts:
         - asset: assets/fonts/CueSans.ttf
-    # Noto Serif Bold Italic (SIL OFL 1.1), the Cue. wordmark on every device
-    - family: CueSerif
-      fonts:
-        - asset: assets/fonts/CueSerif-BoldItalic.ttf
-          weight: 700
-          style: italic
 
-  # Home illustrations, rendered at 3x from docs/design/home-mockups-2.html
   assets:
-    - assets/illustrations/
     # Real app screens captured on the emulator for onboarding
     - assets/onboarding/
     # Wordmark: Richie Brusher outlines over two highlighter passes

@@ -72,13 +72,20 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     if (exists) _openVideo(t);
   }
 
-  void _openVideo(Take t) {
-    final v = VideoPlayerController.contentUri(
-      Uri.parse(t.mediaUri),
+  Future<void> _openVideo(Take t) async {
+    final VideoPlayerController v;
+    try {
       // Android keeps the last player's audio mixing for the whole app; the
       // compare screen turns it on, so turn it off again here.
-      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: false),
-    );
+      v = await ref.read(cueMediaProvider).player(t.mediaUri, mixWithOthers: false);
+    } on MediaException {
+      if (mounted) setState(() => _missing = true);
+      return;
+    }
+    if (!mounted) {
+      await v.dispose();
+      return;
+    }
     _video = v;
     v.addListener(() {
       if (mounted) setState(() {});

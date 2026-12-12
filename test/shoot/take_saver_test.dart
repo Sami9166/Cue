@@ -5,6 +5,7 @@ import 'package:cue/domain/take.dart';
 import 'package:cue/media/cue_media.dart';
 import 'package:cue/shoot/take_saver.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:video_player/video_player.dart';
 
 class FakeMedia implements CueMedia {
   bool failSave = false;
@@ -24,6 +25,8 @@ class FakeMedia implements CueMedia {
   Future<bool> delete(List<String> uris) async => true;
   @override
   Future<void> share(String uri) async {}
+  @override
+  Future<VideoPlayerController> player(String uri, {required bool mixWithOthers}) => throw UnimplementedError();
 }
 
 class FlakyTakes implements TakeRepository {

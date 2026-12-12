@@ -1,13 +1,19 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:photo_manager/photo_manager.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:video_player/video_player.dart';
 
 class SavedVideo {
   const SavedVideo(this.uri, this.name);
 
-  /// MediaStore content URI.
+  /// Where the video lives. Android: its MediaStore content URI (takes saved
+  /// before the plugin switch use the same form). iOS: the Photos asset id.
   final String uri;
 
-  /// Final display name without `.mp4` (may have ` (2)` added).
+  /// Final display name without `.mp4`.
   final String name;
 }
 
@@ -18,7 +24,7 @@ class MediaException implements Exception {
   String toString() => 'MediaException: $message';
 }
 
-/// The gallery (Movies/Cue). Android implementation: `CueMedia.kt` on channel `cue/media`.
+/// The gallery (Movies/Cue on Android, Photos on iOS).
 abstract interface class CueMedia {
   /// Copies the temp video into the gallery. Never deletes [tempPath].
   Future<SavedVideo> saveVideo(String tempPath, String name);
@@ -27,19 +33,30 @@ abstract interface class CueMedia {
 
   Future<int> durationMs(String path);
 
-  /// Asks the system to delete the videos (Android 11+ shows a confirmation).
+  /// Asks the system to delete the videos (Android 11+ and iOS confirm).
   /// False when the user declined.
   Future<bool> delete(List<String> uris);
 
   Future<void> share(String uri);
+
+  /// A player for a saved take. The caller initializes and disposes it.
+  Future<VideoPlayerController> player(String uri, {required bool mixWithOthers});
 }
 
-class ChannelCueMedia implements CueMedia {
-  static const _ch = MethodChannel('cue/media');
+class PluginCueMedia implements CueMedia {
+  static const _folder = 'Movies/Cue';
 
-  Future<T> _call<T>(String method, Map<String, Object?> args) async {
+  /// The asset id inside a stored [uri]: the last segment of a content URI,
+  /// or the iOS asset id as is.
+  static String _id(String uri) => uri.startsWith('content://') ? Uri.parse(uri).pathSegments.last : uri;
+
+  static String _uriFor(AssetEntity a) => Platform.isAndroid ? 'content://media/external/video/media/${a.id}' : a.id;
+
+  Future<T> _guard<T>(Future<T> Function() body) async {
     try {
-      return (await _ch.invokeMethod<T>(method, args)) as T;
+      return await body();
+    } on MediaException {
+      rethrow;
     } on PlatformException catch (e) {
       throw MediaException(e.message ?? e.code);
     } on MissingPluginException {
@@ -47,23 +64,87 @@ class ChannelCueMedia implements CueMedia {
     }
   }
 
-  @override
-  Future<SavedVideo> saveVideo(String tempPath, String name) async {
-    final r = await _call<Map<Object?, Object?>>('saveVideo', {'path': tempPath, 'name': name});
-    return SavedVideo(r['uri']! as String, r['name']! as String);
+  bool _skipCheck = false;
+
+  /// Android reads and deletes the app's own videos without a gallery
+  /// permission (Android 9 and below get storage from the camera screen).
+  Future<void> _access() async {
+    if (Platform.isAndroid) {
+      if (!_skipCheck) await PhotoManager.setIgnorePermissionCheck(true);
+      _skipCheck = true;
+      return;
+    }
+    final state = await PhotoManager.requestPermissionExtend(
+      requestOption: const PermissionRequestOption(androidPermission: AndroidPermission(type: RequestType.video, mediaLocation: false)),
+    );
+    if (!state.hasAccess) throw const MediaException('갤러리 권한을 허용해 주세요.');
+  }
+
+  Future<AssetEntity?> _asset(String uri) async {
+    await _access();
+    return AssetEntity.fromId(_id(uri));
   }
 
   @override
-  Future<bool> exists(String uri) => _call<bool>('exists', {'uri': uri});
+  Future<SavedVideo> saveVideo(String tempPath, String name) => _guard(() async {
+        final src = File(tempPath);
+        if (!src.existsSync() || src.lengthSync() == 0) throw const MediaException('임시 영상 파일이 없어요.');
+        await _access();
+        final a = await PhotoManager.editor.saveVideo(src, title: '$name.mp4', relativePath: _folder);
+        final title = await a.titleAsync;
+        return SavedVideo(_uriFor(a), title.isEmpty ? name : title.replaceFirst(RegExp(r'\.mp4$', caseSensitive: false), ''));
+      });
+
+  /// A file we may not read counts as present.
+  @override
+  Future<bool> exists(String uri) => _guard(() async {
+        try {
+          return await _asset(uri) != null;
+        } on MediaException {
+          return true;
+        }
+      });
 
   @override
-  Future<int> durationMs(String path) => _call<int>('durationMs', {'path': path});
+  Future<int> durationMs(String path) => _guard(() async {
+        final v = VideoPlayerController.file(File(path));
+        try {
+          await v.initialize();
+          return v.value.duration.inMilliseconds;
+        } finally {
+          await v.dispose();
+        }
+      });
+
+  /// Already-missing files count as deleted.
+  @override
+  Future<bool> delete(List<String> uris) => _guard(() async {
+        await _access();
+        final present = <String>[
+          for (final uri in uris)
+            if (await AssetEntity.fromId(_id(uri)) != null) _id(uri),
+        ];
+        if (present.isEmpty) return true;
+        final deleted = await PhotoManager.editor.deleteWithIds(present);
+        return deleted.toSet().containsAll(present);
+      });
 
   @override
-  Future<bool> delete(List<String> uris) => _call<bool>('delete', {'uris': uris});
+  Future<void> share(String uri) => _guard(() async {
+        final file = await (await _asset(uri))?.file;
+        if (file == null) throw const MediaException('영상을 찾을 수 없어요.');
+        await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'video/mp4')]));
+      });
 
   @override
-  Future<void> share(String uri) => _call<void>('share', {'uri': uri});
+  Future<VideoPlayerController> player(String uri, {required bool mixWithOthers}) => _guard(() async {
+        final options = VideoPlayerOptions(mixWithOthers: mixWithOthers);
+        // Android plays straight from MediaStore; iOS needs the asset's file.
+        if (uri.startsWith('content://')) return VideoPlayerController.contentUri(Uri.parse(uri), videoPlayerOptions: options);
+        final file = await (await _asset(uri))?.file;
+        if (file == null) throw const MediaException('영상을 찾을 수 없어요.');
+        return VideoPlayerController.file(file, videoPlayerOptions: options);
+      });
 }
 
-final cueMediaProvider = Provider<CueMedia>((ref) => ChannelCueMedia());
+final cueMediaProvider = Provider<CueMedia>((ref) => PluginCueMedia());
