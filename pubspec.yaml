@@ -93,7 +93,7 @@ flutter:
     - assets/onboarding/
     # Wordmark: Richie Brusher outlines over two highlighter passes
     - assets/brand/
-    # CC0 doodles: Open Doodles (opendoodles.com) and Doodle Icons (svatsa159/react-doodle-icons), colors swapped to lime; script.svg, movie-clapper.svg and video-camera.svg drawn for Cue in the CueIcon line style
+    # CC0 doodles: Open Doodles (opendoodles.com) and Doodle Icons (svatsa159/react-doodle-icons), colors swapped to lime; script.svg, dialogue.svg, movie-clapper.svg and video-camera.svg drawn for Cue in the CueIcon line style
     - assets/doodles/
 
   # To add assets to your application, add an assets section, like this:

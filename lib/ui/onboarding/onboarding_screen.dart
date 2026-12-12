@@ -100,18 +100,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 onPageChanged: (index) => setState(() => _page = index),
                 children: const [
                   _OnboardingPage(
-                    title: '대본을 올리고,\n씬별로 연습해요',
-                    color: CueColors.green,
+                    icon: 'script',
+                    lead: '대본을 올리고,',
+                    rest: '씬별로 연습해요',
                     screen: 'assets/onboarding/script.png',
                   ),
                   _OnboardingPage(
-                    title: '내 대사만 가리고\n읽어봐요',
-                    color: CueColors.blue,
+                    icon: 'dialogue',
+                    lead: '내 대사만 가리고',
+                    rest: '읽어봐요',
                     screen: 'assets/onboarding/reading.png',
                   ),
                   _OnboardingPage(
-                    title: '찍어둔 연기를\n다시 살펴봐요',
-                    color: CueColors.cream,
+                    icon: 'movie-clapper',
+                    lead: '찍어둔 연기를',
+                    rest: '다시 살펴봐요',
                     screen: 'assets/onboarding/takes.png',
                   ),
                 ],
@@ -170,80 +173,91 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 }
 
-/// One first-run page: the title, then a real app screen in a phone outline
-/// standing in a colored card. The card cuts the phone off at the bottom.
+/// One first-run page: a spot icon, the title with its first line
+/// highlighted, then a whole real app screen inside a phone.
 class _OnboardingPage extends StatelessWidget {
   const _OnboardingPage({
-    required this.title,
-    required this.color,
+    required this.icon,
+    required this.lead,
+    required this.rest,
     required this.screen,
   });
 
-  final String title;
-  final Color color;
+  final String icon;
+  final String lead;
+  final String rest;
   final String screen;
 
+  /// Captured screens are 540 x 1145 (status bar cut off).
+  static const _screenRatio = 540 / 1145;
+  static const _bezel = 7.0;
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(24, 23, 24, 0),
-        child: Text(
-          title,
-          style: cue(26, weight: FontWeight.w700, height: 1.28, spacing: -0.9),
+  Widget build(BuildContext context) {
+    final title = cue(24, weight: FontWeight.w700, height: 1.4, spacing: -0.8);
+    return Column(
+      children: [
+        const SizedBox(height: 20),
+        Doodle(icon, width: 44, height: 44),
+        const SizedBox(height: 12),
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: lead,
+                style: title.copyWith(
+                  decoration: TextDecoration.underline,
+                  decorationColor: CueColors.lime,
+                  decorationThickness: 4,
+                ),
+              ),
+              TextSpan(text: '\n$rest', style: title),
+            ],
+          ),
+          textAlign: TextAlign.center,
         ),
-      ),
-      Expanded(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: ColoredBox(
-              color: color,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(28, 28, 28, 0),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 340),
-                    child: DecoratedBox(
-                      position: DecorationPosition.foreground,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: CueColors.ink, width: 2),
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(22),
-                        ),
+        const SizedBox(height: 24),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final width = [
+                (box.maxHeight - _bezel * 2) * _screenRatio,
+                box.maxWidth * .62 - _bezel * 2,
+              ].reduce((a, b) => a < b ? a : b);
+              return Center(
+                child: Container(
+                  padding: const EdgeInsets.all(_bezel),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: CueColors.border, width: 1.5),
+                    borderRadius: BorderRadius.circular(28),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x14000000),
+                        blurRadius: 14,
+                        offset: Offset(0, 4),
                       ),
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(22),
-                        ),
-                        child: ColoredBox(
-                          color: CueColors.paper,
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 14),
-                            child: SizedBox.expand(
-                              child: Image.asset(
-                                screen,
-                                fit: BoxFit.fitWidth,
-                                alignment: Alignment.topCenter,
-                                excludeFromSemantics: true,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(21),
+                    child: Image.asset(
+                      screen,
+                      width: width,
+                      height: width / _screenRatio,
+                      fit: BoxFit.cover,
+                      excludeFromSemantics: true,
                     ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
-      ),
-    ],
-  );
+        const SizedBox(height: 22),
+      ],
+    );
+  }
 }
 
 /// Reads the first-run flag; a broken store counts as already onboarded.
