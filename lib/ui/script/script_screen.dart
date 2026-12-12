@@ -97,17 +97,22 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
       body: ListView(padding: const EdgeInsets.fromLTRB(22, 4, 22, 24), children: [
         // .summary
         Container(
-          padding: const EdgeInsets.all(18),
-          margin: const EdgeInsets.only(bottom: 16),
+          constraints: const BoxConstraints(minHeight: 167),
+          padding: const EdgeInsets.fromLTRB(21, 25, 18, 24),
+          margin: const EdgeInsets.only(top: 4, bottom: 25),
           decoration: BoxDecoration(color: CueColors.green, borderRadius: BorderRadius.circular(CueRadius.md)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(s.title, style: cue(22, weight: FontWeight.w700, height: 1.35, spacing: -0.9)),
-            const SizedBox(height: 8),
-            Text('씬 ${s.scenes.length}개', style: cue(13.5, color: const Color(0xFF4B5A40))),
+          child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(s.title, style: cue(24, weight: FontWeight.w700, height: 1.48, spacing: -0.9)),
+              const SizedBox(height: 12),
+              Text('씬 ${s.scenes.length}개', style: cue(14, color: const Color(0xFF59664C))),
+            ])),
+            const SizedBox(width: 12),
+            const Doodle('script', width: 104, height: 104),
           ]),
         ),
-        _Seg(shoot: _shoot, onChanged: (v) => setState(() => _shoot = v)),
-        const SizedBox(height: 6),
+        _PracticeTabs(shoot: _shoot, onChanged: (v) => setState(() => _shoot = v)),
+        const SizedBox(height: 9),
         for (var i = 0; i < s.scenes.length; i++) _sceneRow(s, i, takes),
       ]),
     );
@@ -119,14 +124,15 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
     return InkWell(
       onTap: () => _openScene(s, i),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 15),
+        constraints: const BoxConstraints(minHeight: 80),
+        padding: const EdgeInsets.symmetric(vertical: 17),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
         child: Row(children: [
-          SizedBox(width: 24, child: Text(two(i + 1), style: cue(12, weight: FontWeight.w600, color: CueColors.muted))),
-          const SizedBox(width: 13),
+          SizedBox(width: 20, child: Text(two(i + 1), style: cue(13, color: CueColors.muted))),
+          const SizedBox(width: 17),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.scenes[i].name, style: cue(15.5, weight: FontWeight.w500)),
+              Text(s.scenes[i].name, style: cue(15.5, weight: FontWeight.w500, height: 1.65, spacing: -0.3)),
               if (_shoot) ...[
                 const SizedBox(height: 4),
                 Row(children: [
@@ -136,44 +142,44 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
               ],
             ]),
           ),
-          const CueIcon('arrow', size: 12),
+          const SizedBox(width: 8),
+          const CueIcon('arrow', size: 12, color: Color(0xFF8B9086)),
         ]),
       ),
     );
   }
 }
 
-/// `.seg`: 리딩 연습 / 촬영 연습.
-class _Seg extends StatelessWidget {
-  const _Seg({required this.shoot, required this.onChanged});
+/// Reading and shooting use the same scene list, with ink marking the mode.
+class _PracticeTabs extends StatelessWidget {
+  const _PracticeTabs({required this.shoot, required this.onChanged});
   final bool shoot;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: CueColors.seg, borderRadius: BorderRadius.circular(CueRadius.md)),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
         child: Row(children: [
           for (final (v, icon, label) in [(false, 'book', '리딩'), (true, 'camera', '촬영')])
-            Expanded(
+            Padding(
+              padding: const EdgeInsets.only(right: 30),
               child: Semantics(
                 selected: shoot == v,
                 button: true,
-                child: GestureDetector(
+                child: InkWell(
                   onTap: () => onChanged(v),
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
+                    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 160),
                     curve: Curves.easeOut,
-                    height: 42,
+                    constraints: const BoxConstraints(minWidth: 60, minHeight: 49),
+                    padding: const EdgeInsets.fromLTRB(2, 0, 2, 13),
                     decoration: BoxDecoration(
-                      color: shoot == v ? Colors.white : Colors.transparent,
-                      borderRadius: BorderRadius.circular(9),
-                      boxShadow: shoot == v ? const [BoxShadow(color: Color(0x1A000000), blurRadius: 3, offset: Offset(0, 1))] : null,
+                      border: Border(bottom: BorderSide(color: shoot == v ? CueColors.ink : Colors.transparent, width: 2)),
                     ),
-                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      CueIcon(icon, size: 18, color: shoot == v ? CueColors.ink : CueColors.muted),
-                      const SizedBox(width: 6),
-                      Text(label, style: cue(14.5, weight: shoot == v ? FontWeight.w600 : FontWeight.w400, color: shoot == v ? CueColors.ink : CueColors.muted)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      CueIcon(icon, size: 19, color: shoot == v ? CueColors.ink : CueColors.muted),
+                      const SizedBox(width: 7),
+                      Text(label, style: cue(16, weight: shoot == v ? FontWeight.w600 : FontWeight.w400, color: shoot == v ? CueColors.ink : CueColors.muted)),
                     ]),
                   ),
                 ),

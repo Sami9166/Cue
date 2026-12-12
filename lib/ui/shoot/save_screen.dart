@@ -46,7 +46,8 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
   void initState() {
     super.initState();
     _load();
-    _video = VideoPlayerController.file(File(widget.clip.path))
+    // Mixing off: the compare screen turns it on for the whole app.
+    _video = VideoPlayerController.file(File(widget.clip.path), videoPlayerOptions: VideoPlayerOptions(mixWithOthers: false))
       ..initialize()
           .then((_) {
             if (mounted) setState(() {});

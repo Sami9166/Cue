@@ -73,7 +73,12 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   }
 
   void _openVideo(Take t) {
-    final v = VideoPlayerController.contentUri(Uri.parse(t.mediaUri));
+    final v = VideoPlayerController.contentUri(
+      Uri.parse(t.mediaUri),
+      // Android keeps the last player's audio mixing for the whole app; the
+      // compare screen turns it on, so turn it off again here.
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: false),
+    );
     _video = v;
     v.addListener(() {
       if (mounted) setState(() {});

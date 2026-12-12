@@ -6,7 +6,7 @@ import 'hwpx.dart';
 import 'pdf.dart';
 import 'txt.dart';
 
-enum ExtractionFailure { tooLarge, corrupt, empty, scannedPdf, notUtf8, encrypted, unsupported }
+enum ExtractionFailure { tooLarge, corrupt, empty, scannedPdf, notUtf8, encrypted, unsupported, recognitionFailed }
 
 class ExtractionException implements Exception {
   const ExtractionException(this.reason, [this.detail]);

@@ -1,17 +1,50 @@
-# cue
+# Cue
 
-A new Flutter project.
+한국 배우가 대본을 올리고, 내 대사를 연습하고, 촬영한 테이크와 일정을 관리하는 Android 앱입니다. Flutter로 만들었고, 지금은 서버 없이 기기 안의 SQLite에 저장하는 로컬 앱입니다.
 
-## Getting Started
+## 주요 기능
 
-This project is a starting point for a Flutter application.
+- PDF, HWP, HWPX, DOCX, TXT와 사진에서 대본을 읽습니다. 스캔 페이지가 섞인 PDF는 페이지별로 OCR을 적용합니다.
+- 대본을 씬으로 나누고, 사용자가 씬과 내 대사를 직접 조정할 수 있습니다.
+- 대사를 선택해 가리고 읽습니다. 첫 어절 보기, 형광펜과 대사 메모를 지원합니다.
+- 씬 촬영과 자유 촬영을 저장하고, 테이크를 모니터링하거나 두 개를 맞춰 비교합니다.
+- 일정과 할 일을 관리하고, 휴대전화 캘린더와 일정을 주고받습니다.
+- Cue 일정은 7일 전과 1일 전 오전 8시에 무음 로컬 알림을 예약합니다.
 
-A few resources to get you started if this is your first Flutter project:
+## 기술 구성
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+| 구역 | 구성 |
+| --- | --- |
+| 앱 | Flutter, Dart, Riverpod, go_router |
+| 로컬 저장 | SQLite, sqflite |
+| 대본 처리 | PDF 텍스트 추출, 문서 형식 변환, 기기 내 OCR |
+| 기기 기능 | 카메라, 영상 재생, 휴대전화 캘린더, 로컬 알림 |
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+화면은 `lib/ui/`, 데이터 접근은 `lib/data/`에 있습니다. SQLite 스키마와 쿼리는 [`lib/data/sqlite/sql.dart`](lib/data/sqlite/sql.dart)에 두고, 저장소 구현이 이를 실행해 앱 모델로 매핑합니다. 현재 기본 저장소는 SQLite입니다.
+
+## 설계와 문제 해결
+
+- **씬 합치기 원자성:** 옮길 테이크와 씬 변경을 하나의 SQLite 트랜잭션으로 처리합니다. 중간 단계가 실패하면 전체 변경이 롤백됩니다.
+- **올리기 대기열 안정성:** 화면에 보이는 순번 대신 파일마다 고정 ID를 사용합니다. 순서를 바꾸거나 항목을 지워도 비동기 추출 결과가 다른 파일에 붙지 않게 합니다.
+- **혼합 PDF 처리:** PDF 전체에서 텍스트가 일부만 추출되는 경우를 구분해, 글자가 부족한 페이지에 OCR을 적용합니다.
+- **저장 범위 확인:** 에뮬레이터에서 대본, 메모, 테이크, 일정, 할 일과 첫 어절 보기 설정을 만든 뒤 앱을 강제 종료하고 다시 열어 저장 상태를 확인했습니다.
+- **영상 비교 제한:** 두 영상 동시 재생을 요청하고 기기가 재생하지 못하면 안내를 표시합니다. 기기별 디코더 지원은 실기기 확인 대상입니다.
+
+## 실행
+
+Flutter SDK와 Android 개발 도구가 설치된 환경에서 실행합니다.
+
+```sh
+flutter pub get
+flutter run
+```
+
+혼합 PDF와 올리기 대기열 회귀 테스트:
+
+```sh
+flutter test --no-pub test/import/pdf_extract_test.dart test/import/import_queue_test.dart
+```
+
+## 현재 범위와 다음 단계
+
+현재 데이터는 해당 휴대전화에 저장됩니다. 계정, 서버 동기화, Spring API와 MySQL은 아직 구현하지 않았습니다. 백엔드 포트폴리오로 확장할 때는 SQLite 로컬 데이터를 유지하면서 Spring REST API와 MySQL 동기화를 추가하고, 오프라인 변경과 중복 요청 처리 같은 동기화 문제를 별도 설계할 계획입니다.

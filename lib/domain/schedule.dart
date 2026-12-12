@@ -85,6 +85,9 @@ class PhoneEvent {
   final String? place;
 
   bool get allDay => startMinute == null;
+
+  /// The phone's event row; [id] is "eventId@day@start", one per instance.
+  String get eventId => id.split('@').first;
 }
 
 /// A todo for one day. [seq] keeps the order it was added in.

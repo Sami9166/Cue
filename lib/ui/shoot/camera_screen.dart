@@ -316,7 +316,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with WidgetsBinding
                                 Container(
                                   width: 7,
                                   height: 7,
-                                  decoration: const BoxDecoration(color: Color(0xFFEC8A7C), shape: BoxShape.circle),
+                                  decoration: const BoxDecoration(color: CueColors.rec, shape: BoxShape.circle),
                                 ),
                                 const SizedBox(width: 7),
                               ],
@@ -483,11 +483,11 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with WidgetsBinding
                 _ => null,
               },
               child: Container(
-                width: 66,
-                height: 66,
+                width: 68,
+                height: 68,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFDCE8D2), width: 2),
+                  border: Border.all(color: Colors.white, width: 2),
                 ),
                 child: Center(
                   child: AnimatedContainer(
@@ -495,7 +495,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with WidgetsBinding
                     curve: Curves.easeOut,
                     width: recording ? 25 : 52,
                     height: recording ? 25 : 52,
-                    decoration: BoxDecoration(color: CueColors.lime, borderRadius: BorderRadius.circular(recording ? 6 : 26)),
+                    decoration: BoxDecoration(color: CueColors.rec, borderRadius: BorderRadius.circular(recording ? 6 : 26)),
                   ),
                 ),
               ),

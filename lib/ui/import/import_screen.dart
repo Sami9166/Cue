@@ -39,8 +39,8 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
   void _paste() {
     try {
-      final i = ref.read(importQueueProvider.notifier).addPasted(_title.text, _text.text);
-      context.push('/import/$i/check');
+      final id = ref.read(importQueueProvider.notifier).addPasted(_title.text, _text.text);
+      context.push('/import/$id/check');
     } on ArgumentError catch (e) {
       setState(() => _error = e.message as String);
     }

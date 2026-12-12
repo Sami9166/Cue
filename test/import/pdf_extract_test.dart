@@ -39,8 +39,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('text PDF keeps page order, one line per paragraph', () async {
-    final paras = await PdfExtractor(initialize: () => pdfrxInitialize(tmpPath: Directory.systemTemp.path)).extract(pdf(['S#1. Studio\nSEOYUN: Hi.', 'S#2. Hall']));
-    expect(paras, ['S#1. Studio', 'SEOYUN: Hi.', 'S#2. Hall']);
+    final paras = await PdfExtractor(initialize: () => pdfrxInitialize(tmpPath: Directory.systemTemp.path)).extract(pdf(['S#1. Studio\nSEOYUN: Hi.', 'S#2. Main Hall']));
+    expect(paras, ['S#1. Studio', 'SEOYUN: Hi.', 'S#2. Main Hall']);
   });
 
   test('PDF without any text is reported as scanned', () async {

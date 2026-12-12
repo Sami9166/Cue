@@ -7,29 +7,51 @@ import '../../data/repositories.dart';
 import '../../domain/schedule.dart';
 import '../../schedule/dday_reminders.dart';
 import '../common/widgets.dart';
+import 'cue_date_time_picker.dart';
 
 const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
 /// "12월 10일 목요일"
-String dayLabel(DateTime d) => '${d.month}월 ${d.day}일 ${weekdays[d.weekday - 1]}요일';
+String dayLabel(DateTime d) =>
+    '${d.month}월 ${d.day}일 ${weekdays[d.weekday - 1]}요일';
+
+/// "오후 2시", "오전 9시 30분"; null is all day.
+String spokenTime(int? minute) {
+  if (minute == null) return '종일';
+  final h = minute ~/ 60, m = minute % 60;
+  final h12 = h % 12 == 0 ? 12 : h % 12;
+  return '${h < 12 ? '오전' : '오후'} $h12시${m == 0 ? '' : ' $m분'}';
+}
 
 /// What the sheet did, so the screen can refresh and toast.
 class EventSheetResult {
   const EventSheetResult({this.deleted = false, this.reminderWarning});
   final bool deleted;
   final String? reminderWarning;
-  String get message => '${deleted ? '일정을 지웠어요.' : '저장했어요.'}${reminderWarning == null ? '' : ' $reminderWarning'}';
+  String get message =>
+      '${deleted ? '일정을 지웠어요.' : '저장했어요.'}${reminderWarning == null ? '' : ' $reminderWarning'}';
 }
 
-/// New event on [day], or edits [event].
-Future<EventSheetResult?> showEventSheet(BuildContext context, WidgetRef ref, {required DateTime day, CueEvent? event}) async {
+/// New event on [day], or edits [event]. With [from], the new event starts
+/// as that phone event and stays tied to it, so it shows once.
+Future<EventSheetResult?> showEventSheet(
+  BuildContext context,
+  WidgetRef ref, {
+  required DateTime day,
+  CueEvent? event,
+  PhoneEvent? from,
+}) async {
   final repo = ref.read(scheduleRepositoryProvider);
   final reminders = ref.read(ddayRemindersProvider);
   final scripts = ref.read(scriptRepositoryProvider);
-  final title = TextEditingController(text: event?.title);
-  final place = TextEditingController(text: event?.place);
-  var date = event == null ? day : dayOf(event.day);
-  var start = event?.startMinute;
+  final title = TextEditingController(text: event?.title ?? from?.title);
+  final place = TextEditingController(text: event?.place ?? from?.place);
+  var date = event != null
+      ? dayOf(event.day)
+      : from != null
+      ? dayOf(from.day)
+      : day;
+  var start = event?.startMinute ?? from?.startMinute;
   String? scriptId = event?.scriptId, sceneId = event?.sceneId, scriptLabel;
   String? error;
   var saving = false;
@@ -38,8 +60,7 @@ Future<EventSheetResult?> showEventSheet(BuildContext context, WidgetRef ref, {r
     if (s == null) {
       scriptId = sceneId = null;
     } else {
-      final i = s.scenes.indexWhere((x) => x.id == sceneId).clamp(0, s.scenes.length - 1);
-      scriptLabel = '${s.title} 씬 ${(i + 1).toString().padLeft(2, '0')}';
+      scriptLabel = s.title;
     }
   }
   if (!context.mounted) return null;
@@ -54,14 +75,32 @@ Future<EventSheetResult?> showEventSheet(BuildContext context, WidgetRef ref, {r
           try {
             final s = place.text.trim();
             if (event == null) {
-              await repo.addEvent(title: title.text, day: dayKey(date), startMinute: start, place: s.isEmpty ? null : s, scriptId: scriptId, sceneId: sceneId);
+              final added = await repo.addEvent(
+                title: title.text,
+                day: dayKey(date),
+                startMinute: start,
+                place: s.isEmpty ? null : s,
+                scriptId: scriptId,
+                sceneId: sceneId,
+              );
+              // The phone already has this event; 보내기 updates it after edits.
+              if (from != null)
+                await repo.markSent(added.id, from.eventId, added.updatedAt);
             } else {
               await repo.updateEvent(
-                event.copyWith(title: title.text, day: dayKey(date), startMinute: () => start, place: () => s.isEmpty ? null : s, scriptId: () => scriptId, sceneId: () => sceneId),
+                event.copyWith(
+                  title: title.text,
+                  day: dayKey(date),
+                  startMinute: () => start,
+                  place: () => s.isEmpty ? null : s,
+                  scriptId: () => scriptId,
+                  sceneId: () => sceneId,
+                ),
               );
             }
             final warning = await reminders.sync(repo, requestPermission: true);
-            if (c.mounted) Navigator.pop(c, EventSheetResult(reminderWarning: warning));
+            if (c.mounted)
+              Navigator.pop(c, EventSheetResult(reminderWarning: warning));
           } on RepositoryException catch (e) {
             if (c.mounted) {
               set(() {
@@ -77,7 +116,12 @@ Future<EventSheetResult?> showEventSheet(BuildContext context, WidgetRef ref, {r
           mainAxisSize: MainAxisSize.min,
           children: [
             SheetTitle(event == null ? '새 일정' : '일정 수정'),
-            CueField(label: '제목', controller: title, error: error, autofocus: event == null),
+            CueField(
+              label: '제목',
+              controller: title,
+              error: error,
+              autofocus: event == null && from == null,
+            ),
             Row(
               children: [
                 Expanded(
@@ -86,7 +130,7 @@ Future<EventSheetResult?> showEventSheet(BuildContext context, WidgetRef ref, {r
                     label: '날짜',
                     value: dayLabel(date),
                     onTap: () async {
-                      final d = await showDatePicker(context: c, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
+                      final d = await showCueDatePicker(c, initialDate: date);
                       if (d != null) set(() => date = d);
                     },
                   ),
@@ -98,13 +142,16 @@ Future<EventSheetResult?> showEventSheet(BuildContext context, WidgetRef ref, {r
                     label: '시간',
                     value: start == null ? null : hhmm(start!),
                     hint: '종일',
-                    onClear: start == null ? null : () => set(() => start = null),
+                    onClear: start == null
+                        ? null
+                        : () => set(() => start = null),
                     onTap: () async {
-                      final t = await showTimePicker(
-                        context: c,
-                        initialTime: TimeOfDay(hour: (start ?? 600) ~/ 60, minute: (start ?? 600) % 60),
+                      final selection = await showCueTimePicker(
+                        c,
+                        initialMinute: start,
                       );
-                      if (t != null) set(() => start = t.hour * 60 + t.minute);
+                      if (selection.confirmed)
+                        set(() => start = selection.minute);
                     },
                   ),
                 ),
@@ -115,20 +162,33 @@ Future<EventSheetResult?> showEventSheet(BuildContext context, WidgetRef ref, {r
               label: '대본',
               value: scriptLabel,
               hint: '대본 고르기',
-              onClear: scriptId == null ? null : () => set(() => scriptId = sceneId = scriptLabel = null),
+              onClear: scriptId == null
+                  ? null
+                  : () => set(() => scriptId = sceneId = scriptLabel = null),
               onTap: () async {
-                final picked = await _pickScene(c, ref);
-                if (picked != null) set(() => (scriptId, sceneId, scriptLabel) = picked);
+                final picked = await _pickScript(c, ref);
+                if (picked != null) {
+                  set(() {
+                    (scriptId, scriptLabel) = picked;
+                    sceneId = null;
+                  });
+                }
               },
             ),
             const SizedBox(height: 4),
             Row(
               children: [
-                Expanded(
+                SizedBox(
+                  width: 96,
                   child: event == null
-                      ? CueButton('취소', onPressed: saving ? null : () => Navigator.pop(c))
+                      ? CueButton(
+                          '취소',
+                          height: 54,
+                          onPressed: saving ? null : () => Navigator.pop(c),
+                        )
                       : CueButton(
                           '삭제',
+                          height: 54,
                           onPressed: saving
                               ? null
                               : () async {
@@ -136,7 +196,14 @@ Future<EventSheetResult?> showEventSheet(BuildContext context, WidgetRef ref, {r
                                   try {
                                     await repo.deleteEvent(event.id);
                                     final warning = await reminders.sync(repo);
-                                    if (c.mounted) Navigator.pop(c, EventSheetResult(deleted: true, reminderWarning: warning));
+                                    if (c.mounted)
+                                      Navigator.pop(
+                                        c,
+                                        EventSheetResult(
+                                          deleted: true,
+                                          reminderWarning: warning,
+                                        ),
+                                      );
                                   } on RepositoryException catch (e) {
                                     if (c.mounted) {
                                       set(() {
@@ -149,7 +216,7 @@ Future<EventSheetResult?> showEventSheet(BuildContext context, WidgetRef ref, {r
                         ),
                 ),
                 const SizedBox(width: 8),
-                Expanded(child: CueButton.primary('저장', onPressed: saving ? null : save)),
+                Expanded(child: CueCta('저장', onPressed: saving ? null : save)),
               ],
             ),
           ],
@@ -160,54 +227,45 @@ Future<EventSheetResult?> showEventSheet(BuildContext context, WidgetRef ref, {r
 }
 
 /// Script, then scene. Returns (scriptId, sceneId, label).
-Future<(String, String, String)?> _pickScene(BuildContext context, WidgetRef ref) async {
-  final repo = ref.read(scriptRepositoryProvider);
-  final list = await repo.listScripts();
+/// Picks a script; returns its id and title.
+Future<(String, String)?> _pickScript(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final list = await ref.read(scriptRepositoryProvider).listScripts();
   if (!context.mounted) return null;
   if (list.isEmpty) {
     toast(context, '아직 대본이 없어요.');
     return null;
   }
-  final scriptId = await showCueSheet<String>(
+  return showCueSheet<(String, String)>(
     context,
     (c) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         const SheetTitle('대본'),
-        for (var i = 0; i < list.length; i++) SheetOption(list[i].title, icon: 'book', last: i == list.length - 1, onTap: () => Navigator.pop(c, list[i].id)),
-      ],
-    ),
-  );
-  if (scriptId == null) return null;
-  final s = await repo.getScript(scriptId);
-  if (s == null || s.scenes.isEmpty || !context.mounted) return null;
-  final i = await showCueSheet<int>(
-    context,
-    (c) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SheetTitle(s.title),
-        ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * .6),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              for (var i = 0; i < s.scenes.length; i++) SheetOption('${(i + 1).toString().padLeft(2, '0')}  ${s.scenes[i].name}', last: i == s.scenes.length - 1, onTap: () => Navigator.pop(c, i)),
-            ],
+        for (var i = 0; i < list.length; i++)
+          SheetOption(
+            list[i].title,
+            icon: 'book',
+            last: i == list.length - 1,
+            onTap: () => Navigator.pop(c, (list[i].id, list[i].title)),
           ),
-        ),
       ],
     ),
   );
-  if (i == null) return null;
-  return (s.id, s.scenes[i].id, '${s.title} 씬 ${(i + 1).toString().padLeft(2, '0')}');
 }
 
 /// A field that opens a picker. Shows [hint] when [value] is null.
 class _PickField extends StatelessWidget {
-  const _PickField({required this.label, this.value, this.hint, required this.onTap, this.onClear});
+  const _PickField({
+    required this.label,
+    this.value,
+    this.hint,
+    required this.onTap,
+    this.onClear,
+  });
   final String label;
   final String? value;
   final String? hint;
@@ -241,10 +299,25 @@ class _PickField extends StatelessWidget {
                       value ?? hint ?? '',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: cue(15, color: value == null ? const Color(0xFF9A9E96) : CueColors.ink),
+                      style: cue(
+                        15,
+                        color: value == null
+                            ? const Color(0xFF9A9E96)
+                            : CueColors.ink,
+                      ),
                     ),
                   ),
-                  if (onClear != null) CueIconButton('close', tooltip: '$label 지우기', size: 16, extent: 40, color: CueColors.muted, onPressed: onClear) else const SizedBox(width: 13),
+                  if (onClear != null)
+                    CueIconButton(
+                      'close',
+                      tooltip: '$label 지우기',
+                      size: 16,
+                      extent: 40,
+                      color: CueColors.muted,
+                      onPressed: onClear,
+                    )
+                  else
+                    const SizedBox(width: 13),
                 ],
               ),
             ),

@@ -16,6 +16,13 @@ class LibraryScreen extends ConsumerStatefulWidget {
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   String _query = '';
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +37,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             borderRadius: BorderRadius.circular(CueRadius.sm),
             onTap: () => context.push('/import'),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
+              constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -46,33 +53,32 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: ListView(padding: const EdgeInsets.fromLTRB(22, 0, 22, 24), children: [
             Container(
               height: 46,
-              margin: const EdgeInsets.only(top: 4, bottom: 20),
-              padding: const EdgeInsets.symmetric(horizontal: 13),
-              decoration: BoxDecoration(color: CueColors.field, borderRadius: BorderRadius.circular(CueRadius.sm)),
+              margin: const EdgeInsets.only(top: 4, bottom: 12),
+              padding: const EdgeInsets.only(left: 2),
+              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.ink, width: 1.2))),
               child: Row(children: [
-                const CueIcon('search', size: 18, color: CueColors.muted),
+                const CueIcon('search', size: 19),
                 const SizedBox(width: 10),
                 Expanded(
                   child: TextField(
+                    controller: _search,
                     onChanged: (v) => setState(() => _query = v),
                     style: cue(14),
                     decoration: InputDecoration(
                       border: InputBorder.none,
                       isDense: true,
                       hintText: '대본 제목 검색',
-                      hintStyle: cue(14, color: CueColors.muted),
+                      hintStyle: cue(14, color: const Color(0xFF9A9E96)),
                     ),
                   ),
                 ),
+                if (_query.isNotEmpty)
+                  CueIconButton('close', tooltip: '검색어 지우기', size: 18, onPressed: () {
+                    _search.clear();
+                    setState(() => _query = '');
+                  }),
               ]),
             ),
-            Row(children: [
-              Text('전체 ', style: cue(15, weight: FontWeight.w600)),
-              Text('${shown.length}', style: cue(15, weight: FontWeight.w600, color: CueColors.muted)),
-              const Spacer(),
-              Text('최근 본 순', style: cue(14, color: CueColors.muted)),
-            ]),
-            const SizedBox(height: 4),
             if (all.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 30),
@@ -94,7 +100,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 }
-
 class _ScriptRow extends StatelessWidget {
   const _ScriptRow(this.s);
   final ScriptSummary s;
@@ -106,46 +111,15 @@ class _ScriptRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 18),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
         child: Row(children: [
-          Cover(id: s.id, title: s.title),
-          const SizedBox(width: 16),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: cue(16, weight: FontWeight.w600, spacing: -0.6)),
-              const SizedBox(height: 7),
+              Text(s.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: cue(18, weight: FontWeight.w700, height: 1.45, spacing: -0.6)),
+              const SizedBox(height: 8),
               Text('씬 ${s.sceneCount}개', style: cue(14, color: CueColors.muted)),
-              const SizedBox(height: 7),
-              Text('메모 ${s.memoCount}, 테이크 ${s.takeCount}', style: cue(13.5, color: CueColors.muted)),
             ]),
           ),
-          const SizedBox(width: 8),
-          const CueIcon('arrow', size: 13),
         ]),
       ),
     );
   }
-}
-
-/// `.cover`: 78×106 coloured card with the title and a small wordmark.
-class Cover extends StatelessWidget {
-  const Cover({super.key, required this.id, required this.title});
-  final String id;
-  final String title;
-  @override
-  Widget build(BuildContext context) => Container(
-        width: 78,
-        height: 106,
-        padding: const EdgeInsets.fromLTRB(8, 9, 8, 9),
-        decoration: BoxDecoration(
-          color: coverColorFor(id),
-          borderRadius: BorderRadius.circular(6),
-          border: const Border(left: BorderSide(color: Color(0x1720221F), width: 3)),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('SCRIPT', style: cue(8, spacing: 0.5)),
-          const Spacer(),
-          Text(title, maxLines: 3, overflow: TextOverflow.ellipsis, style: cue(12.5, weight: FontWeight.w500, height: 1.55, spacing: -0.7)),
-          const Spacer(),
-          Text('cue.', style: cue(10, weight: FontWeight.w700)),
-        ]),
-      );
 }

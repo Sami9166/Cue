@@ -434,7 +434,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
             ? null
             : Container(
                 decoration: const BoxDecoration(
-                  color: Colors.white,
+                  color: CueColors.paper,
                   border: Border(top: BorderSide(color: CueColors.line)),
                 ),
                 child: SafeArea(
@@ -667,11 +667,11 @@ class _Para extends StatelessWidget {
                     if (hint.isNotEmpty)
                       TextSpan(
                         text: hint,
-                        style: const TextStyle(decoration: TextDecoration.underline, decorationColor: CueColors.lime, decorationThickness: 3),
+                        style: const TextStyle(decoration: TextDecoration.underline, decorationColor: CueColors.limeSoft, decorationThickness: 3),
                       ),
                     TextSpan(
                       text: p.text.substring(maskFrom),
-                      style: TextStyle(color: Colors.transparent, background: Paint()..color = CueColors.mask, decoration: TextDecoration.underline, decorationColor: CueColors.lime, decorationThickness: 3),
+                      style: TextStyle(color: Colors.transparent, background: Paint()..color = CueColors.mask, decoration: TextDecoration.underline, decorationColor: CueColors.limeSoft, decorationThickness: 3),
                     ),
                   ],
                 ),
@@ -735,7 +735,7 @@ TextSpan _spans(Paragraph p, ReadingState s, {required int split, required bool 
                 : CueColors.highlight,
             decoration: g.memoIds.isNotEmpty || (picked && g.start >= underlineFrom) ? TextDecoration.underline : null,
             decorationStyle: g.memoIds.isEmpty ? TextDecorationStyle.solid : TextDecorationStyle.dotted,
-            decorationColor: g.memoIds.isEmpty ? CueColors.lime : CueColors.deepGreen,
+            decorationColor: g.memoIds.isEmpty ? CueColors.limeSoft : CueColors.deepGreen,
             decorationThickness: g.memoIds.isEmpty ? 3 : 2,
           ),
         ),

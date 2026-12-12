@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
@@ -10,31 +11,36 @@ export 'cue_icon.dart';
 void toast(BuildContext context, String message) {
   final m = ScaffoldMessenger.of(context);
   m.hideCurrentSnackBar();
-  m.showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 3)));
+  m.showSnackBar(
+    SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
+  );
 }
 
-/// `.logo`: Georgia-style italic wordmark, lime full stop.
+/// Wordmark: script "Cue" over a brush highlighter stroke. [size] is the old type size; the art is 1.1x as tall.
 class CueLogo extends StatelessWidget {
   const CueLogo({super.key, this.size = 36});
   final double size;
   @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(
-      style: TextStyle(fontFamily: 'CueSerif', fontStyle: FontStyle.italic, fontWeight: FontWeight.w700, fontSize: size, letterSpacing: -size / 20, color: CueColors.ink, height: 1.1),
-      children: const [
-        TextSpan(text: 'Cue'),
-        TextSpan(
-          text: '.',
-          style: TextStyle(color: CueColors.lime),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => SvgPicture.asset(
+    'assets/brand/cue-logo.svg',
+    height: size * 1.1,
+    semanticsLabel: 'Cue',
   );
 }
 
 /// `.icon-btn`: 44×44 round hit area around a line icon.
 class CueIconButton extends StatelessWidget {
-  const CueIconButton(this.icon, {super.key, required this.tooltip, this.onPressed, this.size = 22, this.color, this.filled = false, this.extent = 44, this.background});
+  const CueIconButton(
+    this.icon, {
+    super.key,
+    required this.tooltip,
+    this.onPressed,
+    this.size = 22,
+    this.color,
+    this.filled = false,
+    this.extent = 44,
+    this.background,
+  });
   final String icon;
   final String tooltip;
   final VoidCallback? onPressed;
@@ -56,9 +62,17 @@ class CueIconButton extends StatelessWidget {
         label: tooltip,
         child: Material(
           color: background ?? Colors.transparent,
-          shape: background == null ? const CircleBorder() : RoundedRectangleBorder(borderRadius: BorderRadius.circular(CueRadius.sm)),
+          shape: background == null
+              ? const CircleBorder()
+              : RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(CueRadius.sm),
+                ),
           child: InkWell(
-            customBorder: background == null ? const CircleBorder() : RoundedRectangleBorder(borderRadius: BorderRadius.circular(CueRadius.sm)),
+            customBorder: background == null
+                ? const CircleBorder()
+                : RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(CueRadius.sm),
+                  ),
             onTap: onPressed,
             child: SizedBox(
               width: extent,
@@ -79,7 +93,16 @@ class CueIconButton extends StatelessWidget {
 
 /// `.bar`: 56px top bar with back button, title (+ sub) and actions.
 class CueBar extends StatelessWidget implements PreferredSizeWidget {
-  const CueBar({super.key, required this.title, this.sub, this.titleWidget, this.actions = const [], this.onBack, this.dark = false, this.height = 56});
+  const CueBar({
+    super.key,
+    required this.title,
+    this.sub,
+    this.titleWidget,
+    this.actions = const [],
+    this.onBack,
+    this.dark = false,
+    this.height = 56,
+  });
   final String title;
   final String? sub;
   final Widget? titleWidget;
@@ -97,18 +120,29 @@ class CueBar extends StatelessWidget implements PreferredSizeWidget {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Material(
-        color: dark ? CueColors.dark : Colors.white,
+        color: dark ? CueColors.dark : CueColors.paper,
         child: SafeArea(
           bottom: false,
           child: Container(
             height: height,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: dark ? const Color(0x14FFFFFF) : CueColors.line)),
+              border: Border(
+                bottom: BorderSide(
+                  color: dark ? const Color(0x14FFFFFF) : CueColors.line,
+                ),
+              ),
             ),
             child: Row(
               children: [
-                CueIconButton('back', tooltip: '뒤로', color: fg, onPressed: onBack ?? () => context.canPop() ? context.pop() : context.go('/')),
+                CueIconButton(
+                  'back',
+                  tooltip: '뒤로',
+                  color: fg,
+                  onPressed:
+                      onBack ??
+                      () => context.canPop() ? context.pop() : context.go('/'),
+                ),
                 const SizedBox(width: 4),
                 Expanded(
                   child:
@@ -118,12 +152,22 @@ class CueBar extends StatelessWidget implements PreferredSizeWidget {
                           children: [
                             TextSpan(
                               text: title,
-                              style: cue(17, weight: FontWeight.w600, spacing: -0.5, color: fg),
+                              style: cue(
+                                17,
+                                weight: FontWeight.w600,
+                                spacing: -0.5,
+                                color: fg,
+                              ),
                             ),
                             if (sub != null)
                               TextSpan(
                                 text: '  $sub',
-                                style: cue(13, color: dark ? CueColors.onDark : CueColors.muted),
+                                style: cue(
+                                  13,
+                                  color: dark
+                                      ? CueColors.onDark
+                                      : CueColors.muted,
+                                ),
                               ),
                           ],
                         ),
@@ -171,11 +215,19 @@ class AppHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minHeight: 64),
-    padding: const EdgeInsets.fromLTRB(22, 6, 18, 12),
+    padding: const EdgeInsets.fromLTRB(22, 10, 14, 14),
     child: Row(
       children: [
         Expanded(
-          child: logo ? const Align(alignment: Alignment.centerLeft, child: CueLogo()) : Text(title ?? '', style: cue(27, weight: FontWeight.w700, spacing: -1.1)),
+          child: logo
+              ? const Align(
+                  alignment: Alignment.centerLeft,
+                  child: CueLogo(size: 32),
+                )
+              : Text(
+                  title ?? '',
+                  style: cue(28, weight: FontWeight.w800, spacing: -1.2),
+                ),
         ),
         ?trailing,
       ],
@@ -187,7 +239,15 @@ enum CueButtonKind { normal, primary, dark }
 
 /// `.btn` / `.btn.primary` / `.btn.dark`: 48px, radius 12, full width.
 class CueButton extends StatelessWidget {
-  const CueButton(this.label, {super.key, this.onPressed, this.kind = CueButtonKind.normal, this.icon, this.height = 48, this.fontSize = 15});
+  const CueButton(
+    this.label, {
+    super.key,
+    this.onPressed,
+    this.kind = CueButtonKind.normal,
+    this.icon,
+    this.height = 48,
+    this.fontSize = 15,
+  });
   final String label;
   final VoidCallback? onPressed;
   final CueButtonKind kind;
@@ -195,7 +255,14 @@ class CueButton extends StatelessWidget {
   final double height;
   final double fontSize;
 
-  const CueButton.primary(this.label, {super.key, this.onPressed, this.icon, this.height = 48, this.fontSize = 15}) : kind = CueButtonKind.primary;
+  const CueButton.primary(
+    this.label, {
+    super.key,
+    this.onPressed,
+    this.icon,
+    this.height = 48,
+    this.fontSize = 15,
+  }) : kind = CueButtonKind.primary;
 
   @override
   Widget build(BuildContext context) {
@@ -227,12 +294,21 @@ class CueButton extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (icon != null) ...[CueIcon(icon!, size: 18, color: fg), const SizedBox(width: 6)],
+                    if (icon != null) ...[
+                      CueIcon(icon!, size: 18, color: fg),
+                      const SizedBox(width: 6),
+                    ],
                     Flexible(
                       child: Text(
                         label,
                         textAlign: TextAlign.center,
-                        style: cue(fontSize, weight: kind == CueButtonKind.normal ? FontWeight.w500 : FontWeight.w600, color: fg),
+                        style: cue(
+                          fontSize,
+                          weight: kind == CueButtonKind.normal
+                              ? FontWeight.w500
+                              : FontWeight.w600,
+                          color: fg,
+                        ),
                       ),
                     ),
                   ],
@@ -255,7 +331,7 @@ class FootBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: const BoxDecoration(
-      color: Colors.white,
+      color: CueColors.paper,
       border: Border(top: BorderSide(color: CueColors.line)),
     ),
     child: SafeArea(
@@ -266,10 +342,14 @@ class FootBar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (note != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: note),
+            if (note != null)
+              Padding(padding: const EdgeInsets.only(bottom: 10), child: note),
             Row(
               children: [
-                for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: children[i])],
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(child: children[i]),
+                ],
               ],
             ),
           ],
@@ -284,12 +364,24 @@ class FootNote extends StatelessWidget {
   const FootNote(this.text, {super.key});
   final String text;
   @override
-  Widget build(BuildContext context) => Text(text, style: cue(12.5, color: CueColors.muted, height: 1.6));
+  Widget build(BuildContext context) =>
+      Text(text, style: cue(12.5, color: CueColors.muted, height: 1.6));
 }
 
 /// `.field`: label above a bordered input.
 class CueField extends StatelessWidget {
-  const CueField({super.key, required this.label, required this.controller, this.error, this.hint, this.minLines, this.maxLines = 1, this.fieldKey, this.autofocus = false, this.suffix});
+  const CueField({
+    super.key,
+    required this.label,
+    required this.controller,
+    this.error,
+    this.hint,
+    this.minLines,
+    this.maxLines = 1,
+    this.fieldKey,
+    this.autofocus = false,
+    this.suffix,
+  });
   final String label;
   final TextEditingController controller;
   final String? error;
@@ -330,11 +422,16 @@ class CueField extends StatelessWidget {
 InputDecoration cueInput({String? hint, String? suffix, bool dark = false}) {
   final border = OutlineInputBorder(
     borderRadius: BorderRadius.circular(CueRadius.sm),
-    borderSide: BorderSide(color: dark ? const Color(0x55FFFFFF) : CueColors.border),
+    borderSide: BorderSide(
+      color: dark ? const Color(0x55FFFFFF) : CueColors.border,
+    ),
   );
   return InputDecoration(
     hintText: hint,
-    hintStyle: cue(15, color: dark ? CueColors.onDark : const Color(0xFF9A9E96)),
+    hintStyle: cue(
+      15,
+      color: dark ? CueColors.onDark : const Color(0xFF9A9E96),
+    ),
     suffixText: suffix,
     suffixStyle: cue(15, color: CueColors.muted),
     isDense: true,
@@ -343,13 +440,24 @@ InputDecoration cueInput({String? hint, String? suffix, bool dark = false}) {
     contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
     border: border,
     enabledBorder: border,
-    focusedBorder: border.copyWith(borderSide: BorderSide(color: dark ? CueColors.lime : CueColors.ink, width: 1.5)),
+    focusedBorder: border.copyWith(
+      borderSide: BorderSide(
+        color: dark ? CueColors.lime : CueColors.ink,
+        width: 1.5,
+      ),
+    ),
   );
 }
 
 /// `.chip`
 class CueChip extends StatelessWidget {
-  const CueChip(this.label, {super.key, this.icon, this.onTap, this.background = CueColors.green});
+  const CueChip(
+    this.label, {
+    super.key,
+    this.icon,
+    this.onTap,
+    this.background = CueColors.green,
+  });
   final String label;
   final String? icon;
   final VoidCallback? onTap;
@@ -367,7 +475,10 @@ class CueChip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(label, style: cue(13)),
-            if (icon != null) ...[const SizedBox(width: 4), CueIcon(icon!, size: 14)],
+            if (icon != null) ...[
+              const SizedBox(width: 4),
+              CueIcon(icon!, size: 14),
+            ],
           ],
         ),
       ),
@@ -382,17 +493,31 @@ class CueBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-    decoration: BoxDecoration(color: CueColors.badge, borderRadius: BorderRadius.circular(6)),
+    decoration: BoxDecoration(
+      color: CueColors.badge,
+      borderRadius: BorderRadius.circular(6),
+    ),
     child: Text(
       text,
-      style: cue(10.5, weight: FontWeight.w600, spacing: 0.4, color: const Color(0xFF4B5048)),
+      style: cue(
+        10.5,
+        weight: FontWeight.w600,
+        spacing: 0.4,
+        color: const Color(0xFF4B5048),
+      ),
     ),
   );
 }
 
 /// `.section-top`: heading with a quiet text action.
 class SectionTop extends StatelessWidget {
-  const SectionTop(this.title, {super.key, this.action, this.onAction, this.top = 30});
+  const SectionTop(
+    this.title, {
+    super.key,
+    this.action,
+    this.onAction,
+    this.top = 30,
+  });
   final String title;
   final String? action;
   final VoidCallback? onAction;
@@ -428,7 +553,14 @@ class SectionTop extends StatelessWidget {
 
 /// `.row-link`: icon, two lines, chevron; bottom hairline.
 class RowLink extends StatelessWidget {
-  const RowLink({super.key, required this.icon, required this.title, required this.sub, this.onTap, this.iconFilled = false});
+  const RowLink({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.sub,
+    this.onTap,
+    this.iconFilled = false,
+  });
   final String icon;
   final String title;
   final String sub;
@@ -448,7 +580,11 @@ class RowLink extends StatelessWidget {
             width: 36,
             height: 40,
             child: Center(
-              child: CueIcon(icon, filled: iconFilled, size: iconFilled ? 18 : 22),
+              child: CueIcon(
+                icon,
+                filled: iconFilled,
+                size: iconFilled ? 18 : 22,
+              ),
             ),
           ),
           const SizedBox(width: 13),
@@ -481,7 +617,13 @@ class RowLink extends StatelessWidget {
 
 /// `.switch` in the reading tools: 38×22 track, lime knob on ink when on.
 class CueSwitch extends StatelessWidget {
-  const CueSwitch({super.key, required this.title, this.sub, required this.value, this.onChanged});
+  const CueSwitch({
+    super.key,
+    required this.title,
+    this.sub,
+    required this.value,
+    this.onChanged,
+  });
   final String title;
   final String? sub;
   final bool value;
@@ -508,11 +650,17 @@ class CueSwitch extends StatelessWidget {
                 height: 22,
                 padding: const EdgeInsets.all(3),
                 alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-                decoration: BoxDecoration(color: value ? CueColors.ink : CueColors.switchOff, borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(
+                  color: value ? CueColors.ink : CueColors.switchOff,
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Container(
                   width: 16,
                   height: 16,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: value ? CueColors.lime : Colors.white),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: value ? CueColors.lime : Colors.white,
+                  ),
                 ),
               ),
               const SizedBox(width: 9),
@@ -521,7 +669,10 @@ class CueSwitch extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(title, style: cue(13.5, weight: FontWeight.w600, height: 1.3)),
+                    Text(
+                      title,
+                      style: cue(13.5, weight: FontWeight.w600, height: 1.3),
+                    ),
                     if (sub != null)
                       Text(
                         sub!,
@@ -541,15 +692,25 @@ class CueSwitch extends StatelessWidget {
 }
 
 /// `.sheet`: bottom sheet with a grab handle, 22px top corners.
-Future<T?> showCueSheet<T>(BuildContext context, Widget Function(BuildContext) builder) => showModalBottomSheet<T>(
+Future<T?> showCueSheet<T>(
+  BuildContext context,
+  Widget Function(BuildContext) builder,
+) => showModalBottomSheet<T>(
   context: context,
   isScrollControlled: true,
-  backgroundColor: Colors.white,
+  backgroundColor: CueColors.paper,
   barrierColor: const Color(0x5920221F),
-  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+  ),
   constraints: const BoxConstraints(maxWidth: 520),
   builder: (c) => Padding(
-    padding: EdgeInsets.fromLTRB(20, 8, 20, 22 + MediaQuery.of(c).viewInsets.bottom),
+    padding: EdgeInsets.fromLTRB(
+      20,
+      8,
+      20,
+      22 + MediaQuery.of(c).viewInsets.bottom,
+    ),
     child: SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -560,7 +721,10 @@ Future<T?> showCueSheet<T>(BuildContext context, Widget Function(BuildContext) b
               width: 38,
               height: 4,
               margin: const EdgeInsets.only(top: 4, bottom: 12),
-              decoration: BoxDecoration(color: CueColors.switchOff, borderRadius: BorderRadius.circular(2)),
+              decoration: BoxDecoration(
+                color: CueColors.switchOff,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
           builder(c),
@@ -583,7 +747,16 @@ class SheetTitle extends StatelessWidget {
 
 /// `.sheet .opt`: 50px row, optional icon, ✓ when checked.
 class SheetOption extends StatelessWidget {
-  const SheetOption(this.label, {super.key, this.icon, this.onTap, this.checked = false, this.trailing, this.last = false, this.color});
+  const SheetOption(
+    this.label, {
+    super.key,
+    this.icon,
+    this.onTap,
+    this.checked = false,
+    this.trailing,
+    this.last = false,
+    this.color,
+  });
   final String label;
   final String? icon;
   final VoidCallback? onTap;
@@ -597,15 +770,24 @@ class SheetOption extends StatelessWidget {
     child: Container(
       constraints: const BoxConstraints(minHeight: 50),
       decoration: BoxDecoration(
-        border: last ? null : const Border(bottom: BorderSide(color: CueColors.line)),
+        border: last
+            ? null
+            : const Border(bottom: BorderSide(color: CueColors.line)),
       ),
       child: Row(
         children: [
-          if (icon != null) ...[CueIcon(icon!, size: 19, color: color ?? CueColors.muted), const SizedBox(width: 12)],
+          if (icon != null) ...[
+            CueIcon(icon!, size: 19, color: color ?? CueColors.muted),
+            const SizedBox(width: 12),
+          ],
           Expanded(
             child: Text(
               label,
-              style: cue(15, weight: checked ? FontWeight.w600 : FontWeight.w400, color: color),
+              style: cue(
+                15,
+                weight: checked ? FontWeight.w600 : FontWeight.w400,
+                color: color,
+              ),
             ),
           ),
           ?trailing,
@@ -618,7 +800,12 @@ class SheetOption extends StatelessWidget {
 
 /// `.check`: checkbox row inside sheets and dialogs.
 class CueCheck extends StatelessWidget {
-  const CueCheck({super.key, required this.label, required this.value, required this.onChanged});
+  const CueCheck({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
   final String label;
   final bool value;
   final ValueChanged<bool> onChanged;
@@ -650,7 +837,13 @@ class CueCheck extends StatelessWidget {
 }
 
 /// Asks for a non-blank text. Returns the trimmed value, or null when cancelled.
-Future<String?> promptText(BuildContext context, {required String title, required String initial, String? hint, String? suffix}) {
+Future<String?> promptText(
+  BuildContext context, {
+  required String title,
+  required String initial,
+  String? hint,
+  String? suffix,
+}) {
   final ctrl = TextEditingController(text: initial);
   String? error;
   return showCueSheet<String>(
@@ -680,7 +873,9 @@ Future<String?> promptText(BuildContext context, {required String title, require
           const SizedBox(height: 18),
           Row(
             children: [
-              Expanded(child: CueButton('취소', onPressed: () => Navigator.pop(c))),
+              Expanded(
+                child: CueButton('취소', onPressed: () => Navigator.pop(c)),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: CueButton.primary(
@@ -701,7 +896,14 @@ Future<String?> promptText(BuildContext context, {required String title, require
 }
 
 /// Confirmation as a sheet (destructive actions use [danger]).
-Future<bool> confirmSheet(BuildContext context, {required String title, required String body, required String confirm, bool danger = false, Widget? extra}) async =>
+Future<bool> confirmSheet(
+  BuildContext context, {
+  required String title,
+  required String body,
+  required String confirm,
+  bool danger = false,
+  Widget? extra,
+}) async =>
     await showCueSheet<bool>(
       context,
       (c) => Column(
@@ -709,15 +911,25 @@ Future<bool> confirmSheet(BuildContext context, {required String title, required
         mainAxisSize: MainAxisSize.min,
         children: [
           SheetTitle(title),
-          if (body.isNotEmpty) Text(body, style: cue(14, color: CueColors.muted, height: 1.7)),
+          if (body.isNotEmpty)
+            Text(body, style: cue(14, color: CueColors.muted, height: 1.7)),
           ?extra,
           const SizedBox(height: 16),
           Row(
             children: [
-              Expanded(child: CueButton('취소', onPressed: () => Navigator.pop(c, false))),
+              Expanded(
+                child: CueButton(
+                  '취소',
+                  onPressed: () => Navigator.pop(c, false),
+                ),
+              ),
               const SizedBox(width: 8),
               Expanded(
-                child: CueButton(confirm, kind: danger ? CueButtonKind.dark : CueButtonKind.primary, onPressed: () => Navigator.pop(c, true)),
+                child: CueButton(
+                  confirm,
+                  kind: danger ? CueButtonKind.dark : CueButtonKind.primary,
+                  onPressed: () => Navigator.pop(c, true),
+                ),
               ),
             ],
           ),
@@ -728,12 +940,18 @@ Future<bool> confirmSheet(BuildContext context, {required String title, required
 
 /// Dashed rounded outline (`border: 1.5px dashed`), used by the import drop box.
 class DashedBox extends StatelessWidget {
-  const DashedBox({super.key, required this.child, this.radius = CueRadius.lg, this.color = const Color(0xFFC9CFC2)});
+  const DashedBox({
+    super.key,
+    required this.child,
+    this.radius = CueRadius.lg,
+    this.color = const Color(0xFFC9CFC2),
+  });
   final Widget child;
   final double radius;
   final Color color;
   @override
-  Widget build(BuildContext context) => CustomPaint(painter: _DashPainter(radius, color), child: child);
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _DashPainter(radius, color), child: child);
 }
 
 class _DashPainter extends CustomPainter {
@@ -742,7 +960,10 @@ class _DashPainter extends CustomPainter {
   final Color color;
   @override
   void paint(Canvas canvas, Size size) {
-    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)));
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      );
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
@@ -755,12 +976,17 @@ class _DashPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DashPainter old) => old.color != color || old.radius != radius;
+  bool shouldRepaint(_DashPainter old) =>
+      old.color != color || old.radius != radius;
 }
 
 /// Horizontal dashed rule (`border-top: 2px dashed`), used for scene boundaries.
 class DashedRule extends StatelessWidget {
-  const DashedRule({super.key, this.color = CueColors.leaf, this.thickness = 2});
+  const DashedRule({
+    super.key,
+    this.color = CueColors.leaf,
+    this.thickness = 2,
+  });
   final Color color;
   final double thickness;
   @override
@@ -781,7 +1007,11 @@ class _RulePainter extends CustomPainter {
       ..color = color
       ..strokeWidth = thickness;
     for (var x = 0.0; x < size.width; x += 10) {
-      canvas.drawLine(Offset(x, thickness / 2), Offset((x + 6).clamp(0, size.width), thickness / 2), p);
+      canvas.drawLine(
+        Offset(x, thickness / 2),
+        Offset((x + 6).clamp(0, size.width), thickness / 2),
+        p,
+      );
     }
   }
 
@@ -790,12 +1020,19 @@ class _RulePainter extends CustomPainter {
 }
 
 /// `.cover`: script cover with a colour per script.
-const coverColors = [CueColors.blue, CueColors.green, CueColors.cream];
-Color coverColorFor(String id) => coverColors[id.codeUnits.fold<int>(0, (a, b) => a + b) % coverColors.length];
+const coverColors = [CueColors.lime, CueColors.blue, CueColors.cream];
+Color coverColorFor(String id) =>
+    coverColors[id.codeUnits.fold<int>(0, (a, b) => a + b) %
+        coverColors.length];
 
 /// Text tab with a lime bar under the selected one (노트, 모니터링).
 class CueTab extends StatelessWidget {
-  const CueTab(this.label, {super.key, required this.selected, required this.onTap});
+  const CueTab(
+    this.label, {
+    super.key,
+    required this.selected,
+    required this.onTap,
+  });
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -809,13 +1046,122 @@ class CueTab extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 44),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: selected ? CueColors.lime : Colors.transparent, width: 3)),
+          border: Border(
+            bottom: BorderSide(
+              color: selected ? CueColors.lime : Colors.transparent,
+              width: 3,
+            ),
+          ),
         ),
         child: Text(
           label,
-          style: cue(15, weight: selected ? FontWeight.w600 : FontWeight.w400, color: selected ? CueColors.ink : CueColors.muted),
+          style: cue(
+            15,
+            weight: selected ? FontWeight.w600 : FontWeight.w400,
+            color: selected ? CueColors.ink : CueColors.muted,
+          ),
         ),
       ),
     ),
   );
 }
+
+/// A CC0 doodle from assets/doodles/ ([name] without ".svg").
+class Doodle extends StatelessWidget {
+  const Doodle(this.name, {super.key, this.width, this.height});
+  final String name;
+  final double? width;
+  final double? height;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: height,
+    child: SvgPicture.asset(
+      'assets/doodles/$name.svg',
+      excludeFromSemantics: true,
+    ),
+  );
+}
+
+/// D-day or time badge. One width for every badge, so the titles beside
+/// them line up. [on]: lime for Cue events, grey for phone events.
+class DayBadge extends StatelessWidget {
+  const DayBadge(this.text, {super.key, this.on = true, this.size = 15});
+  final String text;
+  final bool on;
+  final double size;
+  static const width = 62.0;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: width,
+    height: 38,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: on ? CueColors.lime : CueColors.badge,
+      borderRadius: BorderRadius.circular(CueRadius.md),
+    ),
+    padding: const EdgeInsets.symmetric(horizontal: 6),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        text,
+        maxLines: 1,
+        style: cue(
+          size,
+          weight: on ? FontWeight.w800 : FontWeight.w700,
+          color: on ? CueColors.ink : const Color(0xFF4B4E48),
+          spacing: -0.3,
+        ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+      ),
+    ),
+  );
+}
+
+/// Section title in the home style: 17, heavy.
+class HeadText extends StatelessWidget {
+  const HeadText(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: cue(17, weight: FontWeight.w800, spacing: -0.4));
+}
+
+/// Full-width black call to action, 54 high.
+class CueCta extends StatelessWidget {
+  const CueCta(this.label, {super.key, required this.onPressed, this.leading});
+  final String label;
+  final VoidCallback? onPressed;
+  final Widget? leading;
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(CueRadius.lg);
+    return Semantics(
+      button: true,
+      child: Material(
+        color: CueColors.ink,
+        borderRadius: r,
+        child: InkWell(
+          borderRadius: r,
+          onTap: onPressed,
+          child: SizedBox(
+            height: 54,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (leading != null) ...[leading!, const SizedBox(width: 8)],
+                Text(
+                  label,
+                  style: cue(16, weight: FontWeight.w700, color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Korean text that wraps only between words, like CSS `word-break: keep-all`.
+String keepAll(String text) =>
+    text.split(' ').map((w) => w.characters.join('⁠')).join(' ');

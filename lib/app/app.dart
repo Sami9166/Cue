@@ -8,6 +8,7 @@ import 'router.dart';
 import 'theme.dart';
 import '../data/providers.dart';
 import '../schedule/dday_reminders.dart';
+import '../ui/common/launch_reveal.dart';
 
 class CueApp extends ConsumerStatefulWidget {
   const CueApp({super.key});
@@ -58,6 +59,7 @@ class _CueAppState extends ConsumerState<CueApp> with WidgetsBindingObserver {
     debugShowCheckedModeBanner: false,
     theme: cueTheme(),
     routerConfig: ref.watch(routerProvider),
+    builder: (context, child) => LaunchReveal(child: child ?? const SizedBox.shrink()),
     locale: const Locale('ko'),
     supportedLocales: const [Locale('ko'), Locale('en')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,

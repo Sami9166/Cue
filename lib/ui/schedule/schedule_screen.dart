@@ -13,6 +13,7 @@ import '../../data/schedule_queries.dart';
 import '../../domain/schedule.dart';
 import '../../schedule/calendar_sync.dart';
 import '../../schedule/phone_calendar.dart';
+import '../common/marker.dart';
 import '../common/widgets.dart';
 import 'event_sheet.dart';
 
@@ -31,7 +32,8 @@ DateTime _today() {
 }
 
 DateTime _add(DateTime d, int days) => DateTime(d.year, d.month, d.day + days);
-bool _same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+bool _same(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
 int _daysFromToday(DateTime d) => (d.difference(_today()).inHours / 24).round();
 
 /// Weeks of [d]'s month, Sunday first.
@@ -56,11 +58,15 @@ class ScheduleScreen extends ConsumerStatefulWidget {
   ConsumerState<ScheduleScreen> createState() => _ScheduleScreenState();
 }
 
-class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTickerProviderStateMixin {
+class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
+    with SingleTickerProviderStateMixin {
   DateTime _sel = _today(), _anchor = _today();
 
   /// 0: this week, 1: the whole month.
-  late final AnimationController _month = AnimationController(vsync: this, duration: _anim);
+  late final AnimationController _month = AnimationController(
+    vsync: this,
+    duration: _anim,
+  );
   final _scroll = ScrollController();
   bool _hasCard = false;
 
@@ -80,7 +86,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
     super.initState();
     _sel = _anchor = widget.day ?? _today();
     _todoFocus.addListener(() {
-      if (!_todoFocus.hasFocus && _adding && _todoText.text.trim().isEmpty) setState(() => _adding = false);
+      if (!_todoFocus.hasFocus && _adding && _todoText.text.trim().isEmpty)
+        setState(() => _adding = false);
     });
   }
 
@@ -103,7 +110,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
 
   bool get _open => _month.value > .5;
   double get _cardH => _hasCard ? _cardExtent : 0;
-  double _calH(double p) => _calChrome + _row + (_monthRows(_anchor).length - 1) * _row * p;
+  double _calH(double p) =>
+      _calChrome + _row + (_monthRows(_anchor).length - 1) * _row * p;
 
   /// Scroll offset where the list covers the card and the calendar.
   double get _full => _cardH + _calH(_month.value);
@@ -111,7 +119,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
   void _animateScroll(double to) {
     if (!_scroll.hasClients) return;
     _snapping = true;
-    _scroll.animateTo(to, duration: _anim, curve: Curves.easeOutCubic).whenComplete(() => _snapping = false);
+    _scroll
+        .animateTo(to, duration: _anim, curve: Curves.easeOutCubic)
+        .whenComplete(() => _snapping = false);
   }
 
   // ── Month open / close ───────────────────────────────────────────────────
@@ -131,9 +141,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
 
   void _calDragUpdate(DragUpdateDetails d) {
     _calDy += d.delta.dy;
-    final p = (_calP0 - _calDy / ((_monthRows(_anchor).length - 1) * _row)).clamp(0.0, 1.0);
+    final p = (_calP0 - _calDy / ((_monthRows(_anchor).length - 1) * _row))
+        .clamp(0.0, 1.0);
     _month.value = p;
-    _scroll.jumpTo(_calP0 < .5 ? _calTop0 + (_cardH - _calTop0) * p : _calTop0 * p);
+    _scroll.jumpTo(
+      _calP0 < .5 ? _calTop0 + (_cardH - _calTop0) * p : _calTop0 * p,
+    );
   }
 
   void _calDragEnd(DragEndDetails d) {
@@ -151,11 +164,18 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
 
   bool _onScroll(ScrollNotification n) {
     if (n.depth != 0) return false;
-    if (n is ScrollStartNotification && n.dragDetails != null) _listDragStart = n.metrics.pixels;
+    if (n is ScrollStartNotification && n.dragDetails != null)
+      _listDragStart = n.metrics.pixels;
     // Pulling the list down at the top opens the month and pushes the list down.
-    if (n is OverscrollNotification && n.dragDetails != null && n.overscroll < 0 && _month.value < 1) {
+    if (n is OverscrollNotification &&
+        n.dragDetails != null &&
+        n.overscroll < 0 &&
+        _month.value < 1) {
       _pulling = true;
-      _month.value = (_month.value - n.overscroll / ((_monthRows(_anchor).length - 1) * _row)).clamp(0.0, 1.0);
+      _month.value =
+          (_month.value -
+                  n.overscroll / ((_monthRows(_anchor).length - 1) * _row))
+              .clamp(0.0, 1.0);
     }
     if (n is ScrollEndNotification && _pulling) {
       _pulling = false;
@@ -170,21 +190,25 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
       _listDragStart = null;
       if (px < full - .5) {
         final stops = {0.0, _open ? _cardH : 0.0, full}.toList()..sort();
-        final to = px > start ? stops.firstWhere((t) => t >= px) : stops.lastWhere((t) => t <= px);
+        final to = px > start
+            ? stops.firstWhere((t) => t >= px)
+            : stops.lastWhere((t) => t <= px);
         WidgetsBinding.instance.addPostFrameCallback((_) => _animateScroll(to));
       }
     }
     return false;
   }
 
-  void _toggleSheet() => _animateScroll(_scroll.offset < _full - 1 ? _full : (_open ? _cardH : 0));
+  void _toggleSheet() =>
+      _animateScroll(_scroll.offset < _full - 1 ? _full : (_open ? _cardH : 0));
 
   // ── Selection ────────────────────────────────────────────────────────────
 
   void _select(DateTime d) => setState(() {
     _sel = d;
     _adding = false;
-    if (!_open || d.month != _anchor.month || d.year != _anchor.year) _anchor = d;
+    if (!_open || d.month != _anchor.month || d.year != _anchor.year)
+      _anchor = d;
   });
 
   void _stepCalendar(int dir) => setState(() {
@@ -203,22 +227,64 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
     toast(context, r.message);
   }
 
-  Future<void> _newEvent() async => _after(await showEventSheet(context, ref, day: _sel));
+  Future<void> _newEvent() async =>
+      _after(await showEventSheet(context, ref, day: _sel));
 
-  Future<void> _edit(ScheduleItem it) async => _after(await showEventSheet(context, ref, day: _sel, event: it.event));
+  Future<void> _edit(ScheduleItem it) async =>
+      _after(await showEventSheet(context, ref, day: _sel, event: it.event));
 
   /// A Cue event with a script opens that scene's reading; otherwise its edit sheet.
   Future<void> _openItem(ScheduleItem it) async {
     if (it.scriptId case final id?) {
       final s = await ref.read(scriptRepositoryProvider).getScript(id);
       if (s != null && s.scenes.isNotEmpty) {
-        await ref.read(scriptRepositoryProvider).markOpened(s.id, s.scenes[it.sceneIndex].id);
+        await ref
+            .read(scriptRepositoryProvider)
+            .markOpened(s.id, s.scenes[it.sceneIndex].id);
         refreshData(ref);
         if (mounted) context.push('/script/${s.id}/read/${it.sceneIndex}');
         return;
       }
     }
     await _edit(it);
+  }
+
+  /// A phone event: link a script to it, which makes it a Cue event.
+  Future<void> _phoneItem(ScheduleItem it) async {
+    final p = it.phone;
+    if (p == null) return;
+    final repo = ref.read(scheduleRepositoryProvider);
+    // Every instance of a repeating event shares one phone row; linking one
+    // would hide and rewrite them all.
+    final all = await repo.phoneEventsBetween('0000-01-01', '9999-12-31');
+    final repeats = all.where((x) => x.eventId == p.eventId).length > 1;
+    if (!mounted) return;
+    final d = dayOf(p.day);
+    final link = await showCueSheet<bool>(
+      context,
+      (c) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(p.title, style: cue(24, weight: FontWeight.w800, spacing: -1)),
+          const SizedBox(height: 6),
+          Text(
+            [
+              '${dayLabel(d)} ${spokenTime(p.startMinute)}',
+              ?p.place,
+            ].join('\n'),
+            style: cue(14.5, height: 1.5, color: const Color(0xFF4B4E48)),
+          ),
+          if (!repeats) ...[
+            const SizedBox(height: 22),
+            CueCta('대본 연결하기', onPressed: () => Navigator.pop(c, true)),
+          ],
+          const SizedBox(height: 6),
+        ],
+      ),
+    );
+    if (link != true || !mounted) return;
+    _after(await showEventSheet(context, ref, day: d, from: p));
   }
 
   Future<void> _calendarMenu() async {
@@ -231,8 +297,17 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          SheetOption('폰 캘린더에서 받기', icon: 'receive', onTap: () => Navigator.pop(c, 0)),
-          SheetOption('폰 캘린더로 보내기', icon: 'send', last: name == null, onTap: () => Navigator.pop(c, 1)),
+          SheetOption(
+            '폰 캘린더에서 받기',
+            icon: 'receive',
+            onTap: () => Navigator.pop(c, 0),
+          ),
+          SheetOption(
+            '폰 캘린더로 보내기',
+            icon: 'send',
+            last: name == null,
+            onTap: () => Navigator.pop(c, 1),
+          ),
           if (name != null)
             SheetOption(
               '보낼 캘린더',
@@ -296,7 +371,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
                       ? null
                       : Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Text(cals[i].account, style: cue(12.5, color: _soft)),
+                          child: Text(
+                            cals[i].account,
+                            style: cue(12.5, color: _soft),
+                          ),
                         ),
                   onTap: () => Navigator.pop(c, cals[i]),
                 ),
@@ -353,7 +431,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
         mainAxisSize: MainAxisSize.min,
         children: [
           SheetOption('수정', icon: 'edit', onTap: () => Navigator.pop(c, 0)),
-          SheetOption('삭제', icon: 'trash', last: true, onTap: () => Navigator.pop(c, 1)),
+          SheetOption(
+            '삭제',
+            icon: 'trash',
+            last: true,
+            onTap: () => Navigator.pop(c, 1),
+          ),
         ],
       ),
     );
@@ -382,7 +465,13 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
       // Keep the calendar where it was when the card comes or goes above it.
       final shift = _hasCard ? _cardExtent : -_cardExtent;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo((_scroll.offset + shift).clamp(0.0, _scroll.position.maxScrollExtent));
+        if (_scroll.hasClients && _scroll.offset > 0)
+          _scroll.jumpTo(
+            (_scroll.offset + shift).clamp(
+              0.0,
+              _scroll.position.maxScrollExtent,
+            ),
+          );
       });
     }
     return Scaffold(
@@ -394,52 +483,86 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                InkWell(
-                  borderRadius: BorderRadius.circular(CueRadius.sm),
-                  onTap: _newEvent,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const CueIcon('plus', size: 18),
-                          const SizedBox(width: 4),
-                          Text('일정', style: cue(14)),
-                        ],
+                Material(
+                  color: CueColors.ink,
+                  shape: const StadiumBorder(),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: _newEvent,
+                    child: SizedBox(
+                      height: 38,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const CueIcon(
+                              'plus',
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '일정',
+                              style: cue(
+                                14.5,
+                                weight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-                CueIconButton('more', tooltip: '캘린더 메뉴', onPressed: _calendarMenu),
+                const SizedBox(width: 4),
+                CueIconButton(
+                  'more',
+                  tooltip: '캘린더 메뉴',
+                  onPressed: _calendarMenu,
+                ),
               ],
             ),
           ),
           Expanded(
             child: LayoutBuilder(
-              builder: (context, box) => NotificationListener<ScrollNotification>(
-                onNotification: _onScroll,
-                // No stretch at the top: pulling there opens the month instead.
-                child: CustomScrollView(
-                  scrollBehavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-                  controller: _scroll,
-                  physics: const ClampingScrollPhysics(),
-                  slivers: [
-                    if (next != null) SliverToBoxAdapter(child: _ddayCard(next)),
-                    SliverToBoxAdapter(
-                      child: AnimatedBuilder(animation: _month, builder: (context, _) => _calendar()),
+              builder: (context, box) =>
+                  NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    // No stretch at the top: pulling there opens the month instead.
+                    child: CustomScrollView(
+                      scrollBehavior: ScrollConfiguration.of(context)
+                          .copyWith(overscroll: false),
+                      controller: _scroll,
+                      physics: const ClampingScrollPhysics(),
+                      slivers: [
+                        if (next != null)
+                          SliverToBoxAdapter(child: _ddayCard(next)),
+                        SliverToBoxAdapter(
+                          child: AnimatedBuilder(
+                            animation: _month,
+                            builder: (context, _) => _calendar(),
+                          ),
+                        ),
+                        SliverPersistentHeader(
+                          pinned: true,
+                          delegate: _HeaderDelegate(_dayHeader()),
+                        ),
+                        SliverToBoxAdapter(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: math.max(
+                                0,
+                                box.maxHeight - _headerExtent,
+                              ),
+                            ),
+                            child: _dayList(),
+                          ),
+                        ),
+                      ],
                     ),
-                    SliverPersistentHeader(pinned: true, delegate: _HeaderDelegate(_dayHeader())),
-                    SliverToBoxAdapter(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: math.max(0, box.maxHeight - _headerExtent)),
-                        child: _dayList(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                  ),
             ),
           ),
         ],
@@ -453,66 +576,65 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
       child: Material(
-        color: CueColors.cream,
-        borderRadius: BorderRadius.circular(22),
+        color: CueColors.paper,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(CueRadius.md),
+          side: const BorderSide(color: CueColors.border),
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _select(d),
-          child: SizedBox(
-            height: 166,
-            child: Stack(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Positioned(right: -18, top: -6, width: 150, child: Image.asset('assets/illustrations/clapper.png', excludeFromSemantics: true)),
+                DayBadge(n == 0 ? 'D-DAY' : 'D-$n'),
+                const SizedBox(height: 10),
                 Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        height: 28,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: BoxDecoration(color: CueColors.ink, borderRadius: BorderRadius.circular(8)),
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text(
-                            n == 0 ? 'D-DAY' : 'D-$n',
-                            style: cue(14, weight: FontWeight.w800, color: CueColors.lime),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 110),
-                        child: Text(
-                          it.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: cue(22, weight: FontWeight.w700, spacing: -0.8),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text('${dayLabel(d)}${it.startMinute == null ? '' : ' ${hhmm(it.startMinute!)}'}', style: cue(13.5, color: const Color(0xFF4F4A3F))),
-                      const Spacer(),
-                      if (it.subIsLink)
-                        Container(
-                          height: 28,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .65), borderRadius: BorderRadius.circular(8)),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const CueIcon('book', size: 14, color: CueColors.deepGreen),
-                              const SizedBox(width: 4),
-                              Text(
-                                it.sub!,
-                                style: cue(12.5, weight: FontWeight.w600, color: CueColors.deepGreen),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text(
+                    it.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: cue(22, weight: FontWeight.w700, spacing: -0.8),
                   ),
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  '${dayLabel(d)} ${spokenTime(it.startMinute)}',
+                  style: cue(13.5, color: CueColors.muted),
+                ),
+                if (it.subIsLink) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    height: 28,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: CueColors.field,
+                      borderRadius: BorderRadius.circular(CueRadius.sm),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CueIcon(
+                          'book',
+                          size: 14,
+                          color: CueColors.deepGreen,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          it.sub!,
+                          style: cue(
+                            12.5,
+                            weight: FontWeight.w600,
+                            color: CueColors.deepGreen,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -524,18 +646,32 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
   Widget _calendar() {
     final p = _month.value;
     final rows = _monthRows(_anchor);
-    final items = ref.watch(scheduleRangeProvider((dayKey(rows.first.first), dayKey(rows.last.last)))).value ?? const {};
-    final selRow = math.max(0, rows.indexWhere((r) => r.any((d) => _same(d, _sel))));
+    final items =
+        ref
+            .watch(
+              scheduleRangeProvider((
+                dayKey(rows.first.first),
+                dayKey(rows.last.last),
+              )),
+            )
+            .value ??
+        const {};
+    final selRow = math.max(
+      0,
+      rows.indexWhere((r) => r.any((d) => _same(d, _sel))),
+    );
     final shown = p > .5 ? _anchor : _sel;
     final today = _today();
-    final offToday = p > .5 ? (_anchor.month != today.month || _anchor.year != today.year) : !rows[selRow].any((d) => _same(d, today));
+    final offToday = p > .5
+        ? (_anchor.month != today.month || _anchor.year != today.year)
+        : !rows[selRow].any((d) => _same(d, today));
 
     Widget day(DateTime d) {
       final list = items[dayKey(d)] ?? const [];
       final sel = _same(d, _sel), isToday = _same(d, today);
       final out = d.month != _anchor.month && p > .5;
       final color = sel
-          ? Colors.white
+          ? CueColors.ink
           : out
           ? const Color(0xFFC8CBC3)
           : d.weekday == DateTime.sunday
@@ -552,11 +688,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
             child: Column(
               children: [
                 const SizedBox(height: 4),
-                Container(
-                  width: 32,
+                MarkerBlob(
+                  on: sel,
+                  seed: d.day,
+                  width: 36,
                   height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: sel ? CueColors.ink : null, shape: BoxShape.circle),
                   child: Text(
                     '${d.day}',
                     style: cue(
@@ -577,7 +713,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       if (list.any((i) => i.isCue)) _dot(CueColors.leaf),
-                      if (list.any((i) => i.isCue) && list.any((i) => !i.isCue)) const SizedBox(width: 3),
+                      if (list.any((i) => i.isCue) && list.any((i) => !i.isCue))
+                        const SizedBox(width: 3),
                       if (list.any((i) => !i.isCue)) _dot(_phoneGray),
                     ],
                   ),
@@ -594,7 +731,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
       onVerticalDragUpdate: _calDragUpdate,
       onVerticalDragEnd: _calDragEnd,
       child: Container(
-        color: Colors.white,
+        color: CueColors.paper,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -607,15 +744,29 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
                     borderRadius: BorderRadius.circular(CueRadius.sm),
                     onTap: () => _setMonth(!_open),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 8,
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('${shown.year}년 ${shown.month}월', style: cue(17, weight: FontWeight.w700, spacing: -0.5)),
+                          Text(
+                            '${shown.year}년 ${shown.month}월',
+                            style: cue(
+                              17,
+                              weight: FontWeight.w700,
+                              spacing: -0.5,
+                            ),
+                          ),
                           const SizedBox(width: 4),
                           Transform.rotate(
                             angle: p * math.pi,
-                            child: const CueIcon('down', size: 16, color: CueColors.muted),
+                            child: const CueIcon(
+                              'down',
+                              size: 16,
+                              color: CueColors.muted,
+                            ),
                           ),
                         ],
                       ),
@@ -634,11 +785,28 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
                           shape: const StadiumBorder(),
                           foregroundColor: CueColors.ink,
                         ),
-                        child: Text('오늘', style: cue(12.5, weight: FontWeight.w600)),
+                        child: Text(
+                          '오늘',
+                          style: cue(12.5, weight: FontWeight.w600),
+                        ),
                       ),
                     ),
-                  CueIconButton('back', tooltip: '이전', size: 18, extent: 40, color: CueColors.muted, onPressed: () => _stepCalendar(-1)),
-                  CueIconButton('arrow', tooltip: '다음', size: 18, extent: 40, color: CueColors.muted, onPressed: () => _stepCalendar(1)),
+                  CueIconButton(
+                    'back',
+                    tooltip: '이전',
+                    size: 18,
+                    extent: 40,
+                    color: CueColors.muted,
+                    onPressed: () => _stepCalendar(-1),
+                  ),
+                  CueIconButton(
+                    'arrow',
+                    tooltip: '다음',
+                    size: 18,
+                    extent: 40,
+                    color: CueColors.muted,
+                    onPressed: () => _stepCalendar(1),
+                  ),
                   const SizedBox(width: 8),
                 ],
               ),
@@ -649,7 +817,15 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
                   children: [
-                    for (final (i, w) in const ['일', '월', '화', '수', '목', '금', '토'].indexed)
+                    for (final (i, w) in const [
+                      '일',
+                      '월',
+                      '화',
+                      '수',
+                      '목',
+                      '금',
+                      '토',
+                    ].indexed)
                       Expanded(
                         child: Text(
                           w,
@@ -704,8 +880,15 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-        boxShadow: [BoxShadow(color: Color(0x2620221F), blurRadius: 24, spreadRadius: -18, offset: Offset(0, -10))],
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x2620221F),
+            blurRadius: 24,
+            spreadRadius: -18,
+            offset: Offset(0, -10),
+          ),
+        ],
       ),
       child: Column(
         children: [
@@ -722,7 +905,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
                   child: Container(
                     width: 36,
                     height: 4,
-                    decoration: BoxDecoration(color: const Color(0xFFD9DCD4), borderRadius: BorderRadius.circular(2)),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD9DCD4),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
               ),
@@ -733,11 +919,34 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
               padding: const EdgeInsets.only(left: 22, right: 10),
               child: Row(
                 children: [
-                  Text(dayLabel(_sel), style: cue(15.5, weight: FontWeight.w700, spacing: -0.4)),
-                  if (n == 0 || n == 1) ...[const SizedBox(width: 8), Text(n == 0 ? '오늘' : '내일', style: cue(13, color: CueColors.muted))],
+                  Text(
+                    dayLabel(_sel),
+                    style: cue(15.5, weight: FontWeight.w700, spacing: -0.4),
+                  ),
+                  if (n == 0 || n == 1) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      n == 0 ? '오늘' : '내일',
+                      style: cue(13, color: CueColors.muted),
+                    ),
+                  ],
                   const Spacer(),
-                  CueIconButton('back', tooltip: '전날', size: 18, extent: 40, color: CueColors.muted, onPressed: () => _select(_add(_sel, -1))),
-                  CueIconButton('arrow', tooltip: '다음 날', size: 18, extent: 40, color: CueColors.muted, onPressed: () => _select(_add(_sel, 1))),
+                  CueIconButton(
+                    'back',
+                    tooltip: '전날',
+                    size: 18,
+                    extent: 40,
+                    color: CueColors.muted,
+                    onPressed: () => _select(_add(_sel, -1)),
+                  ),
+                  CueIconButton(
+                    'arrow',
+                    tooltip: '다음 날',
+                    size: 18,
+                    extent: 40,
+                    color: CueColors.muted,
+                    onPressed: () => _select(_add(_sel, 1)),
+                  ),
                 ],
               ),
             ),
@@ -749,8 +958,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
 
   Widget _dayList() {
     final key = dayKey(_sel);
-    final items = ref.watch(scheduleRangeProvider((key, key))).value?[key] ?? const <ScheduleItem>[];
-    final upcoming = items.isEmpty ? ref.watch(upcomingProvider(key)).value ?? const <ScheduleItem>[] : const <ScheduleItem>[];
+    final items =
+        ref.watch(scheduleRangeProvider((key, key))).value?[key] ??
+        const <ScheduleItem>[];
+    final upcoming = items.isEmpty
+        ? ref.watch(upcomingProvider(key)).value ?? const <ScheduleItem>[]
+        : const <ScheduleItem>[];
     final todos = ref.watch(todosProvider(key)).value ?? const <Todo>[];
     final done = todos.where((t) => t.done).length;
     return Container(
@@ -760,9 +973,31 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (items.isNotEmpty)
-            for (final it in items) _eventRow(it, _timeLead(it.startMinute))
-          else if (upcoming.isNotEmpty) ...[_section('다가오는 일정', top: 10), for (final it in upcoming) _eventRow(it, _dateLead(dayOf(it.day)), tail: _dn(it), onTap: () => _select(dayOf(it.day)))],
-          _section('할 일', count: todos.isEmpty ? null : '$done/${todos.length}', top: items.isEmpty && upcoming.isEmpty ? 10 : 26),
+            for (final it in items)
+              _eventRow(
+                it,
+                DayBadge(
+                  it.startMinute == null ? '종일' : hhmm(it.startMinute!),
+                  on: it.isCue,
+                ),
+              )
+          else if (upcoming.isNotEmpty) ...[
+            _section('다가오는 일정', top: 10),
+            for (final it in upcoming)
+              _eventRow(
+                it,
+                DayBadge(
+                  '${dayOf(it.day).month}/${dayOf(it.day).day}',
+                  on: it.isCue,
+                ),
+                onTap: () => _select(dayOf(it.day)),
+              ),
+          ],
+          _section(
+            '할 일',
+            count: todos.isEmpty ? null : '$done/${todos.length}',
+            top: items.isEmpty && upcoming.isEmpty ? 10 : 26,
+          ),
           for (final t in todos) _todoRow(t),
           _adding ? _todoInput() : _todoAddRow(),
         ],
@@ -776,87 +1011,71 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
-        Text(title, style: cue(15.5, weight: FontWeight.w700, spacing: -0.4)),
-        if (count != null) ...[const SizedBox(width: 8), Text(count, style: cue(13, color: CueColors.muted))],
+        HeadText(title),
+        if (count != null) ...[
+          const SizedBox(width: 8),
+          Text(count, style: cue(13, color: CueColors.muted)),
+        ],
       ],
     ),
   );
 
-  Widget _timeLead(int? minute) => SizedBox(
-    width: 42,
-    child: Text(
-      minute == null ? '종일' : hhmm(minute),
-      style: cue(13.5, color: CueColors.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-    ),
-  );
-
-  Widget _dateLead(DateTime d) => SizedBox(
-    width: 42,
-    child: Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: '${d.day}',
-            style: cue(15.5, weight: FontWeight.w600),
-          ),
-          TextSpan(
-            text: ' ${const ['월', '화', '수', '목', '금', '토', '일'][d.weekday - 1]}',
-            style: cue(13, color: CueColors.muted),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  Widget _dn(ScheduleItem it) => Padding(
-    padding: const EdgeInsets.only(left: 8),
-    child: Text(
-      'D-${_daysFromToday(dayOf(it.day))}',
-      style: cue(13, weight: it.isCue ? FontWeight.w700 : FontWeight.w400, color: it.isCue ? CueColors.deepGreen : CueColors.muted),
-    ),
-  );
-
-  Widget _eventRow(ScheduleItem it, Widget lead, {Widget? tail, VoidCallback? onTap}) => InkWell(
-    onTap: onTap ?? (it.isCue ? () => _openItem(it) : null),
+  Widget _eventRow(
+    ScheduleItem it,
+    Widget lead, {
+    Widget? tail,
+    VoidCallback? onTap,
+  }) => InkWell(
+    onTap: onTap ?? (it.isCue ? () => _openItem(it) : () => _phoneItem(it)),
     onLongPress: it.isCue ? () => _edit(it) : null,
-    child: Container(
-      padding: const EdgeInsets.symmetric(vertical: 13),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: CueColors.line)),
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: lead),
-            const SizedBox(width: 12),
-            Container(
-              width: 3,
-              decoration: BoxDecoration(color: it.isCue ? CueColors.lime : _phoneGray, borderRadius: BorderRadius.circular(2)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(
+        children: [
+          lead,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  it.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: cue(15.5, weight: FontWeight.w700, spacing: -0.3),
+                ),
+                if (it.sub case final sub?) ...[
+                  const SizedBox(height: 1),
                   Text(
-                    it.title,
-                    style: cue(15.5, weight: it.isCue ? FontWeight.w600 : FontWeight.w500, spacing: -0.4, color: it.isCue ? CueColors.ink : const Color(0xFF4A4D47)),
-                  ),
-                  if (it.sub case final sub?) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      sub,
-                      style: cue(13, weight: it.subIsLink ? FontWeight.w600 : FontWeight.w400, color: it.subIsLink ? CueColors.deepGreen : CueColors.muted),
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: cue(
+                      13.5,
+                      weight: it.subIsLink ? FontWeight.w700 : FontWeight.w400,
+                      color: it.subIsLink
+                          ? CueColors.deepGreen
+                          : CueColors.muted,
                     ),
-                  ],
+                  ),
                 ],
-              ),
+              ],
             ),
-            if (tail != null) Center(child: tail) else if (it.isCue) const Center(child: CueIcon('arrow', size: 14, color: _soft)),
-          ],
-        ),
+          ),
+          if (tail != null)
+            Padding(padding: const EdgeInsets.only(left: 8), child: tail)
+          else if (it.scriptId != null)
+            const Padding(
+              padding: EdgeInsets.only(left: 8),
+              child: Doodle('movie-clapper', width: 32, height: 32),
+            )
+          else if (it.isCue)
+            const Padding(
+              padding: EdgeInsets.only(left: 8),
+              child: CueIcon('arrow', size: 14, color: _soft),
+            ),
+        ],
       ),
     ),
   );
@@ -865,11 +1084,23 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
     width: 22,
     height: 22,
     decoration: BoxDecoration(
-      color: done ? CueColors.ink : null,
-      borderRadius: BorderRadius.circular(7),
-      border: done ? null : Border.all(color: CueColors.border, width: 1.5),
+      color: done ? CueColors.lime : null,
+      borderRadius: BorderRadius.circular(3),
+      border: Border.all(
+        color: done ? CueColors.ink : const Color(0xFFB9C0B1),
+        width: 1.5,
+      ),
     ),
-    child: done ? const Center(child: CueIcon('check', size: 14, color: Colors.white, strokeWidth: 2.6)) : null,
+    child: done
+        ? const Center(
+            child: CueIcon(
+              'check',
+              size: 14,
+              color: CueColors.ink,
+              strokeWidth: 2.6,
+            ),
+          )
+        : null,
   );
 
   Widget _todoRow(Todo t) => Semantics(
@@ -889,7 +1120,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
             Expanded(
               child: Text(
                 t.text,
-                style: cue(15, spacing: -0.3, color: t.done ? _soft : CueColors.ink, decoration: t.done ? TextDecoration.lineThrough : null).copyWith(decorationColor: _soft),
+                style: cue(
+                  15,
+                  spacing: -0.3,
+                  color: t.done ? _soft : CueColors.ink,
+                  decoration: t.done ? TextDecoration.lineThrough : null,
+                ).copyWith(decorationColor: _soft),
               ),
             ),
           ],
@@ -906,7 +1142,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> with SingleTick
         children: [
           const SizedBox(
             width: 22,
-            child: Center(child: CueIcon('plus', size: 18, color: CueColors.muted)),
+            child: Center(
+              child: CueIcon('plus', size: 18, color: CueColors.muted),
+            ),
           ),
           const SizedBox(width: 12),
           Text('할 일', style: cue(15, color: CueColors.muted)),
@@ -952,7 +1190,11 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
   double get maxExtent => _headerExtent;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => SizedBox.expand(child: child);
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) => SizedBox.expand(child: child);
 
   @override
   bool shouldRebuild(_HeaderDelegate old) => true;

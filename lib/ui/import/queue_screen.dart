@@ -11,6 +11,7 @@ String failureText(ExtractionFailure f, String ext) => switch (f) {
       ExtractionFailure.tooLarge => '파일이 너무 커요. 20MB, PDF 1,000쪽까지 올릴 수 있어요',
       ExtractionFailure.corrupt => ext == 'hwp' ? '이 HWP는 읽지 못했어요. 한글에서 HWPX로 저장해서 다시 올려주세요' : '파일이 손상됐거나 읽을 수 없어요',
       ExtractionFailure.empty => '글자가 없어요. 다른 파일을 고르거나 대본을 붙여넣어 주세요',
+      ExtractionFailure.recognitionFailed => '글자를 읽지 못했어요. 파일을 다시 올려주세요',
       ExtractionFailure.scannedPdf => '글자가 없어요. 스캔한 PDF 같아요',
       ExtractionFailure.notUtf8 => 'UTF-8이 아닌 텍스트예요. UTF-8로 저장해서 다시 올려주세요',
       ExtractionFailure.encrypted => '암호가 걸린 문서예요. 암호를 풀고 다시 올려주세요',
@@ -26,7 +27,7 @@ class QueueScreen extends ConsumerWidget {
     return Scaffold(
       appBar: CueBar(title: '올리는 중', sub: '${items.length}개 파일', onBack: () => context.go('/library')),
       body: ListView(padding: const EdgeInsets.fromLTRB(22, 14, 22, 24), children: [
-        for (var i = 0; i < items.length; i++) _Row(index: i, item: items[i]),
+        for (final item in items) _Row(key: ValueKey(item.id), item: item),
       ]),
     );
   }
@@ -57,8 +58,7 @@ class _StepLine extends StatelessWidget {
 }
 
 class _Row extends ConsumerWidget {
-  const _Row({required this.index, required this.item});
-  final int index;
+  const _Row({super.key, required this.item});
   final QueueItem item;
 
   @override
@@ -67,7 +67,11 @@ class _Row extends ConsumerWidget {
     final first = item.ext == 'hwp' ? 'HWPX로 변환' : item.ext == 'pdf' || item.ext == '사진' ? '글자 읽기' : '문단 나누기';
     final steps = switch (item.status) {
       QueueStatus.extracting => [_StepLine(first, _Step.now)],
-      QueueStatus.ready => [_StepLine(first, _Step.done), _StepLine('문단 ${item.draft!.paragraphs.length}개, 확인 필요', _Step.now)],
+      QueueStatus.ready => [
+        _StepLine(first, _Step.done),
+        if (item.missedPages.isNotEmpty) _StepLine('${item.missedPages.join(', ')}쪽은 읽지 못했어요', _Step.fail),
+        _StepLine('문단 ${item.draft!.paragraphs.length}개, 확인 필요', _Step.now),
+      ],
       QueueStatus.failed => [_StepLine(failureText(item.failure!, item.ext), _Step.fail)],
       QueueStatus.done => [_StepLine(first, _Step.done), const _StepLine('올렸어요', _Step.done)],
     };
@@ -86,12 +90,12 @@ class _Row extends ConsumerWidget {
         if (item.status == QueueStatus.ready)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: CueButton.primary('본문 확인하기', height: 40, fontSize: 14, onPressed: () => context.push('/import/$index/check')),
+            child: CueButton.primary('본문 확인하기', height: 40, fontSize: 14, onPressed: () => context.push('/import/${item.id}/check')),
           ),
         if (item.status == QueueStatus.failed)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: CueButton('빼기', height: 40, fontSize: 14, onPressed: () => q.remove(index)),
+            child: CueButton('빼기', height: 40, fontSize: 14, onPressed: () => q.remove(item.id)),
           ),
       ]),
     );

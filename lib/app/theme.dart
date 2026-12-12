@@ -7,6 +7,7 @@ abstract final class CueColors {
   static const ink = Color(0xFF20221F);
   static const muted = Color(0xFF676B65);
   static const lime = Color(0xFFB8EE70);
+  static const limeSoft = Color(0xFFD4F5A9); // picked-line underline in scripts
   static const blue = Color(0xFFCFE2EE);
   static const green = Color(0xFFEDF5D8);
   static const cream = Color(0xFFF1E9DA);
@@ -35,12 +36,20 @@ abstract final class CueColors {
   static const onDark = Color(0xFFBAC5B0);
   static const onDarkSoft = Color(0xFFD7E4CA);
   static const cardSource = Color(0xFF4E5A5C);
+  /// Page background: off-white paper instead of pure white.
+  static const paper = Color(0xFFFBFBF9);
+  /// Record button and recording state.
+  static const rec = Color(0xFFE4624E);
+  /// Back sheet behind a script cover.
+  static const sheet = Color(0xFFE9ECE4);
 }
 
 abstract final class CueRadius {
-  static const sm = 8.0;
-  static const md = 12.0;
-  static const lg = 18.0;
+  /// Script covers and memo paper.
+  static const paper = 4.0;
+  static const sm = 6.0;
+  static const md = 9.0;
+  static const lg = 12.0;
 }
 
 const cueFont = 'CueSans';
@@ -66,13 +75,13 @@ ThemeData cueTheme() {
   final base = ThemeData(
     useMaterial3: true,
     fontFamily: cueFont,
-    colorScheme: ColorScheme.fromSeed(seedColor: CueColors.lime, primary: CueColors.ink, surface: Colors.white),
-    scaffoldBackgroundColor: Colors.white,
+    colorScheme: ColorScheme.fromSeed(seedColor: CueColors.lime, primary: CueColors.ink, surface: CueColors.paper),
+    scaffoldBackgroundColor: CueColors.paper,
     splashFactory: InkSparkle.splashFactory,
   );
   return base.copyWith(
     textTheme: base.textTheme.apply(fontFamily: cueFont, bodyColor: CueColors.ink, displayColor: CueColors.ink),
-    appBarTheme: const AppBarTheme(backgroundColor: Colors.white, foregroundColor: CueColors.ink, elevation: 0, scrolledUnderElevation: 0),
+    appBarTheme: const AppBarTheme(backgroundColor: CueColors.paper, foregroundColor: CueColors.ink, elevation: 0, scrolledUnderElevation: 0),
     dividerTheme: const DividerThemeData(color: CueColors.line, thickness: 1, space: 1),
     textSelectionTheme: const TextSelectionThemeData(cursorColor: CueColors.ink, selectionColor: Color(0x553F6C22), selectionHandleColor: CueColors.deepGreen),
     snackBarTheme: SnackBarThemeData(
