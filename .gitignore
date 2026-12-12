@@ -49,19 +49,9 @@ app.*.map.json
 
 DESIGN.md
 .omx/
-docs
+docs/
 prototype/
 .superpowers/
-# Keep only reviewed design deliverables and the active work review visible.
-!docs/
-docs/*
-!docs/design/
-docs/design/*
-!docs/design/schedule-datetime.html
-!docs/design/schedule-datetime.png
-!docs/troubleshooting/
-docs/troubleshooting/*
-!docs/troubleshooting/remaining-work-review.md
 .omc/
 
 .claude/
