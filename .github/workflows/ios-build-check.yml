@@ -47,9 +47,21 @@ jobs:
           SIM_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; sets=json.load(sys.stdin)["devices"]; phones=[d for r,ds in sorted(sets.items(),reverse=True) if ".iOS-" in r for d in ds if d["name"].startswith("iPhone")]; assert phones, "No available iOS simulator"; print(phones[0]["udid"])')
           echo "SIM_ID=$SIM_ID" >> "$GITHUB_ENV"
           xcrun simctl boot "$SIM_ID"
-      - name: Install and launch Cue, then verify reader and sample video
+      - name: Download Flutter tools and iOS artifacts
         run: |
-          flutter pub get --enforce-lockfile
+          retry() {
+            local n
+            for n in 1 2 3; do
+              if "$@"; then return 0; fi
+              sleep "$((n * 5))"
+            done
+            return 1
+          }
+          retry flutter --version
+          retry flutter precache --ios
+          retry flutter pub get --enforce-lockfile
+      - name: Build, install, and launch Cue in the simulator
+        run: |
           flutter build ios --simulator --debug --no-pub
           xcrun simctl bootstatus "$SIM_ID" -b
           xcrun simctl install "$SIM_ID" build/ios/iphonesimulator/Runner.app
@@ -58,6 +70,9 @@ jobs:
           xcrun simctl privacy "$SIM_ID" grant photos com.cue.cue
           xcrun simctl privacy "$SIM_ID" revoke camera com.cue.cue || true
           xcrun simctl privacy "$SIM_ID" revoke microphone com.cue.cue || true
+      - name: Verify reader, Photos saving, and sample video playback
+        run: |
+          command -v ffmpeg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg
           ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=blue:s=160x120:r=12 -t 2 -c:v libx264 -pix_fmt yuv420p "$RUNNER_TEMP/cue-clip.mp4"
           CLIP=$(base64 -i "$RUNNER_TEMP/cue-clip.mp4" | tr -d '\n')
           flutter test integration_test/ios_simulator_test.dart -d "$SIM_ID" --no-pub --reporter expanded --dart-define="CUE_TEST_CLIP=$CLIP"
