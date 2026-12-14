@@ -35,7 +35,8 @@ class CompareScreen extends ConsumerStatefulWidget {
   ConsumerState<CompareScreen> createState() => _CompareScreenState();
 }
 
-class _CompareScreenState extends ConsumerState<CompareScreen> with WidgetsBindingObserver {
+class _CompareScreenState extends ConsumerState<CompareScreen>
+    with WidgetsBindingObserver {
   _Side? _a, _b;
   String? _error;
   bool _soundA = true;
@@ -81,9 +82,12 @@ class _CompareScreenState extends ConsumerState<CompareScreen> with WidgetsBindi
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       if (_playing) _stopLinked();
-    } else if (state == AppLifecycleState.resumed && _pair != null && !_playing) {
+    } else if (state == AppLifecycleState.resumed &&
+        _pair != null &&
+        !_playing) {
       // video_player restarts each player that was playing when the app left.
       // Linked play was stopped then, so keep both still; the microtask runs
       // after every observer has had its turn.
@@ -108,7 +112,9 @@ class _CompareScreenState extends ConsumerState<CompareScreen> with WidgetsBindi
     final t = await repo.getTake(id) ?? (throw StateError('테이크를 찾을 수 없어요.'));
     // Both players must keep playing when the other starts. Muting B alone
     // does not stop Android from letting B take audio focus away from A.
-    final v = await ref.read(cueMediaProvider).player(t.mediaUri, mixWithOthers: true);
+    final v = await ref
+        .read(cueMediaProvider)
+        .player(t.mediaUri, mixWithOthers: true);
     _controllers.add(v);
     final side = _Side(t, await repo.notesFor(id), v);
     await v.initialize();
@@ -190,7 +196,8 @@ class _CompareScreenState extends ConsumerState<CompareScreen> with WidgetsBindi
 
   Future<void> _playLinked() async {
     final p = _pair;
-    if (p == null || _busy) return; // a double tap must not start two sync timers
+    if (p == null || _busy)
+      return; // a double tap must not start two sync timers
     if (_playing) return _stopLinked();
     _busy = true;
     final gen = ++_gen;
@@ -267,7 +274,8 @@ class _CompareScreenState extends ConsumerState<CompareScreen> with WidgetsBindi
       }
       // Speeds drift a little; pull B back onto A, then let it settle.
       final now = DateTime.now().millisecondsSinceEpoch;
-      if (now >= _resyncAfter && p.needsResync(positionA: pa, positionB: pb, toleranceMs: 200)) {
+      if (now >= _resyncAfter &&
+          p.needsResync(positionA: pa, positionB: pb, toleranceMs: 200)) {
         _resyncAfter = now + 1500;
         _lastPb = -1;
         _stalledB = 0;
@@ -384,7 +392,10 @@ class _CompareScreenState extends ConsumerState<CompareScreen> with WidgetsBindi
           child: GestureDetector(
             onTap: linked
                 ? _playLinked
-                : () => _safely(playing ? 'pause' : 'play', playing ? v.pause : v.play),
+                : () => _safely(
+                    playing ? 'pause' : 'play',
+                    playing ? v.pause : v.play,
+                  ),
             child: Container(
               decoration: BoxDecoration(
                 color: CueColors.darkPanel,
@@ -470,6 +481,16 @@ class _CompareScreenState extends ConsumerState<CompareScreen> with WidgetsBindi
             ),
           ),
         ),
+        if (s.take.description.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Text(
+              s.take.description,
+              style: cue(13, color: CueColors.onDarkSoft, height: 1.4),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         if (!linked) ...[
           // .ctl
           SizedBox(
@@ -478,7 +499,8 @@ class _CompareScreenState extends ConsumerState<CompareScreen> with WidgetsBindi
               positionMs: s.pos,
               durationMs: s.duration,
               dark: true,
-              onSeek: (ms) => _safely('seek', () => v.seekTo(Duration(milliseconds: ms))),
+              onSeek: (ms) =>
+                  _safely('seek', () => v.seekTo(Duration(milliseconds: ms))),
             ),
           ),
           // .sync-row
@@ -505,7 +527,9 @@ class _CompareScreenState extends ConsumerState<CompareScreen> with WidgetsBindi
                                     borderRadius: BorderRadius.circular(14),
                                     onTap: () => _safely(
                                       'seek',
-                                      () => v.seekTo(Duration(milliseconds: n.positionMs)),
+                                      () => v.seekTo(
+                                        Duration(milliseconds: n.positionMs),
+                                      ),
                                     ),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
@@ -592,7 +616,10 @@ class _CompareScreenState extends ConsumerState<CompareScreen> with WidgetsBindi
         sound,
       ]);
     } else {
-      final t = (_dragT ?? p.sharedTimeOf(positionA: a.pos)).clamp(p.minT, p.maxT);
+      final t = (_dragT ?? p.sharedTimeOf(positionA: a.pos)).clamp(
+        p.minT,
+        p.maxT,
+      );
       children.addAll([
         _DarkPill(icon: 'restart', label: '다시 맞추기', onTap: _unlink),
         const SizedBox(width: 8),

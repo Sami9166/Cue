@@ -24,12 +24,19 @@ String checkEventTitle(String title) {
 String checkTodoText(String text) {
   final t = text.trim();
   if (t.isEmpty) throw const RepositoryException('할 일을 입력해 주세요.');
-  if (t.length > Todo.maxLength) throw const RepositoryException('할 일은 ${Todo.maxLength}자까지 쓸 수 있어요.');
+  if (t.length > Todo.maxLength)
+    throw const RepositoryException('할 일은 ${Todo.maxLength}자까지 쓸 수 있어요.');
   return t;
 }
 
 /// All-day first, then by start time.
-int compareByTime(int? a, int? b) => a == b ? 0 : a == null ? -1 : b == null ? 1 : a.compareTo(b);
+int compareByTime(int? a, int? b) => a == b
+    ? 0
+    : a == null
+    ? -1
+    : b == null
+    ? 1
+    : a.compareTo(b);
 
 /// Contract for the SQLite implementation.
 abstract interface class ScriptRepository {
@@ -51,12 +58,20 @@ abstract interface class ScriptRepository {
   /// Replaces scenes and moves takes from every removed scene id in one atomic
   /// storage operation. [takeMoves] maps each removed scene id to a kept scene
   /// id. Moved takes are appended after the target scene's existing takes.
-  Future<int> mergeScenes(String scriptId, List<Scene> scenes, Map<String, String> takeMoves);
+  Future<int> mergeScenes(
+    String scriptId,
+    List<Scene> scenes,
+    Map<String, String> takeMoves,
+  );
 
   /// Picks or unpicks paragraphs as lines to practice: paragraph id → picked.
   Future<void> setPicked(String scriptId, Map<String, bool> changes);
 
-  Future<void> setToggles(String scriptId, {DialogueDisplay? display, bool? hideNotes});
+  Future<void> setToggles(
+    String scriptId, {
+    DialogueDisplay? display,
+    bool? hideNotes,
+  });
 
   Future<void> markOpened(String scriptId, String sceneId);
 }
@@ -85,7 +100,10 @@ abstract interface class TakeRepository {
     required String mediaUri,
     required int durationMs,
     List<String> lineIds = const [],
+    String description = '',
   });
+
+  Future<void> updateDescription(String takeId, String description);
 
   Future<void> setBest(String takeId, bool best);
 
@@ -119,7 +137,14 @@ abstract interface class ScheduleRepository {
   Future<CueEvent?> nextEvent(String day);
 
   /// Throws [RepositoryException] when [title] is blank after trim.
-  Future<CueEvent> addEvent({required String title, required String day, int? startMinute, String? place, String? scriptId, String? sceneId});
+  Future<CueEvent> addEvent({
+    required String title,
+    required String day,
+    int? startMinute,
+    String? place,
+    String? scriptId,
+    String? sceneId,
+  });
 
   /// Saves title, day, time, place and script; bumps updatedAt.
   Future<void> updateEvent(CueEvent event);
@@ -158,7 +183,27 @@ abstract interface class ScheduleRepository {
 abstract interface class AnnotationRepository {
   Future<List<Highlight>> highlightsFor(String scriptId);
 
-  Future<Highlight> addHighlight({required String scriptId, required String paragraphId, required int start, required int end});
+  Future<Highlight> addHighlight({
+    required String scriptId,
+    required String paragraphId,
+    required int start,
+    required int end,
+    int colorIndex = 0,
+    bool underline = false,
+  });
+
+  Future<List<InkStroke>> inksFor(String scriptId);
+
+  Future<void> addInk(InkStroke stroke);
+
+  Future<void> deleteInk(String id);
+
+  /// Restores annotation history in one transaction, retaining stable ids.
+  Future<void> replaceMarks(
+    String scriptId,
+    List<Highlight> highlights,
+    List<InkStroke> inks,
+  );
 
   Future<void> deleteHighlight(String id);
 

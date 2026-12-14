@@ -1,0 +1,201 @@
+import 'package:flutter/material.dart';
+
+import '../../app/theme.dart';
+import '../common/widgets.dart';
+
+enum ReaderTool { highlight, underline, pen, memo, eraser }
+
+const readerHighlightColors = [
+  Color(0xFFFBEF9B),
+  Color(0xFFCDF29B),
+  Color(0xFFFFCBD9),
+  Color(0xFFBFE1F8),
+];
+const readerPenColors = [
+  Color(0xFF20221F),
+  Color(0xFF315C9D),
+  Color(0xFFB44946),
+];
+
+class ReaderTools extends StatelessWidget {
+  const ReaderTools({
+    super.key,
+    required this.tool,
+    required this.colorIndex,
+    required this.penColorIndex,
+    required this.penWidth,
+    required this.onTool,
+    required this.onColor,
+    required this.onPenColor,
+    required this.onPenWidth,
+    required this.onUndo,
+    required this.onRedo,
+    this.tablet = false,
+  });
+  final ReaderTool? tool;
+  final int colorIndex, penColorIndex;
+  final double penWidth;
+  final ValueChanged<ReaderTool> onTool;
+  final ValueChanged<int> onColor, onPenColor;
+  final ValueChanged<double> onPenWidth;
+  final VoidCallback? onUndo, onRedo;
+  final bool tablet;
+
+  Future<void> _options(BuildContext context, ReaderTool item) async {
+    final colors = item == ReaderTool.pen
+        ? readerPenColors
+        : readerHighlightColors;
+    final labels = item == ReaderTool.pen
+        ? ['검정', '파랑', '빨강']
+        : ['노랑', '연두', '분홍', '하늘'];
+    final box = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final rect = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+    final result = await showMenu<int>(
+      context: context,
+      position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
+      items: [
+        for (var i = 0; i < colors.length; i++)
+          PopupMenuItem(
+            value: i,
+            height: 44,
+            child: Row(
+              children: [
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: colors[i],
+                    shape: BoxShape.circle,
+                    border: Border.all(color: CueColors.border),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(labels[i], style: cue(14)),
+                if (i ==
+                    (item == ReaderTool.pen ? penColorIndex : colorIndex)) ...[
+                  const SizedBox(width: 22),
+                  const Icon(Icons.check, size: 18),
+                ],
+              ],
+            ),
+          ),
+        if (item == ReaderTool.pen) ...[
+          const PopupMenuDivider(),
+          for (var i = 0; i < 3; i++)
+            PopupMenuItem(
+              value: 10 + i,
+              height: 44,
+              child: Text(['가는 펜', '보통 펜', '굵은 펜'][i], style: cue(14)),
+            ),
+        ],
+      ],
+    );
+    if (result == null) return;
+    if (result >= 10) {
+      onPenWidth([1.3, 2.1, 3.8][result - 10]);
+    } else if (item == ReaderTool.pen) {
+      onPenColor(result);
+    } else {
+      onColor(result);
+    }
+  }
+
+  Widget _button(ReaderTool item, String label, IconData icon) => Builder(
+    builder: (context) {
+      final selected = tool == item;
+      return Tooltip(
+        message: label,
+        child: Semantics(
+          selected: selected,
+          button: true,
+          label: label,
+          child: Material(
+            color: selected ? CueColors.green : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+            child: InkWell(
+              onTap: () => onTool(item),
+              onLongPress:
+                  item == ReaderTool.highlight || item == ReaderTool.pen
+                  ? () {
+                      if (!selected) onTool(item);
+                      _options(context, item);
+                    }
+                  : null,
+              borderRadius: BorderRadius.circular(9),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Center(
+                  child: item == ReaderTool.highlight
+                      ? CueIcon(
+                          'highlight',
+                          size: 23,
+                          filled: selected,
+                          color: selected
+                              ? readerHighlightColors[colorIndex]
+                              : CueColors.ink,
+                        )
+                      : Icon(icon, size: 22, color: CueColors.ink),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 68,
+    decoration: const BoxDecoration(
+      color: CueColors.paper,
+      border: Border(top: BorderSide(color: CueColors.line)),
+    ),
+    child: LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: (constraints.maxWidth - 12).clamp(0, double.infinity),
+          ),
+          child: Row(
+            mainAxisAlignment: tablet
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.spaceBetween,
+            children: [
+              _button(ReaderTool.highlight, '형광펜', Icons.highlight),
+              _button(ReaderTool.underline, '밑줄', Icons.format_underlined),
+              _button(ReaderTool.pen, '손필기', Icons.edit_outlined),
+              _button(ReaderTool.memo, '대사 메모', Icons.comment_outlined),
+              _button(ReaderTool.eraser, '지우개', Icons.auto_fix_normal),
+              IconButton(
+                tooltip: '실행 취소',
+                constraints: const BoxConstraints.tightFor(
+                  width: 44,
+                  height: 44,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: onUndo,
+                icon: const Icon(Icons.undo, size: 22),
+              ),
+              IconButton(
+                tooltip: '다시 실행',
+                constraints: const BoxConstraints.tightFor(
+                  width: 44,
+                  height: 44,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: onRedo,
+                icon: const Icon(Icons.redo, size: 22),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

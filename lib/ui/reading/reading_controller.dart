@@ -6,7 +6,16 @@ import '../../domain/script.dart';
 import '../../parse/script_parser.dart';
 
 class ReadingState {
-  const ReadingState({required this.script, required this.sceneIndex, this.displayMode = DialogueDisplay.visible, this.revealed = const {}, this.highlights = const [], this.memos = const []});
+  const ReadingState({
+    required this.script,
+    required this.sceneIndex,
+    this.displayMode = DialogueDisplay.visible,
+    this.revealed = const {},
+    this.highlights = const [],
+    this.memos = const [],
+    this.inks = const [],
+  });
+  final List<InkStroke> inks;
   final Script script;
   final int sceneIndex;
   final DialogueDisplay displayMode;
@@ -23,9 +32,14 @@ class ReadingState {
   /// The speaker label and the first word remain intact in hint mode.
   int maskedFrom(Paragraph p) {
     final text = p.text;
-    if (!p.picked || revealed.contains(p.id) || displayMode == DialogueDisplay.visible || readsAsDirection(text)) return text.length;
+    if (!p.picked ||
+        revealed.contains(p.id) ||
+        displayMode == DialogueDisplay.visible ||
+        readsAsDirection(text))
+      return text.length;
     final split = speakerMark(text)?.end ?? 0;
-    if (split == text.length || displayMode == DialogueDisplay.hidden) return split;
+    if (split == text.length || displayMode == DialogueDisplay.hidden)
+      return split;
     final firstWord = RegExp(r'\S+').firstMatch(text.substring(split));
     if (firstWord == null) return text.length;
     final end = split + firstWord.end;
@@ -34,7 +48,16 @@ class ReadingState {
 
   bool isMasked(Paragraph p) => maskedFrom(p) < p.text.length;
 
-  ReadingState copyWith({Script? script, int? sceneIndex, DialogueDisplay? displayMode, Set<String>? revealed, List<Highlight>? highlights, List<Memo>? memos}) => ReadingState(
+  ReadingState copyWith({
+    Script? script,
+    int? sceneIndex,
+    DialogueDisplay? displayMode,
+    Set<String>? revealed,
+    List<Highlight>? highlights,
+    List<Memo>? memos,
+    List<InkStroke>? inks,
+  }) => ReadingState(
+    inks: inks ?? this.inks,
     script: script ?? this.script,
     sceneIndex: sceneIndex ?? this.sceneIndex,
     displayMode: displayMode ?? this.displayMode,
@@ -44,11 +67,62 @@ class ReadingState {
   );
 }
 
-final readingProvider = AsyncNotifierProvider.autoDispose.family<ReadingController, ReadingState, String>(ReadingController.new);
+final readingProvider = AsyncNotifierProvider.autoDispose
+    .family<ReadingController, ReadingState, String>(ReadingController.new);
 
 class ReadingController extends AsyncNotifier<ReadingState> {
   ReadingController(this.scriptId);
   final String scriptId;
+  final _undo = <(List<Highlight>, List<InkStroke>)>[];
+  final _redo = <(List<Highlight>, List<InkStroke>)>[];
+  Future<void> _pending = Future.value();
+  bool get canUndo => _undo.isNotEmpty;
+  bool get canRedo => _redo.isNotEmpty;
+
+  Future<T> _mutate<T>(Future<T> Function() action, {bool history = true}) {
+    // Finish saving queued strokes even if the reader closes immediately.
+    final keepAlive = ref.keepAlive();
+    final result = _pending.then((_) async {
+      final before = (_s.highlights, _s.inks);
+      final value = await action();
+      if (history &&
+          (!identical(before.$1, _s.highlights) ||
+              !identical(before.$2, _s.inks))) {
+        _undo.add(before);
+        if (_undo.length > 100) _undo.removeAt(0);
+        _redo.clear();
+        _emit(_s.copyWith());
+      }
+      return value;
+    });
+    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result.whenComplete(keepAlive.close);
+  }
+
+  Future<void> replaceMarks(
+    List<Highlight> highlights,
+    List<InkStroke> inks,
+  ) async {
+    await ref
+        .read(annotationRepositoryProvider)
+        .replaceMarks(scriptId, highlights, inks);
+    _emit(_s.copyWith(highlights: List.of(highlights), inks: List.of(inks)));
+  }
+
+  Future<void> undo() => _history(_undo, _redo);
+  Future<void> redo() => _history(_redo, _undo);
+  Future<void> _history(
+    List<(List<Highlight>, List<InkStroke>)> from,
+    List<(List<Highlight>, List<InkStroke>)> to,
+  ) => _mutate(() async {
+    if (from.isEmpty) return;
+    final before = (_s.highlights, _s.inks);
+    final target = from.last;
+    await replaceMarks(target.$1, target.$2);
+    from.removeLast();
+    to.add(before);
+    _emit(_s.copyWith());
+  }, history: false);
 
   ReadingState get _s => state.requireValue;
   void _emit(ReadingState s) => state = AsyncData(s);
@@ -65,15 +139,20 @@ class ReadingController extends AsyncNotifier<ReadingState> {
       displayMode: script.display,
       highlights: await ann.highlightsFor(scriptId),
       memos: await ann.memosFor(scriptId),
+      inks: await ann.inksFor(scriptId),
     );
   }
 
-  Future<Script> _reload() async => (await ref.read(scriptRepositoryProvider).getScript(scriptId))!;
+  Future<Script> _reload() async =>
+      (await ref.read(scriptRepositoryProvider).getScript(scriptId))!;
 
   Future<void> goToScene(int index) async {
     if (index < 0 || index >= _s.script.scenes.length) return;
-    await ref.read(scriptRepositoryProvider).markOpened(scriptId, _s.script.scenes[index].id);
-    _emit(_s.copyWith(script: await _reload(), sceneIndex: index, revealed: const {}));
+    await ref
+        .read(scriptRepositoryProvider)
+        .markOpened(scriptId, _s.script.scenes[index].id);
+    final script = await _reload();
+    _emit(_s.copyWith(script: script, sceneIndex: index, revealed: const {}));
   }
 
   void toggleReveal(String paragraphId) {
@@ -87,41 +166,71 @@ class ReadingController extends AsyncNotifier<ReadingState> {
   /// The existing stored flag remembers whether lines are hidden. Hint mode is
   /// a reading-session choice; a later session starts in full hiding mode.
   Future<void> setDisplayMode(DialogueDisplay mode) async {
-    await ref.read(scriptRepositoryProvider).setToggles(scriptId, display: mode);
-    _emit(_s.copyWith(script: await _reload(), displayMode: mode, revealed: const {}));
+    await ref
+        .read(scriptRepositoryProvider)
+        .setToggles(scriptId, display: mode);
+    final script = await _reload();
+    _emit(_s.copyWith(script: script, displayMode: mode, revealed: const {}));
   }
 
-  Future<void> toggleHideLines() => setDisplayMode(_s.displayMode == DialogueDisplay.visible ? DialogueDisplay.hidden : DialogueDisplay.visible);
+  Future<void> toggleHideLines() => setDisplayMode(
+    _s.displayMode == DialogueDisplay.visible
+        ? DialogueDisplay.hidden
+        : DialogueDisplay.visible,
+  );
 
   Future<void> toggleHideNotes() async {
-    await ref.read(scriptRepositoryProvider).setToggles(scriptId, hideNotes: !_s.script.hideNotes);
-    _emit(_s.copyWith(script: await _reload()));
+    await ref
+        .read(scriptRepositoryProvider)
+        .setToggles(scriptId, hideNotes: !_s.script.hideNotes);
+    final script = await _reload();
+    _emit(_s.copyWith(script: script));
   }
 
   /// Paragraph id → picked. Unchanged entries are skipped.
   Future<void> setPicked(Map<String, bool> changes) async {
     final real = {
       for (final p in _s.script.paragraphs)
-        if (changes.containsKey(p.id) && changes[p.id] != p.picked) p.id: changes[p.id]!,
+        if (changes.containsKey(p.id) && changes[p.id] != p.picked)
+          p.id: changes[p.id]!,
     };
     if (real.isEmpty) return;
     await ref.read(scriptRepositoryProvider).setPicked(scriptId, real);
-    _emit(_s.copyWith(script: await _reload()));
+    final script = await _reload();
+    _emit(_s.copyWith(script: script));
   }
 
   bool canMark(String paragraphId, int start, int end) {
-    final p = _s.script.paragraphs.where((p) => p.id == paragraphId).firstOrNull;
+    final p = _s.script.paragraphs
+        .where((p) => p.id == paragraphId)
+        .firstOrNull;
     return p != null && start >= 0 && start < end && end <= _s.maskedFrom(p);
   }
 
-  Future<bool> addHighlight(String paragraphId, int start, int end) async {
+  Future<bool> addHighlight(
+    String paragraphId,
+    int start,
+    int end, {
+    int colorIndex = 0,
+    bool underline = false,
+  }) => _mutate(() async {
     if (!canMark(paragraphId, start, end)) return false;
-    final h = await ref.read(annotationRepositoryProvider).addHighlight(scriptId: scriptId, paragraphId: paragraphId, start: start, end: end);
+    final h = await ref
+        .read(annotationRepositoryProvider)
+        .addHighlight(
+          scriptId: scriptId,
+          paragraphId: paragraphId,
+          start: start,
+          end: end,
+          colorIndex: colorIndex,
+          underline: underline,
+        );
     _emit(_s.copyWith(highlights: [..._s.highlights, h]));
     return true;
-  }
+  });
 
-  Future<void> removeHighlight(String id) async {
+  Future<void> removeHighlight(String id) => _mutate(() async {
+    if (!_s.highlights.any((h) => h.id == id)) return;
     await ref.read(annotationRepositoryProvider).deleteHighlight(id);
     _emit(
       _s.copyWith(
@@ -131,19 +240,51 @@ class ReadingController extends AsyncNotifier<ReadingState> {
         ],
       ),
     );
-  }
+  });
 
-  Future<Memo?> addMemo(String paragraphId, int start, int end, String body, bool remind) async {
+  Future<void> addInk(InkStroke stroke) => _mutate(() async {
+    await ref.read(annotationRepositoryProvider).addInk(stroke);
+    _emit(_s.copyWith(inks: [..._s.inks, stroke]));
+  });
+
+  Future<void> deleteInk(String id) => _mutate(() async {
+    if (!_s.inks.any((s) => s.id == id)) return;
+    await ref.read(annotationRepositoryProvider).deleteInk(id);
+    _emit(_s.copyWith(inks: _s.inks.where((s) => s.id != id).toList()));
+  });
+
+  Future<Memo?> addMemo(
+    String paragraphId,
+    int start,
+    int end,
+    String body,
+    bool remind,
+  ) async {
     if (!canMark(paragraphId, start, end)) return null;
-    final text = _s.script.paragraphs.firstWhere((p) => p.id == paragraphId).text;
-    final m = await ref.read(annotationRepositoryProvider).addMemo(scriptId: scriptId, paragraphId: paragraphId, start: start, end: end, quote: text.substring(start, end), body: body, remindBeforeShoot: remind);
+    final text = _s.script.paragraphs
+        .firstWhere((p) => p.id == paragraphId)
+        .text;
+    final m = await ref
+        .read(annotationRepositoryProvider)
+        .addMemo(
+          scriptId: scriptId,
+          paragraphId: paragraphId,
+          start: start,
+          end: end,
+          quote: text.substring(start, end),
+          body: body,
+          remindBeforeShoot: remind,
+        );
     _emit(_s.copyWith(memos: [..._s.memos, m]));
     return m;
   }
 
   Future<void> updateMemo(Memo memo) async {
     await ref.read(annotationRepositoryProvider).updateMemo(memo);
-    _emit(_s.copyWith(memos: await ref.read(annotationRepositoryProvider).memosFor(scriptId)));
+    final memos = await ref
+        .read(annotationRepositoryProvider)
+        .memosFor(scriptId);
+    _emit(_s.copyWith(memos: memos));
   }
 
   Future<void> deleteMemo(String id) async {

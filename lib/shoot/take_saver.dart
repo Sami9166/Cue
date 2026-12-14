@@ -3,9 +3,19 @@ import '../domain/take.dart';
 import '../media/cue_media.dart';
 
 class SaveRequest {
-  const SaveRequest({required this.tempPath, required this.name, this.scriptId, this.sceneId, required this.takeNo, required this.durationMs, this.lineIds = const []});
+  const SaveRequest({
+    required this.tempPath,
+    required this.name,
+    this.scriptId,
+    this.sceneId,
+    required this.takeNo,
+    required this.durationMs,
+    this.lineIds = const [],
+    this.description = '',
+  });
   final String tempPath;
   final String name;
+  final String description;
 
   /// Both null for free shooting.
   final String? scriptId;
@@ -51,7 +61,9 @@ class TakeSaver {
       try {
         video = await media.saveVideo(r.tempPath, r.name);
       } catch (e) {
-        return FileSaveFailed(e is MediaException ? e.message : '갤러리에 저장하지 못했어요.');
+        return FileSaveFailed(
+          e is MediaException ? e.message : '갤러리에 저장하지 못했어요.',
+        );
       }
     }
     try {
@@ -63,10 +75,14 @@ class TakeSaver {
         mediaUri: video.uri,
         durationMs: r.durationMs,
         lineIds: r.lineIds,
+        description: r.description.trim(),
       );
       return TakeSaved(take);
     } catch (e) {
-      return RecordSaveFailed(video, e is RepositoryException ? e.message : '기록을 저장하지 못했어요.');
+      return RecordSaveFailed(
+        video,
+        e is RepositoryException ? e.message : '기록을 저장하지 못했어요.',
+      );
     }
   }
 }

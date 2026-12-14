@@ -51,7 +51,12 @@ class CueIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = color ?? IconTheme.of(context).color ?? DefaultTextStyle.of(context).style.color ?? Colors.black;
-    final paint = filled || _solid.contains(name) ? 'fill="currentColor" stroke="none"' : 'fill="none" stroke="currentColor" stroke-width="$strokeWidth" stroke-linecap="round" stroke-linejoin="round"';
+    // Keep pale marker colors visible against paper, including the nib.
+    final paint = name == 'highlight' && filled
+        ? 'fill="currentColor" stroke="#20221f" stroke-width="$strokeWidth" stroke-linecap="round" stroke-linejoin="round"'
+        : filled || _solid.contains(name)
+        ? 'fill="currentColor" stroke="none"'
+        : 'fill="none" stroke="currentColor" stroke-width="$strokeWidth" stroke-linecap="round" stroke-linejoin="round"';
     final svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g $paint>${_paths[name]}</g></svg>';
     return SizedBox(
       width: size,

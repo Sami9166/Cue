@@ -21,7 +21,12 @@ import 'common.dart';
 /// 테이크 저장 (design 5.5): preview, file name, save to gallery then record.
 /// Without a script it saves a free take, and can share it right away.
 class SaveScreen extends ConsumerStatefulWidget {
-  const SaveScreen({super.key, this.scriptId, this.sceneIndex = 0, required this.clip});
+  const SaveScreen({
+    super.key,
+    this.scriptId,
+    this.sceneIndex = 0,
+    required this.clip,
+  });
   final String? scriptId;
   final int sceneIndex;
   final RecordedClip clip;
@@ -31,6 +36,7 @@ class SaveScreen extends ConsumerStatefulWidget {
 
 class _SaveScreenState extends ConsumerState<SaveScreen> {
   final _name = TextEditingController();
+  final _description = TextEditingController();
   VideoPlayerController? _video;
   Script? _script;
   int _takeNo = 1;
@@ -39,7 +45,8 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
   bool _saving = false;
   SavedVideo? _alreadySaved;
 
-  Scene? get _scene => _script?.scenes[widget.sceneIndex.clamp(0, _script!.scenes.length - 1)];
+  Scene? get _scene =>
+      _script?.scenes[widget.sceneIndex.clamp(0, _script!.scenes.length - 1)];
   bool get _free => widget.scriptId == null;
 
   @override
@@ -47,21 +54,26 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
     super.initState();
     _load();
     // Mixing off: the compare screen turns it on for the whole app.
-    _video = VideoPlayerController.file(File(widget.clip.path), videoPlayerOptions: VideoPlayerOptions(mixWithOthers: false))
-      ..initialize()
-          .then((_) {
+    _video =
+        VideoPlayerController.file(
+            File(widget.clip.path),
+            videoPlayerOptions: VideoPlayerOptions(mixWithOthers: false),
+          )
+          ..initialize()
+              .then((_) {
+                if (mounted) setState(() {});
+              })
+              .catchError((Object _) {})
+          ..addListener(() {
             if (mounted) setState(() {});
-          })
-          .catchError((Object _) {})
-      ..addListener(() {
-        if (mounted) setState(() {});
-      });
+          });
   }
 
   @override
   void dispose() {
     _video?.dispose();
     _name.dispose();
+    _description.dispose();
     super.dispose();
   }
 
@@ -69,7 +81,9 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
     final takes = ref.read(takeRepositoryProvider);
     if (_free) {
       final now = DateTime.now();
-      final today = (await takes.recentTakes(limit: 1 << 30)).where((t) => t.isFree && DateUtils.isSameDay(t.createdAt, now)).length;
+      final today = (await takes.recentTakes(limit: 1 << 30))
+          .where((t) => t.isFree && DateUtils.isSameDay(t.createdAt, now))
+          .length;
       _takeNo = await takes.nextTakeNo(null);
       if (!mounted) return;
       return setState(() {
@@ -77,7 +91,9 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
         _ready = true;
       });
     }
-    final s = await ref.read(scriptRepositoryProvider).getScript(widget.scriptId!);
+    final s = await ref
+        .read(scriptRepositoryProvider)
+        .getScript(widget.scriptId!);
     if (s == null || !mounted) return;
     _script = s;
     _takeNo = await takes.nextTakeNo(_scene!.id);
@@ -96,22 +112,27 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
       _error = null;
       _saving = true;
     });
-    final outcome = await TakeSaver(ref.read(cueMediaProvider), ref.read(takeRepositoryProvider)).save(
-      SaveRequest(
-        tempPath: widget.clip.path,
-        name: name,
-        scriptId: _script?.id,
-        sceneId: _scene?.id,
-        takeNo: _takeNo,
-        durationMs: widget.clip.durationMs,
-        lineIds: [
-          if (_scene case final sc?)
-            for (final p in _script!.paragraphsOf(sc.id))
-              if (p.picked) p.id,
-        ],
-      ),
-      alreadySaved: _alreadySaved,
-    );
+    final outcome =
+        await TakeSaver(
+          ref.read(cueMediaProvider),
+          ref.read(takeRepositoryProvider),
+        ).save(
+          SaveRequest(
+            tempPath: widget.clip.path,
+            name: name,
+            description: _description.text,
+            scriptId: _script?.id,
+            sceneId: _scene?.id,
+            takeNo: _takeNo,
+            durationMs: widget.clip.durationMs,
+            lineIds: [
+              if (_scene case final sc?)
+                for (final p in _script!.paragraphsOf(sc.id))
+                  if (p.picked) p.id,
+            ],
+          ),
+          alreadySaved: _alreadySaved,
+        );
     if (!mounted) return;
     switch (outcome) {
       case TakeSaved(:final take):
@@ -123,7 +144,9 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
         if (_free || widget.clip.fromList) {
           context.pop();
         } else {
-          context.pushReplacement('/script/${widget.scriptId}/takes/${widget.sceneIndex}');
+          context.pushReplacement(
+            '/script/${widget.scriptId}/takes/${widget.sceneIndex}',
+          );
         }
       case FileSaveFailed(:final message):
         setState(() {
@@ -145,11 +168,23 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
     } catch (_) {}
   }
 
-  Future<bool> _confirmLeave() => confirmSheet(context, title: '저장하지 않고 나갈까요?', body: _alreadySaved != null ? '갤러리 영상은 남고 테이크 기록은 없어요.' : '방금 촬영한 영상이 사라져요.', confirm: '나가기', danger: true);
+  Future<bool> _confirmLeave() => confirmSheet(
+    context,
+    title: '저장하지 않고 나갈까요?',
+    body: _alreadySaved != null
+        ? '갤러리 영상은 남고 테이크 기록은 없어요.'
+        : '방금 촬영한 영상이 사라져요.',
+    confirm: '나가기',
+    danger: true,
+  );
 
   void _retake() {
     _discardTemp();
-    context.pushReplacement(_free ? '/shoot' : '/script/${widget.scriptId}/shoot/${widget.sceneIndex}${widget.clip.fromList ? '?list=1' : ''}');
+    context.pushReplacement(
+      _free
+          ? '/shoot'
+          : '/script/${widget.scriptId}/shoot/${widget.sceneIndex}${widget.clip.fromList ? '?list=1' : ''}',
+    );
   }
 
   @override
@@ -177,7 +212,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
             height: 52,
             onBack: () => Navigator.of(context).maybePop(),
           ),
-          resizeToAvoidBottomInset: false,
+          resizeToAvoidBottomInset: true,
           body: SafeArea(
             top: false,
             child: Row(
@@ -189,7 +224,9 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                     color: CueColors.panel,
                     padding: const EdgeInsets.all(14),
                     child: GestureDetector(
-                      onTap: ready ? () => v.value.isPlaying ? v.pause() : v.play() : null,
+                      onTap: ready
+                          ? () => v.value.isPlaying ? v.pause() : v.play()
+                          : null,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(CueRadius.sm),
                         child: ColoredBox(
@@ -199,13 +236,26 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                             children: [
                               if (ready)
                                 Center(
-                                  child: AspectRatio(aspectRatio: v.value.aspectRatio, child: VideoPlayer(v)),
+                                  child: AspectRatio(
+                                    aspectRatio: v.value.aspectRatio,
+                                    child: VideoPlayer(v),
+                                  ),
                                 ),
-                              Center(child: PlayDisc(playing: ready && v.value.isPlaying)),
+                              Center(
+                                child: PlayDisc(
+                                  playing: ready && v.value.isPlaying,
+                                ),
+                              ),
                               Positioned(
                                 left: 12,
                                 bottom: 10,
-                                child: Text('촬영 미리보기 ${clockLabel(widget.clip.durationMs)}', style: cue(13, color: const Color(0xFFA8B19F))),
+                                child: Text(
+                                  '촬영 미리보기 ${clockLabel(widget.clip.durationMs)}',
+                                  style: cue(
+                                    13,
+                                    color: const Color(0xFFA8B19F),
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -224,23 +274,65 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('파일 이름 *', style: cue(13, color: CueColors.muted)),
-                      const SizedBox(height: 7),
-                      TextField(
-                        controller: _name,
-                        enabled: _alreadySaved == null,
-                        style: cue(15),
-                        decoration: cueInput(suffix: '.mp4'),
-                      ),
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(_error!, style: cue(13, color: CueColors.error, height: 1.5)),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                '파일 이름 *',
+                                style: cue(13, color: CueColors.muted),
+                              ),
+                              const SizedBox(height: 7),
+                              TextField(
+                                controller: _name,
+                                enabled: !_saving && _alreadySaved == null,
+                                style: cue(15),
+                                decoration: cueInput(suffix: '.mp4'),
+                              ),
+                              if (_error != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    _error!,
+                                    style: cue(
+                                      13,
+                                      color: CueColors.error,
+                                      height: 1.5,
+                                    ),
+                                  ),
+                                ),
+                              const SizedBox(height: 16),
+                              Text(
+                                '설명 (선택)',
+                                style: cue(13, color: CueColors.muted),
+                              ),
+                              const SizedBox(height: 7),
+                              TextField(
+                                controller: _description,
+                                enabled: !_saving,
+                                minLines: 2,
+                                maxLines: 4,
+                                style: cue(15, height: 1.6),
+                                decoration: cueInput(hint: '이번 테이크에 대한 설명'),
+                              ),
+                            ],
+                          ),
                         ),
-                      const Spacer(),
+                      ),
+                      const SizedBox(height: 12),
                       Row(
                         children: [
-                          Expanded(child: CueButton('다시 촬영', height: 44, fontSize: 14, onPressed: _saving || _alreadySaved != null ? null : _retake)),
+                          Expanded(
+                            child: CueButton(
+                              '다시 촬영',
+                              height: 44,
+                              fontSize: 14,
+                              onPressed: _saving || _alreadySaved != null
+                                  ? null
+                                  : _retake,
+                            ),
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: CueButton.primary(
@@ -258,7 +350,16 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                       ),
                       if (_free) ...[
                         const SizedBox(height: 8),
-                        CueButton('저장하고 보내기', icon: 'share', height: 44, fontSize: 14, kind: CueButtonKind.dark, onPressed: _saving || !_ready ? null : () => _save(share: true)),
+                        CueButton(
+                          '저장하고 보내기',
+                          icon: 'share',
+                          height: 44,
+                          fontSize: 14,
+                          kind: CueButtonKind.dark,
+                          onPressed: _saving || !_ready
+                              ? null
+                              : () => _save(share: true),
+                        ),
                       ],
                     ],
                   ),

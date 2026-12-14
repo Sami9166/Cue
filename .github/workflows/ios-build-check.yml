@@ -1,0 +1,30 @@
+name: Cue iPhone build check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  unsigned-device-build:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install the project's Flutter SDK
+        run: |
+          git clone --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Check tools and build for physical iPhone without signing
+        run: |
+          flutter --version
+          xcodebuild -version
+          pod --version
+          rustup target add aarch64-apple-ios
+          flutter pub get --enforce-lockfile
+          flutter build ios --release --no-codesign
+          test -x build/ios/iphoneos/Runner.app/Runner

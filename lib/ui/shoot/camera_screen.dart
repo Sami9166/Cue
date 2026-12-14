@@ -102,14 +102,15 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with WidgetsBinding
 
   Future<void> _start() async {
     setState(() => _phase = _Phase.preparing);
-    final granted = await [Permission.camera, Permission.microphone].request();
-    // Android 9 and below also need storage to write into Movies/Cue; newer
-    // versions answer "denied" without asking, which is fine (MediaStore needs nothing).
-    await Permission.storage.request();
-    if (!mounted) return;
-    if (granted.values.any((s) => !s.isGranted)) {
-      if (mounted) setState(() => _phase = _Phase.denied);
-      return;
+    if (Platform.isAndroid) {
+      final granted = await [Permission.camera, Permission.microphone].request();
+      // Android 9 and below also need storage to write into Movies/Cue.
+      await Permission.storage.request();
+      if (!mounted) return;
+      if (granted.values.any((s) => !s.isGranted)) {
+        setState(() => _phase = _Phase.denied);
+        return;
+      }
     }
     try {
       if (_cams.isEmpty) {
@@ -133,6 +134,13 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with WidgetsBinding
         _ctrl = c;
         _phase = _Phase.ready;
       });
+    } on CameraException catch (error) {
+      // On iOS the camera plugin requests both permissions during initialization.
+      final denied = error.code.startsWith('CameraAccess') ||
+          error.code.startsWith('AudioAccess');
+      if (mounted) {
+        setState(() => _phase = denied ? _Phase.denied : _Phase.failed);
+      }
     } catch (_) {
       if (mounted) setState(() => _phase = _Phase.failed);
     }

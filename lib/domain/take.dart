@@ -10,6 +10,7 @@ class Take {
     required this.fileName,
     required this.mediaUri,
     required this.durationMs,
+    this.description = '',
     this.isBest = false,
     this.lineIds = const [],
     required this.createdAt,
@@ -24,6 +25,7 @@ class Take {
   final String fileName;
   final String mediaUri;
   final int durationMs;
+  final String description;
   final bool isBest;
 
   /// The paragraphs picked when this take was shot, in script order.
@@ -32,23 +34,35 @@ class Take {
 
   bool get isFree => scriptId == null;
 
-  Take copyWith({String? sceneId, int? takeNo, bool? isBest}) => Take(
-        id: id,
-        scriptId: scriptId,
-        sceneId: sceneId ?? this.sceneId,
-        takeNo: takeNo ?? this.takeNo,
-        fileName: fileName,
-        mediaUri: mediaUri,
-        durationMs: durationMs,
-        isBest: isBest ?? this.isBest,
-        lineIds: lineIds,
-        createdAt: createdAt,
-      );
+  Take copyWith({
+    String? sceneId,
+    int? takeNo,
+    bool? isBest,
+    String? description,
+  }) => Take(
+    id: id,
+    scriptId: scriptId,
+    sceneId: sceneId ?? this.sceneId,
+    takeNo: takeNo ?? this.takeNo,
+    fileName: fileName,
+    mediaUri: mediaUri,
+    durationMs: durationMs,
+    description: description ?? this.description,
+    isBest: isBest ?? this.isBest,
+    lineIds: lineIds,
+    createdAt: createdAt,
+  );
 }
 
 /// A marked moment in a take. [body] may be empty (a bare marker).
 class TakeNote {
-  const TakeNote({required this.id, required this.takeId, required this.positionMs, required this.body, required this.createdAt});
+  const TakeNote({
+    required this.id,
+    required this.takeId,
+    required this.positionMs,
+    required this.body,
+    required this.createdAt,
+  });
 
   final String id;
   final String takeId;
@@ -56,5 +70,11 @@ class TakeNote {
   final String body;
   final DateTime createdAt;
 
-  TakeNote copyWith({String? body}) => TakeNote(id: id, takeId: takeId, positionMs: positionMs, body: body ?? this.body, createdAt: createdAt);
+  TakeNote copyWith({String? body}) => TakeNote(
+    id: id,
+    takeId: takeId,
+    positionMs: positionMs,
+    body: body ?? this.body,
+    createdAt: createdAt,
+  );
 }

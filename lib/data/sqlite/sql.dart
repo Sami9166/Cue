@@ -40,7 +40,7 @@
 // ── Schema ──────────────────────────────────────────────────────────────────
 
 /// Bump this when tables change, and add the steps to [migrations].
-const schemaVersion = 1;
+const schemaVersion = 2;
 
 /// Run in order on a brand-new database (CREATE TABLE, CREATE INDEX, ...).
 const createTables = <String>[
@@ -82,7 +82,9 @@ const createTables = <String>[
         paragraph_id TEXT NOT NULL REFERENCES paragraphs(id) ON DELETE CASCADE,
         start INTEGER NOT NULL,
         end INTEGER NOT NULL,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        color_index INTEGER NOT NULL DEFAULT 0,
+        underline INTEGER NOT NULL DEFAULT 0
     )
     ''',
   '''
@@ -109,7 +111,8 @@ const createTables = <String>[
         media_uri TEXT NOT NULL,
         duration_ms INTEGER NOT NULL,
         is_best INTEGER NOT NULL DEFAULT 0,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        description TEXT NOT NULL DEFAULT ''
     )
     ''',
   '''
@@ -169,10 +172,36 @@ const createTables = <String>[
         phone_event_id TEXT PRIMARY KEY
     )
     ''',
+  createInkTable,
+  createInkIndex,
 ];
 
+const createInkTable = '''
+  CREATE TABLE ink_strokes (
+    id TEXT PRIMARY KEY NOT NULL,
+    script_id TEXT NOT NULL REFERENCES scripts(id) ON DELETE CASCADE,
+    paragraph_id TEXT NOT NULL REFERENCES paragraphs(id) ON DELETE CASCADE,
+    points TEXT NOT NULL,
+    color_value INTEGER NOT NULL,
+    width REAL NOT NULL,
+    canvas_width REAL NOT NULL,
+    font_size REAL NOT NULL,
+    line_spacing REAL NOT NULL,
+    created_at INTEGER NOT NULL
+  )
+''';
+const createInkIndex = 'CREATE INDEX ink_script ON ink_strokes(script_id)';
+
 /// `migrations[v]` runs when upgrading from version v to v + 1.
-const migrations = <int, List<String>>{};
+const migrations = <int, List<String>>{
+  1: [
+    'ALTER TABLE highlights ADD COLUMN color_index INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE highlights ADD COLUMN underline INTEGER NOT NULL DEFAULT 0',
+    "ALTER TABLE takes ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+    createInkTable,
+    createInkIndex,
+  ],
+};
 
 // ── Scripts ─────────────────────────────────────────────────────────────────
 
@@ -305,7 +334,7 @@ const updateOpened = '''
 /// Params: script_id
 /// Columns: id, script_id, paragraph_id, start, end, created_at
 const selectHighlights = '''
-        SELECT id, script_id, paragraph_id, start, end, created_at
+        SELECT id, script_id, paragraph_id, start, end, created_at, color_index, underline
         FROM highlights
         WHERE script_id = ?
     ''';
@@ -318,15 +347,24 @@ const insertHighlight = '''
             paragraph_id,
             start,
             end,
-            created_at    
+            created_at,
+            color_index,
+            underline
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ''';
 
 /// Params: id
 const deleteHighlight = '''
         DELETE FROM highlights WHERE id = ?
     ''';
+
+const selectInk =
+    'SELECT * FROM ink_strokes WHERE script_id = ? ORDER BY created_at, id';
+const insertInk = '''INSERT INTO ink_strokes
+  (id, script_id, paragraph_id, points, color_value, width, canvas_width, font_size, line_spacing, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''';
+const deleteInk = 'DELETE FROM ink_strokes WHERE id = ?';
 
 /// Params: script_id
 /// Columns: id, script_id, paragraph_id, start, end, quote, body,
@@ -382,7 +420,7 @@ const deleteMemo = '''
 /// Columns: id, script_id, scene_id, take_no, file_name, media_uri,
 ///          duration_ms, is_best, created_at   (script_id, scene_id may be NULL)
 const selectTake = '''
-        SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at
+        SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at, description
         FROM takes
         WHERE id = ?
     ''';
@@ -390,7 +428,7 @@ const selectTake = '''
 /// Params: scene_id
 /// Columns: same as [selectTake]   — take_no ascending
 const selectTakesForScene = '''
-        SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at
+        SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at, description
         FROM takes
         WHERE scene_id = ?
         ORDER BY take_no ASC
@@ -399,7 +437,7 @@ const selectTakesForScene = '''
 /// Params: script_id
 /// Columns: same as [selectTake]
 const selectTakesForScript = '''
-        SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at
+        SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at, description
         FROM takes
         WHERE script_id = ?
     ''';
@@ -407,13 +445,13 @@ const selectTakesForScript = '''
 /// Params: limit
 /// Columns: same as [selectTake]   — all takes including free ones, created_at newest first
 const selectRecentTakes = '''
-        SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at
+        SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at, description
         FROM takes
         ORDER BY created_at DESC
         LIMIT ?
     ''';
 
-/// Params: scene_id 
+/// Params: scene_id
 /// Columns: max_no
 const selectMaxTakeNo = '''
         SELECT MAX(take_no) AS max_no
@@ -433,9 +471,10 @@ const insertTake = '''
             media_uri,
             duration_ms,
             is_best,
-            created_at    
+            created_at,
+            description
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ''';
 
 /// Params: take_id, seq, paragraph_id   — one row per line picked when the take was shot
@@ -698,3 +737,5 @@ const updateTodoText = '''
 const deleteTodo = '''
         DELETE FROM todos WHERE id = ?
     ''';
+
+const updateTakeDescription = "UPDATE takes SET description = ? WHERE id = ?";

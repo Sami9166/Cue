@@ -24,6 +24,18 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Cue uses the camera to record your rehearsal takes.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Cue records your voice with your rehearsal video.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Cue saves, plays, and manages your rehearsal videos in Photos.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Cue saves your recorded rehearsal videos to Photos.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Cue reads your calendars and adds rehearsal or audition events when you choose.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Cue reads your calendars and adds rehearsal or audition events when you choose.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

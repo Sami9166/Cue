@@ -31,6 +31,7 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+/android/build/
 /coverage/
 
 # Symbolication related
@@ -52,6 +53,7 @@ DESIGN.md
 docs/
 prototype/
 .superpowers/
+superpowers/
 .omc/
 
 .claude/
