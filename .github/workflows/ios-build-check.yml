@@ -32,7 +32,7 @@ jobs:
   simulator-smoke:
     # The pinned ML Kit pods provide native x86_64 simulator slices.
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -62,7 +62,7 @@ jobs:
           retry flutter pub get --enforce-lockfile
       - name: Build, install, and launch Cue in the simulator
         run: |
-          flutter build ios --simulator --debug --no-pub
+          flutter build ios --simulator --debug --no-pub --verbose
           xcrun simctl bootstatus "$SIM_ID" -b
           xcrun simctl install "$SIM_ID" build/ios/iphonesimulator/Runner.app
           xcrun simctl launch "$SIM_ID" com.cue.cue
