@@ -60,9 +60,41 @@ jobs:
           retry flutter --version
           retry flutter precache --ios
           retry flutter pub get --enforce-lockfile
+      - name: Generate simulator Pods and schedule Pods-Runner
+        run: |
+          flutter build ios --simulator --debug --no-pub --config-only
+          python3 - <<'PY'
+          import plistlib
+          import subprocess
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          pods = "ios/Pods/Pods.xcodeproj/project.pbxproj"
+          project = plistlib.loads(subprocess.check_output(["plutil", "-convert", "xml1", "-o", "-", pods]))
+          objects = project["objects"]
+          root = objects[project["rootObject"]]
+          matches = [key for key in root["targets"] if objects[key].get("name") == "Pods-Runner"]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one Pods-Runner target; found {len(matches)}")
+          target = objects[matches[0]]
+          product = objects[target["productReference"]]["path"]
+          if product != "Pods_Runner.framework":
+              raise SystemExit(f"Unexpected Pods-Runner product: {product}")
+          print(f"Found Pods-Runner: {target['isa']} {matches[0]} {product}")
+          path = Path("ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme")
+          tree = ET.parse(path)
+          action = tree.getroot().find("BuildAction")
+          action.set("parallelizeBuildables", "NO")
+          entries = action.find("BuildActionEntries")
+          entry = ET.Element("BuildActionEntry", {f"buildFor{task}": "YES" for task in ("Testing", "Running", "Profiling", "Archiving", "Analyzing")})
+          ET.SubElement(entry, "BuildableReference", BuildableIdentifier="primary", BlueprintIdentifier=matches[0], BuildableName=product, BlueprintName="Pods-Runner", ReferencedContainer="container:Pods/Pods.xcodeproj")
+          entries.insert(0, entry)
+          tree.write(path, encoding="UTF-8", xml_declaration=True)
+          print("Scheduled Pods-Runner explicitly before Runner.")
+          PY
       - name: Build, install, and launch Cue in the simulator
         run: |
           flutter build ios --simulator --debug --no-pub --verbose
+          test -f build/ios/Debug-iphonesimulator/Pods_Runner.framework/Pods_Runner
           xcrun simctl bootstatus "$SIM_ID" -b
           xcrun simctl install "$SIM_ID" build/ios/iphonesimulator/Runner.app
           xcrun simctl launch "$SIM_ID" com.cue.cue
