@@ -71,17 +71,3 @@ Future<MemoSheetResult?> showMemoSheet(BuildContext context, {required String qu
     ),
   );
 }
-
-Future<bool> confirmRemoveHighlight(BuildContext context) async =>
-    await showCueSheet<bool>(
-      context,
-      (c) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SheetTitle('형광펜'),
-          SheetOption('형광펜 지우기', icon: 'trash', last: true, onTap: () => Navigator.pop(c, true)),
-        ],
-      ),
-    ) ??
-    false;

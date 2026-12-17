@@ -29,15 +29,6 @@ String checkTodoText(String text) {
   return t;
 }
 
-/// All-day first, then by start time.
-int compareByTime(int? a, int? b) => a == b
-    ? 0
-    : a == null
-    ? -1
-    : b == null
-    ? 1
-    : a.compareTo(b);
-
 /// Contract for the SQLite implementation.
 abstract interface class ScriptRepository {
   /// Ordered by lastOpenedAt desc; never-opened scripts after, by createdAt desc.

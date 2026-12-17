@@ -359,15 +359,6 @@ class FootBar extends StatelessWidget {
   );
 }
 
-/// `.foot small`
-class FootNote extends StatelessWidget {
-  const FootNote(this.text, {super.key});
-  final String text;
-  @override
-  Widget build(BuildContext context) =>
-      Text(text, style: cue(12.5, color: CueColors.muted, height: 1.6));
-}
-
 /// `.field`: label above a bordered input.
 class CueField extends StatelessWidget {
   const CueField({
@@ -449,43 +440,6 @@ InputDecoration cueInput({String? hint, String? suffix, bool dark = false}) {
   );
 }
 
-/// `.chip`
-class CueChip extends StatelessWidget {
-  const CueChip(
-    this.label, {
-    super.key,
-    this.icon,
-    this.onTap,
-    this.background = CueColors.green,
-  });
-  final String label;
-  final String? icon;
-  final VoidCallback? onTap;
-  final Color background;
-  @override
-  Widget build(BuildContext context) => Material(
-    color: background,
-    borderRadius: BorderRadius.circular(20),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: cue(13)),
-            if (icon != null) ...[
-              const SizedBox(width: 4),
-              CueIcon(icon!, size: 14),
-            ],
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 /// `.badge`: file type tag.
 class CueBadge extends StatelessWidget {
   const CueBadge(this.text, {super.key});
@@ -505,48 +459,6 @@ class CueBadge extends StatelessWidget {
         spacing: 0.4,
         color: const Color(0xFF4B5048),
       ),
-    ),
-  );
-}
-
-/// `.section-top`: heading with a quiet text action.
-class SectionTop extends StatelessWidget {
-  const SectionTop(
-    this.title, {
-    super.key,
-    this.action,
-    this.onAction,
-    this.top = 30,
-  });
-  final String title;
-  final String? action;
-  final VoidCallback? onAction;
-  final double top;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(top: top, bottom: 4),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(title, style: cue(15, weight: FontWeight.w600)),
-        ),
-        if (action != null)
-          InkWell(
-            onTap: onAction,
-            borderRadius: BorderRadius.circular(CueRadius.sm),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(action!, style: cue(14, color: CueColors.muted)),
-                  const SizedBox(width: 2),
-                  const CueIcon('arrow', size: 13, color: CueColors.muted),
-                ],
-              ),
-            ),
-          ),
-      ],
     ),
   );
 }
@@ -1018,12 +930,6 @@ class _RulePainter extends CustomPainter {
   @override
   bool shouldRepaint(_RulePainter old) => old.color != color;
 }
-
-/// `.cover`: script cover with a colour per script.
-const coverColors = [CueColors.lime, CueColors.blue, CueColors.cream];
-Color coverColorFor(String id) =>
-    coverColors[id.codeUnits.fold<int>(0, (a, b) => a + b) %
-        coverColors.length];
 
 /// Text tab with a lime bar under the selected one (노트, 모니터링).
 class CueTab extends StatelessWidget {
