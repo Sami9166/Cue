@@ -75,7 +75,7 @@ class ReaderTools extends StatelessWidget {
                   width: 22,
                   height: 22,
                   decoration: BoxDecoration(
-                    color: colors[i],
+                    color: CueColors.flip(colors[i]),
                     shape: BoxShape.circle,
                     border: Border.all(color: CueColors.border),
                   ),
@@ -144,7 +144,7 @@ class ReaderTools extends StatelessWidget {
                           size: 23,
                           filled: selected,
                           color: selected
-                              ? readerHighlightColors[colorIndex]
+                              ? CueColors.flip(readerHighlightColors[colorIndex])
                               : CueColors.ink,
                         )
                       : CueIcon(item.icon, size: 22, color: CueColors.ink),
@@ -160,7 +160,7 @@ class ReaderTools extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     height: 68,
-    decoration: const BoxDecoration(
+    decoration: BoxDecoration(
       color: CueColors.paper,
       border: Border(top: BorderSide(color: CueColors.line)),
     ),

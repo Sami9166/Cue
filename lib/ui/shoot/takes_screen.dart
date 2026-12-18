@@ -164,7 +164,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
     final label = '테이크 ${two(t.takeNo)}';
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 13),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: CueColors.line)),
       ),
       child: Row(
@@ -180,7 +180,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
                   onChanged: (_) => _toggle(t.id),
                   activeColor: CueColors.ink,
                   checkColor: CueColors.lime,
-                  side: const BorderSide(color: CueColors.border, width: 1.5),
+                  side: BorderSide(color: CueColors.border, width: 1.5),
                   semanticLabel: '$label 선택',
                 ),
               ),

@@ -285,7 +285,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                 Container(
                   width: 290,
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     border: Border(left: BorderSide(color: CueColors.line)),
                   ),
                   child: Column(

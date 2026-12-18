@@ -163,7 +163,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
               Container(
                 height: 44,
                 padding: const EdgeInsets.symmetric(horizontal: 22),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   border: Border(bottom: BorderSide(color: CueColors.line)),
                 ),
                 child: Row(
@@ -189,7 +189,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
                           tooltip: '보기 방식',
                           initialValue: _byScript,
                           onSelected: _setMode,
-                          color: Colors.white,
+                          color: CueColors.surface,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(CueRadius.md)),
                           itemBuilder: (_) => [PopupMenuItem(value: false, child: Text('날짜별', style: cue(14))), PopupMenuItem(value: true, child: Text('대본별', style: cue(14)))],
                           child: ConstrainedBox(
@@ -227,7 +227,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
                         padding: EdgeInsets.only(top: k == 0 ? 0 : 14),
                         decoration: k == 0
                             ? null
-                            : const BoxDecoration(
+                            : BoxDecoration(
                                 border: Border(top: BorderSide(color: CueColors.line)),
                               ),
                         child: Row(
@@ -282,7 +282,7 @@ class _MemoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final speaker = r.speakerName;
-    final quote = TextSpan(text: '“${r.memo.quote}”', style: cue(16.5, weight: FontWeight.w600, height: 1.75));
+    final quote = TextSpan(text: '“${r.memo.quote}”', style: cue(16.5, weight: FontWeight.w600, height: 1.75, color: CueColors.onLime));
     final r0 = BorderRadius.circular(CueRadius.paper);
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -327,7 +327,7 @@ class _MemoCard extends StatelessWidget {
 }
 
 /// Pale green note paper.
-const _memoPaper = Color(0xFFF2F6E9);
+Color get _memoPaper => CueColors.flip(const Color(0xFFF2F6E9));
 
 /// `.vnote`: time chip, note, where it was taken.
 class _VideoNoteRow extends StatelessWidget {
@@ -342,7 +342,7 @@ class _VideoNoteRow extends StatelessWidget {
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-            decoration: BoxDecoration(color: const Color(0xFFEFF0EB), borderRadius: BorderRadius.circular(6)),
+            decoration: BoxDecoration(color: CueColors.flip(const Color(0xFFEFF0EB)), borderRadius: BorderRadius.circular(6)),
             child: Text(clockLabel(n.note.positionMs), style: cue(12)),
           ),
           const SizedBox(width: 12),
@@ -381,7 +381,7 @@ class _TakeRow extends ConsumerWidget {
     opacity: enabled ? 1 : 0.3,
     child: Container(
       padding: const EdgeInsets.symmetric(vertical: 13),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: CueColors.line)),
       ),
       child: Row(
@@ -430,7 +430,7 @@ class _TakeRow extends ConsumerWidget {
               onChanged: enabled ? (_) => onSelect?.call() : null,
               activeColor: CueColors.ink,
               checkColor: CueColors.lime,
-              side: const BorderSide(color: CueColors.border, width: 1.5),
+              side: BorderSide(color: CueColors.border, width: 1.5),
               semanticLabel: '${t.title} 선택',
             )
           else

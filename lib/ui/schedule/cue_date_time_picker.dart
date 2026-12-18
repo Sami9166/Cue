@@ -7,7 +7,7 @@ import '../common/widgets.dart';
 const _firstYear = 2000;
 const _lastYear = 2100;
 const _weekdayLabels = ['일', '월', '화', '수', '목', '금', '토'];
-const _sunday = Color(0xFFB8634F);
+Color get _sunday => CueColors.flip(const Color(0xFFB8634F));
 
 /// Cue-styled date picker. Returns null when the user cancels.
 Future<DateTime?> showCueDatePicker(
@@ -178,7 +178,7 @@ Future<DateTime?> showCueDatePicker(
                                   ? FontWeight.w700
                                   : FontWeight.w400,
                               color: isSelected
-                                  ? Colors.white
+                                  ? CueColors.onInk
                                   : isSunday
                                   ? _sunday
                                   : CueColors.ink,
@@ -526,7 +526,7 @@ class _PeriodMenu extends StatelessWidget {
     initialValue: value,
     position: PopupMenuPosition.under,
     offset: const Offset(0, 8),
-    color: Colors.white,
+    color: CueColors.surface,
     elevation: 0,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(CueRadius.md),
@@ -548,7 +548,7 @@ class _PeriodMenu extends StatelessWidget {
                 ),
               ),
               if (item == value)
-                const CueIcon('check', size: 16, color: CueColors.deepGreen),
+                CueIcon('check', size: 16, color: CueColors.deepGreen),
             ],
           ),
         ),
@@ -563,7 +563,7 @@ class _PeriodMenu extends StatelessWidget {
           children: [
             Text(textFor(value), style: cue(16, weight: FontWeight.w700)),
             const SizedBox(width: 3),
-            const CueIcon('down', size: 13, color: CueColors.muted),
+            CueIcon('down', size: 13, color: CueColors.muted),
           ],
         ),
       ),
@@ -602,7 +602,7 @@ class _SegmentOption extends StatelessWidget {
                 style: cue(
                   14,
                   weight: FontWeight.w600,
-                  color: selected ? Colors.white : CueColors.ink,
+                  color: selected ? CueColors.onInk : CueColors.ink,
                 ),
               ),
             ),
@@ -660,7 +660,7 @@ class _TimeNumberField extends StatelessWidget {
           decoration: InputDecoration(
             isDense: true,
             filled: true,
-            fillColor: Colors.white,
+            fillColor: CueColors.surface,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 12,
               vertical: 12,
@@ -668,7 +668,7 @@ class _TimeNumberField extends StatelessWidget {
             border: border,
             enabledBorder: border,
             focusedBorder: border.copyWith(
-              borderSide: const BorderSide(color: CueColors.ink, width: 1.5),
+              borderSide: BorderSide(color: CueColors.ink, width: 1.5),
             ),
           ),
           onChanged: (_) => onChanged(),

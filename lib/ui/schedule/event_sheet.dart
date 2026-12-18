@@ -283,10 +283,10 @@ class _PickField extends StatelessWidget {
         Text(label, style: cue(13, color: CueColors.muted)),
         const SizedBox(height: 7),
         Material(
-          color: Colors.white,
+          color: CueColors.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(CueRadius.sm),
-            side: const BorderSide(color: CueColors.border),
+            side: BorderSide(color: CueColors.border),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(CueRadius.sm),

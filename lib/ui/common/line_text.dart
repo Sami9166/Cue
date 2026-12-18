@@ -27,7 +27,7 @@ class LineText extends StatelessWidget {
             ),
           TextSpan(
             text: text.substring(split),
-            style: underline ? const TextStyle(decoration: TextDecoration.underline, decorationColor: CueColors.lime, decorationThickness: 3) : null,
+            style: underline ? TextStyle(decoration: TextDecoration.underline, decorationColor: CueColors.lime, decorationThickness: 3) : null,
           ),
         ],
       ),

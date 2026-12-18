@@ -10,19 +10,19 @@ import '../../app/theme.dart';
 
 /// Lime blob behind a small target such as the current tab icon or a picked day.
 class MarkerBlob extends StatelessWidget {
-  const MarkerBlob({super.key, required this.child, this.on = true, this.width = 50, this.height = 32, this.seed = 0, this.color = CueColors.lime});
+  MarkerBlob({super.key, required this.child, this.on = true, this.width = 50, this.height = 32, this.seed = 0, this.color});
   final Widget child;
   final bool on;
   final double width;
   final double height;
   final int seed;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => SizedBox(
         width: width,
         height: height,
-        child: CustomPaint(painter: on ? _BlobPainter(seed, color) : null, child: Center(child: child)),
+        child: CustomPaint(painter: on ? _BlobPainter(seed, color ?? CueColors.lime) : null, child: Center(child: _onLime(on, child))),
       );
 }
 
@@ -62,19 +62,27 @@ class _BlobPainter extends CustomPainter {
 
 /// One highlighter pass under a run of text: slight tilt, uneven edges, a blunt start and a ragged end.
 class MarkerBand extends StatelessWidget {
-  const MarkerBand({super.key, required this.child, this.on = true, this.seed = 0, this.color = CueColors.lime, this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2)});
+  MarkerBand({super.key, required this.child, this.on = true, this.seed = 0, this.color, this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2)});
   final Widget child;
   final bool on;
   final int seed;
-  final Color color;
+  final Color? color;
   final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-        painter: on ? _BandPainter(seed, color) : null,
-        child: Padding(padding: padding, child: child),
+        painter: on ? _BandPainter(seed, color ?? CueColors.lime) : null,
+        child: Padding(padding: padding, child: _onLime(on, child)),
       );
 }
+
+/// Text and icons that inherit their color stay dark on the lime mark.
+Widget _onLime(bool on, Widget child) => on
+    ? DefaultTextStyle.merge(
+        style: const TextStyle(color: CueColors.onLime),
+        child: IconTheme.merge(data: const IconThemeData(color: CueColors.onLime), child: child),
+      )
+    : child;
 
 class _BandPainter extends CustomPainter {
   _BandPainter(this.seed, this.color);

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../app/theme.dart';
 import '../../domain/annotation.dart';
 
 
@@ -198,7 +199,8 @@ class _InkPainter extends CustomPainter {
   ) {
     if (points.isEmpty) return;
     final paint = Paint()
-      ..color = Color(color)
+      // Stored in day colors; turned over at paint time so night strokes stay readable.
+      ..color = CueColors.flip(Color(color))
       ..strokeWidth = width * size.width / sourceWidth
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round

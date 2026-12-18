@@ -21,9 +21,9 @@ const _row = 50.0;
 const _calChrome = 44.0 + 22 + 12; // month head, weekdays, gap under the rows
 const _cardExtent = 182.0; // card 166 + 16 below
 const _headerExtent = 74.0;
-const _phoneGray = Color(0xFFC4C8BF);
-const _soft = Color(0xFF8B9086);
-const _sun = Color(0xFFB8634F);
+Color get _phoneGray => CueColors.flip(const Color(0xFFC4C8BF));
+Color get _soft => CueColors.flip(const Color(0xFF8B9086));
+Color get _sun => CueColors.flip(const Color(0xFFB8634F));
 const _anim = Duration(milliseconds: 280);
 
 DateTime _today() {
@@ -275,7 +275,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
               '${dayLabel(d)} ${spokenTime(p.startMinute)}',
               ?p.place,
             ].join('\n'),
-            style: cue(14.5, height: 1.5, color: const Color(0xFF4B4E48)),
+            style: cue(14.5, height: 1.5, color: CueColors.flip(const Color(0xFF4B4E48))),
           ),
           if (!repeats) ...[
             const SizedBox(height: 22),
@@ -502,10 +502,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const CueIcon(
+                            CueIcon(
                               'plus',
                               size: 16,
-                              color: Colors.white,
+                              color: CueColors.onInk,
                             ),
                             const SizedBox(width: 4),
                             Text(
@@ -513,7 +513,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                               style: cue(
                                 14.5,
                                 weight: FontWeight.w700,
-                                color: Colors.white,
+                                color: CueColors.onInk,
                               ),
                             ),
                           ],
@@ -585,7 +585,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
         color: CueColors.paper,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(CueRadius.md),
-          side: const BorderSide(color: CueColors.border),
+          side: BorderSide(color: CueColors.border),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -623,7 +623,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const CueIcon(
+                        CueIcon(
                           'book',
                           size: 14,
                           color: CueColors.deepGreen,
@@ -677,9 +677,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
       final sel = _same(d, _sel), isToday = _same(d, today);
       final out = d.month != _anchor.month && p > .5;
       final color = sel
-          ? CueColors.ink
+          ? CueColors.onLime
           : out
-          ? const Color(0xFFC8CBC3)
+          ? CueColors.flip(const Color(0xFFC8CBC3))
           : d.weekday == DateTime.sunday
           ? _sun
           : CueColors.ink;
@@ -768,7 +768,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                           const SizedBox(width: 4),
                           Transform.rotate(
                             angle: p * math.pi,
-                            child: const CueIcon(
+                            child: CueIcon(
                               'down',
                               size: 16,
                               color: CueColors.muted,
@@ -787,7 +787,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(0, 30),
                           padding: const EdgeInsets.symmetric(horizontal: 11),
-                          side: const BorderSide(color: CueColors.border),
+                          side: BorderSide(color: CueColors.border),
                           shape: const StadiumBorder(),
                           foregroundColor: CueColors.ink,
                         ),
@@ -884,9 +884,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
   Widget _dayHeader() {
     final n = _daysFromToday(_sel);
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      decoration: BoxDecoration(
+        color: CueColors.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
         boxShadow: [
           BoxShadow(
             color: Color(0x2620221F),
@@ -912,7 +912,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFD9DCD4),
+                      color: CueColors.flip(const Color(0xFFD9DCD4)),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -973,7 +973,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     final todos = ref.watch(todosProvider(key)).value ?? const <Todo>[];
     final done = todos.where((t) => t.done).length;
     return Container(
-      color: Colors.white,
+      color: CueColors.surface,
       padding: const EdgeInsets.fromLTRB(22, 0, 22, 40),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1073,7 +1073,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
               icon: const Doodle('movie-clapper', width: 32, height: 32),
             )
           else if (it.isCue)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(left: 8),
               child: CueIcon('arrow', size: 14, color: _soft),
             ),
@@ -1089,16 +1089,16 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
       color: done ? CueColors.lime : null,
       borderRadius: BorderRadius.circular(3),
       border: Border.all(
-        color: done ? CueColors.ink : const Color(0xFFB9C0B1),
+        color: done ? (CueColors.night ? CueColors.lime : CueColors.ink) : CueColors.flip(const Color(0xFFB9C0B1)),
         width: 1.5,
       ),
     ),
     child: done
-        ? const Center(
+        ? Center(
             child: CueIcon(
               'check',
               size: 14,
-              color: CueColors.ink,
+              color: CueColors.onLime,
               strokeWidth: 2.6,
             ),
           )
@@ -1112,7 +1112,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
       onLongPress: () => _todoMenu(t),
       child: Container(
         constraints: const BoxConstraints(minHeight: 48),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: CueColors.line)),
         ),
         child: Row(
@@ -1142,7 +1142,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
       height: 48,
       child: Row(
         children: [
-          const SizedBox(
+          SizedBox(
             width: 22,
             child: Center(
               child: CueIcon('plus', size: 18, color: CueColors.muted),
@@ -1171,7 +1171,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
             inputFormatters: [LengthLimitingTextInputFormatter(Todo.maxLength)],
             decoration: InputDecoration.collapsed(
               hintText: '할 일',
-              hintStyle: cue(15, color: const Color(0xFF9A9E96)),
+              hintStyle: cue(15, color: CueColors.flip(const Color(0xFF9A9E96))),
             ),
             onEditingComplete: _addTodo,
             onTapOutside: (_) => _todoFocus.unfocus(),

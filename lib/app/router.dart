@@ -92,7 +92,7 @@ class _Tabs extends StatelessWidget {
   Widget build(BuildContext context) {
     const items = [('home', '홈'), ('book', '대본'), ('calendar', '일정'), ('note', '노트')];
     return Container(
-      decoration: const BoxDecoration(color: CueColors.paper, border: Border(top: BorderSide(color: CueColors.line))),
+      decoration: BoxDecoration(color: CueColors.paper, border: Border(top: BorderSide(color: CueColors.line))),
       child: SafeArea(
         top: false,
         child: Container(
@@ -114,7 +114,7 @@ class _Tabs extends StatelessWidget {
                         height: 30,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(color: shell.currentIndex == i ? CueColors.lime : null, borderRadius: BorderRadius.circular(15)),
-                        child: CueIcon(items[i].$1, size: 21, color: shell.currentIndex == i ? CueColors.ink : CueColors.muted),
+                        child: CueIcon(items[i].$1, size: 21, color: shell.currentIndex == i ? CueColors.onLime : CueColors.muted),
                       ),
                       const SizedBox(height: 3),
                       Text(items[i].$2,

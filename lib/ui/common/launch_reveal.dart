@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+
+import '../../app/theme.dart';
+import 'widgets.dart' show CueWordmark;
 
 /// Lives above the router, so navigation and returning from the background do
 /// not replay the wordmark. The app can load underneath the short reveal.
@@ -17,7 +19,9 @@ class _LaunchRevealState extends State<LaunchReveal>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   bool _started = false;
-  bool _finished = false;
+  // Static: a theme switch remounts the app, and that must not replay the reveal.
+  static bool _played = false;
+  bool _finished = _played;
 
   @override
   void initState() {
@@ -28,7 +32,7 @@ class _LaunchRevealState extends State<LaunchReveal>
           duration: const Duration(milliseconds: 1500),
         )..addStatusListener((status) {
           if (status == AnimationStatus.completed && mounted) {
-            setState(() => _finished = true);
+            setState(() => _finished = _played = true);
           }
         });
   }
@@ -40,7 +44,7 @@ class _LaunchRevealState extends State<LaunchReveal>
       _finished = true;
       _controller.stop();
     }
-    if (_started) return;
+    if (_started || _finished) return;
     _started = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // Initial font and renderer setup can delay the first visible frame.
@@ -55,13 +59,7 @@ class _LaunchRevealState extends State<LaunchReveal>
       } on MissingPluginException {
         // Other platforms do not have an Android launch window.
       }
-      await Future.wait([
-        for (final f in _Wordmark.files)
-          svg.cache.putIfAbsent(
-            SvgAssetLoader(f).cacheKey(null),
-            () => SvgAssetLoader(f).loadBytes(null),
-          ),
-      ]);
+      await CueWordmark.load();
       if (mounted && !_finished) _controller.forward();
     });
   }
@@ -93,16 +91,17 @@ class _LaunchRevealState extends State<LaunchReveal>
                   1 -
                   const Interval(.86, 1, curve: Curves.easeOut).transform(t);
               return AnnotatedRegion<SystemUiOverlayStyle>(
-                value: SystemUiOverlayStyle.dark,
+                value: CueColors.night ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
                 child: Opacity(
                   opacity: fade,
                   child: ColoredBox(
-                    color: const Color(0xFFFFFFFF),
+                    color: CueColors.paper,
                     child: Center(
                       child: Semantics(
                         label: 'Cue',
                         child: ExcludeSemantics(
-                          child: _Wordmark(
+                          child: CueWordmark(
+                            width: 200,
                             ink: const Interval(
                               0,
                               .24,
@@ -125,39 +124,4 @@ class _LaunchRevealState extends State<LaunchReveal>
       ],
     );
   }
-}
-
-/// The wordmark: letters fade in, then the highlighter is drawn under them
-/// left to right. Both layers come from assets/brand/cue-logo.svg.
-class _Wordmark extends StatelessWidget {
-  const _Wordmark({required this.ink, required this.brush});
-  final double ink;
-  final double brush;
-
-  static const files = [
-    'assets/brand/cue-logo-brush.svg',
-    'assets/brand/cue-logo-ink.svg',
-  ];
-  static const width = 200.0;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: width,
-    height: width * 72.4 / 151.0,
-    child: Stack(
-      children: [
-        ClipRect(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            widthFactor: brush,
-            child: SvgPicture.asset(files[0], width: width),
-          ),
-        ),
-        Opacity(
-          opacity: ink,
-          child: SvgPicture.asset(files[1], width: width),
-        ),
-      ],
-    ),
-  );
 }

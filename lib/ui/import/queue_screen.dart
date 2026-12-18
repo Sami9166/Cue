@@ -64,7 +64,7 @@ class _StepLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (mark, markColor, textColor, weight) = switch (step) {
-      _Step.wait => ('○', const Color(0xFFB9BEB3), CueColors.muted, FontWeight.w400),
+      _Step.wait => ('○', CueColors.flip(const Color(0xFFB9BEB3)), CueColors.muted, FontWeight.w400),
       _Step.now => ('●', CueColors.leaf, CueColors.ink, FontWeight.w500),
       _Step.done => ('✓', CueColors.deepGreen, CueColors.muted, FontWeight.w400),
       _Step.fail => ('!', CueColors.error, CueColors.error, FontWeight.w400),

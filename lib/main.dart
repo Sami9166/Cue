@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/app.dart';
+import 'app/theme_mode.dart';
 import 'ui/onboarding/onboarding_screen.dart';
 
 Future<void> main() async {
@@ -24,5 +25,9 @@ Future<void> main() async {
   // Portrait app; the shooting screens switch to landscape themselves.
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   final onboarded = await readOnboarded();
-  runApp(ProviderScope(overrides: [onboardedProvider.overrideWithValue(onboarded)], child: const CueApp()));
+  final mode = await readThemeMode();
+  runApp(ProviderScope(overrides: [
+    onboardedProvider.overrideWithValue(onboarded),
+    themeModeProvider.overrideWith(() => CueThemeMode(mode)),
+  ], child: const CueApp()));
 }

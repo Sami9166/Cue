@@ -220,7 +220,7 @@ class _TodayTodosState extends ConsumerState<_TodayTodos> {
                     children: [
                       Text('전체', style: cue(14, color: CueColors.muted)),
                       const SizedBox(width: 4),
-                      const CueIcon('arrow', size: 14, color: CueColors.muted),
+                      CueIcon('arrow', size: 14, color: CueColors.muted),
                     ],
                   ),
                 ),
@@ -246,17 +246,17 @@ class _TodayTodosState extends ConsumerState<_TodayTodos> {
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(
                             color: item.done
-                                ? CueColors.ink
-                                : const Color(0xFF9EA397),
+                                ? (CueColors.night ? CueColors.lime : CueColors.ink)
+                                : CueColors.flip(const Color(0xFF9EA397)),
                             width: 1.6,
                           ),
                         ),
                         child: item.done
-                            ? const Center(
+                            ? Center(
                                 child: CueIcon(
                                   'check',
                                   size: 14,
-                                  color: CueColors.ink,
+                                  color: CueColors.onLime,
                                 ),
                               )
                             : null,
@@ -293,7 +293,7 @@ class _TodayTodosState extends ConsumerState<_TodayTodos> {
                     const SizedBox(width: 4),
                     RotatedBox(
                       quarterTurns: _open ? 3 : 1,
-                      child: const CueIcon(
+                      child: CueIcon(
                         'arrow',
                         size: 14,
                         color: CueColors.muted,

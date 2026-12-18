@@ -630,7 +630,7 @@ Future<String?> _pickVoice(
   try {
     return await showDialog<String>(
       context: context,
-      barrierColor: const Color(0x5920221F),
+      barrierColor: CueColors.night ? const Color(0x99000000) : const Color(0x5920221F),
       builder: (dialogContext) {
         Future<void> close(String? value) async {
           if (closing) return;
@@ -715,7 +715,7 @@ Future<String?> _pickVoice(
                                                   ),
                                                 ),
                                                 if (selected == voice.key)
-                                                  const Icon(
+                                                  Icon(
                                                     Icons.check,
                                                     size: 18,
                                                     color: CueColors.deepGreen,
@@ -848,7 +848,7 @@ Future<bool?> voiceSheet(
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: CueColors.ink,
-                        side: const BorderSide(color: CueColors.border),
+                        side: BorderSide(color: CueColors.border),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(CueRadius.md),
                         ),
@@ -877,7 +877,7 @@ Future<bool?> voiceSheet(
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const Icon(
+                          Icon(
                             Icons.keyboard_arrow_down,
                             size: 18,
                             color: CueColors.muted,
@@ -887,7 +887,7 @@ Future<bool?> voiceSheet(
                     ),
                   ),
                 ),
-              const Divider(height: 20, color: CueColors.line),
+              Divider(height: 20, color: CueColors.line),
               if (!recording)
                 toggle('대사 자동 넘기기', automatic, (v) => set(() => automatic = v)),
               if (recording || automatic)
@@ -927,7 +927,7 @@ Future<bool?> voiceSheet(
                   ),
                 ),
               if (!recording) ...[
-                const Divider(height: 20, color: CueColors.line),
+                Divider(height: 20, color: CueColors.line),
                 toggle('내 대사 가리기', hideLines, (v) => set(() => hideLines = v)),
                 toggle('씬 반복', loop, (v) => set(() => loop = v)),
               ],

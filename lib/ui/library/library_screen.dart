@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
@@ -62,7 +61,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               height: 46,
               margin: const EdgeInsets.only(top: 4, bottom: 12),
               padding: const EdgeInsets.only(left: 2),
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.ink, width: 1.2))),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.ink, width: 1.2))),
               child: Row(children: [
                 const CueIcon('search', size: 19),
                 const SizedBox(width: 10),
@@ -75,7 +74,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       border: InputBorder.none,
                       isDense: true,
                       hintText: '대본 제목 검색',
-                      hintStyle: cue(14, color: const Color(0xFF9A9E96)),
+                      hintStyle: cue(14, color: CueColors.flip(const Color(0xFF9A9E96))),
                     ),
                   ),
                 ),
@@ -116,14 +115,9 @@ class _ScriptRow extends StatelessWidget {
       onTap: () => context.push('/script/${s.id}'),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 18),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
         child: Row(children: [
-          SvgPicture.asset(
-            'assets/doodles/script_bookmark.svg',
-            width: 48,
-            height: 48,
-            excludeFromSemantics: true,
-          ),
+          const Doodle('script_bookmark', width: 48, height: 48),
           const SizedBox(width: 8),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

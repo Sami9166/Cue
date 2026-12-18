@@ -414,7 +414,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const SizedBox(
+                      SizedBox(
                         width: 28,
                         height: 28,
                         child: CircularProgressIndicator(
@@ -638,7 +638,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                   color: s.mark == null ? Colors.transparent : CueColors.lime,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
-                    side: const BorderSide(color: CueColors.lime),
+                    side: BorderSide(color: CueColors.lime),
                   ),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(10),
@@ -738,7 +738,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
         ),
         Expanded(
           child: SliderTheme(
-            data: const SliderThemeData(
+            data: SliderThemeData(
               trackHeight: 3,
               activeTrackColor: CueColors.lime,
               inactiveTrackColor: Color(0x44FFFFFF),

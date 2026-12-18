@@ -1125,7 +1125,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                     semanticLabel: '필기 도구, ${_lastTool.label}',
                     filled: _tool == ReaderTool.highlight,
                     color: _tool == ReaderTool.highlight
-                        ? readerHighlightColors[_color]
+                        ? CueColors.flip(readerHighlightColors[_color])
                         : CueColors.ink,
                     background: _toolsOpen ? CueColors.green : null,
                     onPressed: () {
@@ -1231,7 +1231,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
 
   Widget _bottomActions(Widget first, Widget second) => Container(
     height: 68,
-    decoration: const BoxDecoration(
+    decoration: BoxDecoration(
       color: CueColors.paper,
       border: Border(top: BorderSide(color: CueColors.line)),
     ),
@@ -1381,7 +1381,7 @@ class _Para extends StatelessWidget {
                           borderRadius: BorderRadius.circular(5),
                         ),
                         child: picked
-                            ? const Center(child: CueIcon('check', size: 14))
+                            ? const Center(child: CueIcon('check', size: 14, color: CueColors.onLime))
                             : null,
                       ),
                     ),
@@ -1413,7 +1413,7 @@ class _Para extends StatelessWidget {
                   if (from > split)
                     TextSpan(
                       text: p.text.substring(split, from),
-                      style: const TextStyle(
+                      style: TextStyle(
                         decoration: TextDecoration.underline,
                         decorationColor: CueColors.limeSoft,
                         decorationThickness: 3,
@@ -1494,7 +1494,7 @@ TextSpan _spans(
               ? CueColors.green
               : color == null
               ? null
-              : readerHighlightColors[color.colorIndex],
+              : CueColors.flip(readerHighlightColors[color.colorIndex]),
           decoration:
               underline || memo || (picked && segment.start >= underlineFrom)
               ? TextDecoration.underline

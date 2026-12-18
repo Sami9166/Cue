@@ -782,7 +782,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                           constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
                                           padding: const EdgeInsets.symmetric(horizontal: 4),
                                           alignment: Alignment.center,
-                                          decoration: const BoxDecoration(
+                                          decoration: BoxDecoration(
                                             color: CueColors.blue,
                                             borderRadius: BorderRadius.all(Radius.circular(10)),
                                           ),

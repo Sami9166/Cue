@@ -169,16 +169,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     child: TextButton(
                       onPressed: _openExample,
                       style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFF4B4E48),
+                        foregroundColor: CueColors.flip(const Color(0xFF4B4E48)),
                         minimumSize: const Size(48, 48),
                       ),
                       child: Text(
                         '예제 대본 열기',
                         style: cue(
                           14.5,
-                          color: const Color(0xFF4B4E48),
+                          color: CueColors.flip(const Color(0xFF4B4E48)),
                           decoration: TextDecoration.underline,
-                        ).copyWith(decorationColor: const Color(0xFFB9C0B1)),
+                        ).copyWith(decorationColor: CueColors.flip(const Color(0xFFB9C0B1))),
                       ),
                     ),
                   ),
@@ -186,7 +186,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       (todos.value?.isNotEmpty ?? false) ||
                       upcoming.hasError ||
                       todos.hasError) ...[
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.only(top: 14),
                       child: Divider(
                         height: 1,
@@ -228,7 +228,7 @@ class _FirstHero extends StatelessWidget {
           bottom: -8,
           width: 210,
           height: 180,
-          child: Doodle('unboxing'),
+          child: Doodle('unboxing', day: true),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
@@ -236,6 +236,7 @@ class _FirstHero extends StatelessWidget {
             '어떤 대본으로\n연습할까요?',
             style: cue(
               30,
+              color: CueColors.onLime,
               weight: FontWeight.w800,
               height: 1.25,
               spacing: -1.3,
@@ -269,7 +270,7 @@ class _NewScriptRow extends StatelessWidget {
   );
 }
 
-const _cardColors = [CueColors.blue, CueColors.cream, CueColors.green];
+List<Color> get _cardColors => [CueColors.blue, CueColors.cream, CueColors.green];
 
 /// Recent scripts, swiped sideways; the next cover peeks in from the right.
 class _ResumeCarousel extends StatefulWidget {
@@ -332,7 +333,7 @@ class _ResumeCarouselState extends State<_ResumeCarousel> {
                     decoration: BoxDecoration(
                       color: i == _page
                           ? CueColors.ink
-                          : const Color(0xFFD5D9D0),
+                          : CueColors.flip(const Color(0xFFD5D9D0)),
                       borderRadius: BorderRadius.circular(3),
                     ),
                   ),
@@ -376,7 +377,7 @@ class _ResumeCard extends StatelessWidget {
                   '씬 ${two(r.sceneIndex + 1)} ${s.scenes[r.sceneIndex].name}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: cue(14, color: const Color(0xFF3E4A52)),
+                  style: cue(14, color: CueColors.flip(const Color(0xFF3E4A52))),
                 ),
                 const SizedBox(height: 8),
                 Padding(
@@ -435,7 +436,7 @@ class _CoverButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = BorderRadius.circular(CueRadius.lg);
     return Material(
-      color: primary ? CueColors.lime : const Color(0xCCFFFFFF),
+      color: primary ? CueColors.lime : CueColors.flip(const Color(0xCCFFFFFF)),
       borderRadius: r,
       child: InkWell(
         borderRadius: r,
@@ -448,7 +449,7 @@ class _CoverButton extends StatelessWidget {
               style: cue(
                 16,
                 weight: FontWeight.w700,
-                color: CueColors.ink,
+                color: primary ? CueColors.onLime : CueColors.ink,
               ),
             ),
           ),

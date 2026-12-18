@@ -372,7 +372,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final notesTab = _notesTab || lines.isEmpty;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(left: BorderSide(color: CueColors.line)),
       ),
       child: Column(
@@ -446,7 +446,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                 ? ListView.separated(
                     itemCount: lines.length,
                     separatorBuilder: (_, _) =>
-                        const Divider(height: 1, color: CueColors.line),
+                        Divider(height: 1, color: CueColors.line),
                     itemBuilder: (_, k) => Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: LineText(lines[k], underline: false, size: 14),
@@ -544,7 +544,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
   Widget _editor() => Container(
     padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-    decoration: const BoxDecoration(
+    decoration: BoxDecoration(
       color: Colors.white,
       border: Border(left: BorderSide(color: CueColors.line)),
     ),

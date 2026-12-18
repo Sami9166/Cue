@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'router.dart';
 import 'theme.dart';
+import 'theme_mode.dart';
 import '../data/providers.dart';
 import '../import/import_queue.dart';
 import '../schedule/dday_reminders.dart';
@@ -20,6 +22,7 @@ class CueApp extends ConsumerStatefulWidget {
 
 class _CueAppState extends ConsumerState<CueApp> with WidgetsBindingObserver {
   late final DdayReminders _reminders;
+  bool? _night;
 
   @override
   void initState() {
@@ -35,7 +38,8 @@ class _CueAppState extends ConsumerState<CueApp> with WidgetsBindingObserver {
 
   Future<void> _openReminder() async {
     final day = await _reminders.takeOpenedDay();
-    if (mounted && day != null) ref.read(routerProvider).go('/schedule?day=$day');
+    if (mounted && day != null)
+      ref.read(routerProvider).go('/schedule?day=$day');
   }
 
   Future<void> _resume() async {
@@ -49,6 +53,9 @@ class _CueAppState extends ConsumerState<CueApp> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangePlatformBrightness() => setState(() {});
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _reminders.stopListening();
@@ -56,14 +63,37 @@ class _CueAppState extends ConsumerState<CueApp> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp.router(
-    title: 'Cue',
-    debugShowCheckedModeBanner: false,
-    theme: cueTheme(),
-    routerConfig: ref.watch(routerProvider),
-    builder: (context, child) => LaunchReveal(child: child ?? const SizedBox.shrink()),
-    locale: const Locale('ko'),
-    supportedLocales: const [Locale('ko'), Locale('en')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-  );
+  Widget build(BuildContext context) {
+    final mode = ref.watch(themeModeProvider);
+    CueColors.night =
+        mode == ThemeMode.dark ||
+        (mode == ThemeMode.system &&
+            WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                Brightness.dark);
+    if (_night != null && _night != CueColors.night) {
+      // Widgets read CueColors while building, and const ones would not rebuild on their own.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        void rebuild(Element e) => e
+          ..markNeedsBuild()
+          ..visitChildren(rebuild);
+        if (mounted) (context as Element).visitChildren(rebuild);
+      });
+    }
+    _night = CueColors.night;
+    return MaterialApp.router(
+      title: 'Cue',
+      debugShowCheckedModeBanner: false,
+      theme: cueTheme(),
+      routerConfig: ref.watch(routerProvider),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: CueColors.night
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        child: LaunchReveal(child: child ?? const SizedBox.shrink()),
+      ),
+      locale: const Locale('ko'),
+      supportedLocales: const [Locale('ko'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    );
+  }
 }

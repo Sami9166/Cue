@@ -64,7 +64,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       body: ListView(padding: const EdgeInsets.fromLTRB(22, 6, 22, 24), children: [
         // .drop
         Material(
-          color: const Color(0xFFFAFBF8),
+          color: CueColors.surface,
           borderRadius: BorderRadius.circular(CueRadius.lg),
           child: InkWell(
             borderRadius: BorderRadius.circular(CueRadius.lg),

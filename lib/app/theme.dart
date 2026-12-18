@@ -4,30 +4,49 @@ import 'package:flutter/material.dart';
 
 /// Tokens from prototype/index.html (:root and component styles).
 abstract final class CueColors {
-  static const ink = Color(0xFF20221F);
-  static const muted = Color(0xFF676B65);
-  static const lime = Color(0xFFB8EE70);
-  static const limeSoft = Color(0xFFD4F5A9); // picked-line underline in scripts
-  static const blue = Color(0xFFCFE2EE);
-  static const green = Color(0xFFEDF5D8);
-  static const cream = Color(0xFFF1E9DA);
-  static const line = Color(0xFFECEEE8);
+  /// Dark theme on. Set by CueApp before it builds; colors are read at build time.
+  static bool night = false;
+  static Color _pick(int day, int dark) => Color(night ? dark : day);
+
+  /// Text and icons on lime, which stays dark in both themes.
+  static const onLime = Color(0xFF20221F);
+
+  /// Cards, fields and light buttons: white by day, a step above the page at night.
+  static Color get surface => _pick(0xFFFFFFFF, 0xFF22251F);
+
+  /// Text on ink-filled buttons and toasts.
+  static Color get onInk => _pick(0xFFFFFFFF, 0xFF171917);
+
+  /// A light-theme color with its lightness turned over at night (hue kept).
+  static Color flip(Color c) {
+    if (!night) return c;
+    final hsl = HSLColor.fromColor(c);
+    return hsl.withLightness(0.09 + (1 - hsl.lightness) * 0.75).toColor();
+  }
+  static Color get ink => _pick(0xFF20221F, 0xFFD3D7CE);
+  static Color get muted => _pick(0xFF676B65, 0xFF8E9389);
+  static Color get lime => _pick(0xFFB8EE70, 0xFF9CCB5C);
+  static Color get limeSoft => _pick(0xFFD4F5A9, 0xFF4A6B2C); // picked-line underline in scripts
+  static Color get blue => _pick(0xFFCFE2EE, 0xFF223038);
+  static Color get green => _pick(0xFFEDF5D8, 0xFF263020);
+  static Color get cream => _pick(0xFFF1E9DA, 0xFF2F2A22);
+  static Color get line => _pick(0xFFECEEE8, 0xFF2A2D29);
   static const dark = Color(0xFF171917);
-  static const highlight = Color(0xFFFBEF9B);
-  static const deepGreen = Color(0xFF3F6C22);
+  static Color get highlight => _pick(0xFFFBEF9B, 0xFF5A5326);
+  static Color get deepGreen => _pick(0xFF3F6C22, 0xFFA9D772);
   static const leaf = Color(0xFF7FB23B);
-  static const error = Color(0xFFA23B2B);
-  static const notice = Color(0xFFF6F2DF);
-  static const noticeText = Color(0xFF4F4A37);
-  static const mask = Color(0xFFE4E7DF);
-  static const revealed = Color(0xFFF4F9EA);
-  static const border = Color(0xFFD9DED1);
-  static const field = Color(0xFFF4F5F1);
-  static const badge = Color(0xFFEEF0EA);
-  static const seg = Color(0xFFF0F1EC);
-  static const toolsBg = Color(0xFFFBFBF9);
-  static const switchOff = Color(0xFFD5D9CF);
-  static const panel = Color(0xFFF9FAF6);
+  static Color get error => _pick(0xFFA23B2B, 0xFFE87B68);
+  static Color get notice => _pick(0xFFF6F2DF, 0xFF2B2A20);
+  static Color get noticeText => _pick(0xFF4F4A37, 0xFFD8D1B5);
+  static Color get mask => _pick(0xFFE4E7DF, 0xFF33372F);
+  static Color get revealed => _pick(0xFFF4F9EA, 0xFF222A1B);
+  static Color get border => _pick(0xFFD9DED1, 0xFF3B4038);
+  static Color get field => _pick(0xFFF4F5F1, 0xFF23261F);
+  static Color get badge => _pick(0xFFEEF0EA, 0xFF2A2E28);
+  static Color get seg => _pick(0xFFF0F1EC, 0xFF262924);
+  static Color get toolsBg => _pick(0xFFFBFBF9, 0xFF1C1F1B);
+  static Color get switchOff => _pick(0xFFD5D9CF, 0xFF4A4F46);
+  static Color get panel => _pick(0xFFF9FAF6, 0xFF1D201C);
   static const preview = Color(0xFF1C1F1B);
   static const thumb = Color(0xFF22251F);
   static const rail = Color(0xFF141613);
@@ -37,11 +56,11 @@ abstract final class CueColors {
   static const onDarkSoft = Color(0xFFD7E4CA);
   static const cardSource = Color(0xFF4E5A5C);
   /// Page background: off-white paper instead of pure white.
-  static const paper = Color(0xFFFBFBF9);
+  static Color get paper => _pick(0xFFFBFBF9, 0xFF171917);
   /// Record button and recording state.
   static const rec = Color(0xFFE4624E);
   /// Back sheet behind a script cover.
-  static const sheet = Color(0xFFE9ECE4);
+  static Color get sheet => _pick(0xFFE9ECE4, 0xFF2C3029);
 }
 
 abstract final class CueRadius {
@@ -73,19 +92,19 @@ ThemeData cueTheme() {
   final base = ThemeData(
     useMaterial3: true,
     fontFamily: cueFont,
-    colorScheme: ColorScheme.fromSeed(seedColor: CueColors.lime, primary: CueColors.ink, surface: CueColors.paper),
+    colorScheme: ColorScheme.fromSeed(seedColor: CueColors.lime, brightness: CueColors.night ? Brightness.dark : Brightness.light, primary: CueColors.ink, surface: CueColors.paper),
     scaffoldBackgroundColor: CueColors.paper,
     splashFactory: InkSparkle.splashFactory,
   );
   return base.copyWith(
     textTheme: base.textTheme.apply(fontFamily: cueFont, bodyColor: CueColors.ink, displayColor: CueColors.ink),
-    appBarTheme: const AppBarTheme(backgroundColor: CueColors.paper, foregroundColor: CueColors.ink, elevation: 0, scrolledUnderElevation: 0),
-    dividerTheme: const DividerThemeData(color: CueColors.line, thickness: 1, space: 1),
-    textSelectionTheme: const TextSelectionThemeData(cursorColor: CueColors.ink, selectionColor: Color(0x553F6C22), selectionHandleColor: CueColors.deepGreen),
+    appBarTheme: AppBarTheme(backgroundColor: CueColors.paper, foregroundColor: CueColors.ink, elevation: 0, scrolledUnderElevation: 0),
+    dividerTheme: DividerThemeData(color: CueColors.line, thickness: 1, space: 1),
+    textSelectionTheme: TextSelectionThemeData(cursorColor: CueColors.ink, selectionColor: Color(0x553F6C22), selectionHandleColor: CueColors.deepGreen),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: CueColors.ink,
-      contentTextStyle: cue(13.5, color: Colors.white, height: 1.5),
+      contentTextStyle: cue(13.5, color: CueColors.paper, height: 1.5),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(CueRadius.md)),
     ),
   );

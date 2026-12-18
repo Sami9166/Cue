@@ -36,7 +36,7 @@ class SceneEditor extends StatelessWidget {
           if (k != null) _boundaryRow(context, k) else if (i > 0) _gap(context, i),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Text(paragraphs[i], style: cue(13.5, height: 1.65, color: const Color(0xFF3B3E39))),
+            child: Text(paragraphs[i], style: cue(13.5, height: 1.65, color: CueColors.flip(const Color(0xFF3B3E39)))),
           ),
         ]);
       },
@@ -71,7 +71,7 @@ class SceneEditor extends StatelessWidget {
                 child: Row(children: [
                   Flexible(child: Text(b.name, overflow: TextOverflow.ellipsis, style: cue(15, weight: FontWeight.w600))),
                   const SizedBox(width: 5),
-                  const CueIcon('edit', size: 14, color: CueColors.muted),
+                  CueIcon('edit', size: 14, color: CueColors.muted),
                 ]),
               ),
             ),

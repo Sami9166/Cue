@@ -21,11 +21,92 @@ class CueLogo extends StatelessWidget {
   const CueLogo({super.key, this.size = 36});
   final double size;
   @override
-  Widget build(BuildContext context) => SvgPicture.asset(
-    'assets/brand/cue-logo.svg',
-    height: size * 1.1,
-    semanticsLabel: 'Cue',
+  Widget build(BuildContext context) => Semantics(
+    label: 'Cue',
+    child: CueWordmark(width: size * 1.1 * CueWordmark.aspect),
   );
+}
+
+/// The two logo layers. [brush] wipes the highlighter in from the left,
+/// [ink] fades the letters in. At night the letters are light, and dark
+/// where the highlighter crosses them, like ink under a real highlighter.
+class CueWordmark extends StatefulWidget {
+  const CueWordmark({super.key, required this.width, this.ink = 1, this.brush = 1});
+  final double width;
+  final double ink;
+  final double brush;
+
+  static const aspect = 151.0 / 72.4;
+  static PictureInfo? _brush;
+  static PictureInfo? _letters;
+
+  static Future<void> load() async {
+    _brush ??= await vg.loadPicture(const SvgAssetLoader('assets/brand/cue-logo-brush.svg'), null);
+    _letters ??= await vg.loadPicture(const SvgAssetLoader('assets/brand/cue-logo-ink.svg'), null);
+  }
+
+  @override
+  State<CueWordmark> createState() => _CueWordmarkState();
+}
+
+class _CueWordmarkState extends State<CueWordmark> {
+  @override
+  void initState() {
+    super.initState();
+    if (CueWordmark._letters == null) CueWordmark.load().then((_) => mounted ? setState(() {}) : null);
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: widget.width,
+    height: widget.width / CueWordmark.aspect,
+    child: CueWordmark._letters == null
+        ? null
+        : CustomPaint(painter: _WordmarkPainter(widget.ink, widget.brush, CueColors.ink, CueColors.night)),
+  );
+}
+
+class _WordmarkPainter extends CustomPainter {
+  _WordmarkPainter(this.ink, this.brush, this.color, this.knockout);
+  final double ink;
+  final double brush;
+  final Color color;
+  final bool knockout;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final b = CueWordmark._brush!;
+    final l = CueWordmark._letters!;
+    canvas.scale(size.width / b.size.width);
+    final bounds = Offset.zero & b.size;
+    void drawBrush() {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, b.size.width * brush, b.size.height));
+      canvas.drawPicture(b.picture);
+      canvas.restore();
+    }
+
+    void drawLetters(Color c, [BlendMode mode = BlendMode.srcOver]) {
+      canvas.saveLayer(bounds, Paint()
+        ..blendMode = mode
+        ..colorFilter = ColorFilter.mode(c.withValues(alpha: ink), BlendMode.srcIn));
+      canvas.drawPicture(l.picture);
+      canvas.restore();
+    }
+
+    drawBrush();
+    if (ink == 0) return;
+    drawLetters(color);
+    if (!knockout) return;
+    canvas.saveLayer(bounds, Paint());
+    drawBrush();
+    drawLetters(CueColors.onLime, BlendMode.srcIn);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_WordmarkPainter old) =>
+      old.ink != ink || old.brush != brush || old.color != color || old.knockout != knockout;
 }
 
 /// `.icon-btn`: 44×44 round hit area around a line icon.
@@ -123,7 +204,7 @@ class CueBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final fg = dark ? Colors.white : CueColors.ink;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      value: dark || CueColors.night ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Material(
         color: dark ? CueColors.dark : CueColors.paper,
         child: SafeArea(
@@ -272,9 +353,9 @@ class CueButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, border, fg) = switch (kind) {
-      CueButtonKind.normal => (Colors.white, CueColors.border, CueColors.ink),
-      CueButtonKind.primary => (CueColors.lime, CueColors.lime, CueColors.ink),
-      CueButtonKind.dark => (CueColors.ink, CueColors.ink, Colors.white),
+      CueButtonKind.normal => (CueColors.surface, CueColors.border, CueColors.ink),
+      CueButtonKind.primary => (CueColors.lime, CueColors.lime, CueColors.onLime),
+      CueButtonKind.dark => (CueColors.ink, CueColors.ink, CueColors.onInk),
     };
     final r = BorderRadius.circular(CueRadius.md);
     return Semantics(
@@ -335,7 +416,7 @@ class FootBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    decoration: const BoxDecoration(
+    decoration: BoxDecoration(
       color: CueColors.paper,
       border: Border(top: BorderSide(color: CueColors.line)),
     ),
@@ -426,13 +507,13 @@ InputDecoration cueInput({String? hint, String? suffix, bool dark = false}) {
     hintText: hint,
     hintStyle: cue(
       15,
-      color: dark ? CueColors.onDark : const Color(0xFF9A9E96),
+      color: dark ? CueColors.onDark : CueColors.flip(const Color(0xFF9A9E96)),
     ),
     suffixText: suffix,
     suffixStyle: cue(15, color: CueColors.muted),
     isDense: true,
     filled: true,
-    fillColor: dark ? const Color(0xFF202320) : Colors.white,
+    fillColor: dark ? const Color(0xFF202320) : CueColors.surface,
     contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
     border: border,
     enabledBorder: border,
@@ -462,7 +543,7 @@ class CueBadge extends StatelessWidget {
         10.5,
         weight: FontWeight.w600,
         spacing: 0.4,
-        color: const Color(0xFF4B5048),
+        color: CueColors.flip(const Color(0xFF4B5048)),
       ),
     ),
   );
@@ -488,7 +569,7 @@ class RowLink extends StatelessWidget {
     onTap: onTap,
     child: Container(
       padding: const EdgeInsets.symmetric(vertical: 16),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: CueColors.line)),
       ),
       child: Row(
@@ -568,7 +649,7 @@ class CueSwitch extends StatelessWidget {
                 padding: const EdgeInsets.all(3),
                 alignment: value ? Alignment.centerRight : Alignment.centerLeft,
                 decoration: BoxDecoration(
-                  color: value ? CueColors.ink : CueColors.switchOff,
+                  color: value ? (CueColors.night ? CueColors.lime : CueColors.ink) : CueColors.switchOff,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Container(
@@ -576,7 +657,7 @@ class CueSwitch extends StatelessWidget {
                   height: 16,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: value ? CueColors.lime : Colors.white,
+                    color: value ? (CueColors.night ? CueColors.onLime : CueColors.lime) : (CueColors.night ? CueColors.ink : Colors.white),
                   ),
                 ),
               ),
@@ -615,8 +696,8 @@ Future<T?> showCueSheet<T>(
 ) => showModalBottomSheet<T>(
   context: context,
   isScrollControlled: true,
-  backgroundColor: CueColors.paper,
-  barrierColor: const Color(0x5920221F),
+  backgroundColor: CueColors.night ? CueColors.surface : CueColors.paper,
+  barrierColor: CueColors.night ? const Color(0x99000000) : const Color(0x5920221F),
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
   ),
@@ -689,7 +770,7 @@ class SheetOption extends StatelessWidget {
       decoration: BoxDecoration(
         border: last
             ? null
-            : const Border(bottom: BorderSide(color: CueColors.line)),
+            : Border(bottom: BorderSide(color: CueColors.line)),
       ),
       child: Row(
         children: [
@@ -739,9 +820,9 @@ class CueCheck extends StatelessWidget {
             child: Checkbox(
               value: value,
               onChanged: (v) => onChanged(v!),
-              activeColor: CueColors.ink,
-              checkColor: CueColors.lime,
-              side: const BorderSide(color: CueColors.border, width: 1.5),
+              activeColor: CueColors.night ? CueColors.lime : CueColors.ink,
+              checkColor: CueColors.night ? CueColors.onLime : CueColors.lime,
+              side: BorderSide(color: CueColors.border, width: 1.5),
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
           ),
@@ -861,14 +942,14 @@ class DashedBox extends StatelessWidget {
     super.key,
     required this.child,
     this.radius = CueRadius.lg,
-    this.color = const Color(0xFFC9CFC2),
+    this.color,
   });
   final Widget child;
   final double radius;
-  final Color color;
+  final Color? color;
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(painter: _DashPainter(radius, color), child: child);
+      CustomPaint(painter: _DashPainter(radius, color ?? CueColors.flip(const Color(0xFFC9CFC2))), child: child);
 }
 
 class _DashPainter extends CustomPainter {
@@ -979,10 +1060,14 @@ class CueTab extends StatelessWidget {
 
 /// A CC0 doodle from assets/doodles/ ([name] without ".svg").
 class Doodle extends StatelessWidget {
-  const Doodle(this.name, {super.key, this.width, this.height});
+  const Doodle(this.name, {super.key, this.width, this.height, this.day = false});
   final String name;
+  /// Keep day colors, for doodles drawn on lime.
+  final bool day;
   final double? width;
   final double? height;
+  /// People sit behind text, so their night lines stay soft.
+  static const _people = {'reading-side', 'unboxing'};
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
@@ -990,8 +1075,26 @@ class Doodle extends StatelessWidget {
     child: SvgPicture.asset(
       'assets/doodles/$name.svg',
       excludeFromSemantics: true,
+      colorMapper: !CueColors.night || day
+          ? null
+          : _people.contains(name)
+          ? const _NightDoodle(soft: true)
+          : const _NightDoodle(),
     ),
   );
+}
+
+/// Night doodles: black lines turn light ([soft]: grey), white fills turn dark, lime stays.
+class _NightDoodle extends ColorMapper {
+  const _NightDoodle({this.soft = false});
+  final bool soft;
+  @override
+  Color substitute(String? id, String elementName, String attributeName, Color color) {
+    final l = color.computeLuminance();
+    if (l < 0.05) return (soft ? CueColors.muted : CueColors.ink).withValues(alpha: color.a);
+    if (l > 0.9) return CueColors.paper.withValues(alpha: color.a);
+    return color;
+  }
 }
 
 /// D-day or time badge. One width for every badge, so the titles beside
@@ -1020,7 +1123,7 @@ class DayBadge extends StatelessWidget {
         style: cue(
           size,
           weight: on ? FontWeight.w800 : FontWeight.w700,
-          color: on ? CueColors.ink : const Color(0xFF4B4E48),
+          color: on ? CueColors.onLime : CueColors.flip(const Color(0xFF4B4E48)),
           spacing: -0.3,
         ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
       ),
@@ -1062,7 +1165,7 @@ class CueCta extends StatelessWidget {
                 if (leading != null) ...[leading!, const SizedBox(width: 8)],
                 Text(
                   label,
-                  style: cue(16, weight: FontWeight.w700, color: Colors.white),
+                  style: cue(16, weight: FontWeight.w700, color: CueColors.onInk),
                 ),
               ],
             ),

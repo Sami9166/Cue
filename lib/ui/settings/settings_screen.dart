@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme.dart';
+import '../../app/theme_mode.dart';
 import '../../data/providers.dart';
 import '../../schedule/dday_reminders.dart';
 import '../common/widgets.dart';
@@ -92,6 +93,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _reminders = saved;
     });
     if (warning != null) toast(context, warning);
+  }
+
+  static const _themes = {ThemeMode.system: '기기 설정 따르기', ThemeMode.light: '라이트', ThemeMode.dark: '다크'};
+
+  Future<void> _pickTheme() async {
+    final current = ref.read(themeModeProvider);
+    final picked = await showCueSheet<ThemeMode>(
+      context,
+      (c) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SheetTitle('화면'),
+          for (final e in _themes.entries)
+            SheetOption(e.value, checked: e.key == current, last: e.key == ThemeMode.dark, onTap: () => Navigator.pop(c, e.key)),
+        ],
+      ),
+    );
+    if (picked == null || picked == current) return;
+    if (!await ref.read(themeModeProvider.notifier).set(picked) && mounted) toast(context, '화면 설정을 저장하지 못했어요.');
   }
 
   Future<void> _pickDays() async {
@@ -230,6 +251,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _Row(title: '알림 날짜', trailing: _Pick(DdayReminders.leadsLabel(_leads)), onTap: _pickDays),
             _Row(title: '알림 시간', trailing: _Pick(DdayReminders.timeLabel(_minute)), onTap: _pickTime),
           ],
+          const _Section('화면'),
+          _Row(title: '테마', trailing: _Pick(_themes[ref.watch(themeModeProvider)]!), onTap: _pickTheme),
           const _Section('저장 공간'),
           _Row(title: '테이크', trailing: _Value(_takes == null ? '' : '$_takes개')),
           _Row(
@@ -291,7 +314,7 @@ class _Row extends StatelessWidget {
     child: Container(
       constraints: const BoxConstraints(minHeight: 58),
       padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
       child: Row(
         children: [
           Expanded(child: Text(title, style: cue(15.5, weight: FontWeight.w500, spacing: -0.4))),
@@ -350,13 +373,13 @@ class _Toggle extends StatelessWidget {
             padding: const EdgeInsets.all(3),
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
             decoration: BoxDecoration(
-              color: value ? CueColors.ink : CueColors.switchOff,
+              color: value ? (CueColors.night ? CueColors.lime : CueColors.ink) : CueColors.switchOff,
               borderRadius: BorderRadius.circular(13),
             ),
             child: Container(
               width: 20,
               height: 20,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: value ? CueColors.lime : Colors.white),
+              decoration: BoxDecoration(shape: BoxShape.circle, color: value ? (CueColors.night ? CueColors.onLime : CueColors.lime) : (CueColors.night ? CueColors.ink : Colors.white)),
             ),
           ),
         ),

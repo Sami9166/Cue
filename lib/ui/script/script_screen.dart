@@ -105,7 +105,7 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(s.title, style: cue(24, weight: FontWeight.w700, height: 1.48, spacing: -0.9)),
               const SizedBox(height: 12),
-              Text('씬 ${s.scenes.length}개', style: cue(14, color: const Color(0xFF59664C))),
+              Text('씬 ${s.scenes.length}개', style: cue(14, color: CueColors.flip(const Color(0xFF59664C)))),
               for (final warning in s.appendWarnings)
                 Text(warning, style: cue(14, color: CueColors.error)),
               if (s.missedPages.isNotEmpty)
@@ -131,7 +131,7 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
       child: Container(
         constraints: const BoxConstraints(minHeight: 80),
         padding: const EdgeInsets.symmetric(vertical: 17),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
         child: Row(children: [
           SizedBox(width: 20, child: Text(two(i + 1), style: cue(13, color: CueColors.muted))),
           const SizedBox(width: 17),
@@ -148,7 +148,7 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
             ]),
           ),
           const SizedBox(width: 8),
-          const CueIcon('arrow', size: 12, color: Color(0xFF8B9086)),
+          CueIcon('arrow', size: 12, color: CueColors.flip(const Color(0xFF8B9086))),
         ]),
       ),
     );
@@ -163,7 +163,7 @@ class _PracticeTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
         child: Row(children: [
           for (final (v, icon, label) in [(false, 'book', '리딩'), (true, 'camera', '촬영')])
             Padding(
