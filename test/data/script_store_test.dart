@@ -17,7 +17,7 @@ void main() {
   late TestStore store;
   setUp(() => store = TestStore());
 
-  test('createScript keeps paragraph order and scenes; picks are stored', () async {
+  test('script round-trip keeps order, picks and scenes, then removes its marks', () async {
     final s = await store.scripts.createScript(sample('여름'));
     await store.scripts.setPicked(s.id, {s.paragraphs[1].id: true});
     final got = (await store.scripts.getScript(s.id))!;
@@ -26,10 +26,6 @@ void main() {
     expect(got.scenes[1].startParagraphId, got.paragraphs[3].id);
     expect(got.paragraphsOf(got.scenes[0].id).length, 3);
     expect([for (final p in got.paragraphs) p.picked], [false, true, false, false]);
-  });
-
-  test('deleteScript removes highlights, memos and the list entry', () async {
-    final s = await store.scripts.createScript(sample('여름'));
     final pid = s.paragraphs[1].id;
     await store.annotations.addHighlight(scriptId: s.id, paragraphId: pid, start: 4, end: 7);
     await store.annotations.addMemo(scriptId: s.id, paragraphId: pid, start: 4, end: 7, quote: '왔구나', body: 'x', remindBeforeShoot: true);

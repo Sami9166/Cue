@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../import/extract/paragraphs.dart';
+import '../../domain/script.dart' show missedPageMessage;
 import '../../import/import_queue.dart';
 import '../common/widgets.dart';
 
@@ -43,17 +45,24 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
       _textError = paras.isEmpty ? '본문이 비어 있어요.' : null;
     });
     if (t.isEmpty || paras.isEmpty) return false;
-    ref.read(importQueueProvider.notifier).update(widget.itemId, (d) => d.copyWith(title: t, paragraphs: paras));
+    ref.read(importQueueProvider.notifier).update(widget.itemId, (d) {
+      if (d.boundaries.isNotEmpty && listEquals(d.paragraphs, paras)) {
+        return d.title == t ? d : d.copyWith(title: t);
+      }
+      final scenes = proposeScenes(paras);
+      return d.copyWith(title: t, paragraphs: paras, boundaries: scenes, proposal: scenes);
+    });
     return true;
   }
 
   @override
   Widget build(BuildContext context) {
-    final d = queueItemById(ref.watch(importQueueProvider), widget.itemId)?.draft;
+    final item = queueItemById(ref.watch(importQueueProvider), widget.itemId);
+    final d = item?.draft;
     if (d == null) {
       return const Scaffold(
         appBar: CueBar(title: '본문 확인'),
-        body: Center(child: Text('대기열에 없는 파일이에요.')),
+        body: Center(child: Text('파일을 찾을 수 없어요. 다시 선택해 주세요.')),
       );
     }
     final count = d.paragraphs.length;
@@ -62,6 +71,9 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(22, 14, 22, 20),
         children: [
+          for (final warning in item!.sourceWarnings) Text(warning),
+          if (item.missedPages.isNotEmpty)
+            Text(missedPageMessage(item.missedPages)),
           CueField(label: '대본 이름 *', controller: _title, error: _titleError, fieldKey: const Key('draftTitle')),
           CueField(label: '본문 문단 $count개', controller: _text, error: _textError, minLines: 10, maxLines: null, fieldKey: const Key('draftText')),
         ],
@@ -72,7 +84,6 @@ class _CheckScreenState extends ConsumerState<CheckScreen> {
             '씬 나누기',
             onPressed: () {
               if (!_commit()) return;
-              ref.read(importQueueProvider.notifier).splitScenes(widget.itemId);
               context.push('/import/${widget.itemId}/scenes');
             },
           ),

@@ -10,6 +10,7 @@ import '../../domain/script.dart';
 import '../../domain/take.dart';
 import '../../media/cue_media.dart';
 import '../common/widgets.dart';
+import 'append_script.dart';
 import 'export_txt.dart';
 import 'script_menu.dart';
 
@@ -45,6 +46,8 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
         } on RepositoryException catch (e) {
           if (mounted) toast(context, e.message);
         }
+      case ScriptAction.append:
+        await chooseAppendSource(context, ref, s);
       case ScriptAction.rescene:
         context.push('/script/${s.id}/rescene');
       case ScriptAction.export:
@@ -58,12 +61,9 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
           if (mounted) toast(context, '내보내지 못했어요. 다시 시도해 주세요.');
         }
       case ScriptAction.delete:
-        final ann = ref.read(annotationRepositoryProvider);
-        final memos = (await ann.memosFor(s.id)).length;
-        final highlights = (await ann.highlightsFor(s.id)).length;
         final takes = await ref.read(takeRepositoryProvider).takesForScript(s.id);
         if (!mounted) return;
-        final choice = await confirmDelete(context, s, memos: memos, highlights: highlights, takes: takes.length);
+        final choice = await confirmDelete(context, takes: takes.length);
         if (choice == null) return;
         var keptVideos = false;
         if (choice.deleteVideos) {
@@ -106,6 +106,11 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
               Text(s.title, style: cue(24, weight: FontWeight.w700, height: 1.48, spacing: -0.9)),
               const SizedBox(height: 12),
               Text('씬 ${s.scenes.length}개', style: cue(14, color: const Color(0xFF59664C))),
+              for (final warning in s.appendWarnings)
+                Text(warning, style: cue(14, color: CueColors.error)),
+              if (s.missedPages.isNotEmpty)
+                Text(missedPageMessage(s.missedPages),
+                    style: cue(14, color: CueColors.error)),
             ])),
             const SizedBox(width: 12),
             const Doodle('script', width: 104, height: 104),

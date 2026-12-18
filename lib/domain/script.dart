@@ -1,3 +1,10 @@
+String missedPageMessage(List<int> pages) => switch (pages.length) {
+  0 => '',
+  1 => '${pages.first}쪽을 불러오지 못했어요.',
+  2 => '${pages.first}쪽과 ${pages.last}쪽을 불러오지 못했어요.',
+  _ => '누락된 페이지  ${pages.join(', ')}쪽',
+};
+
 /// How picked lines show while reading. Stored in scripts.display_mode as its
 /// [code]: 0 visible, 1 hidden, 2 hint (first word only).
 enum DialogueDisplay {
@@ -49,6 +56,8 @@ class Script {
     required this.title,
     required this.sourceName,
     required this.sourceFormat,
+    this.missedPages = const [],
+    this.appendWarnings = const [],
     required this.createdAt,
     this.lastOpenedAt,
     this.lastSceneId,
@@ -62,6 +71,8 @@ class Script {
   final String title;
   final String sourceName;
   final String sourceFormat;
+  final List<int> missedPages;
+  final List<String> appendWarnings;
   final DateTime createdAt;
   final DateTime? lastOpenedAt;
   final String? lastSceneId;

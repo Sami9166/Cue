@@ -39,6 +39,8 @@ abstract interface class ScriptRepository {
   /// Assigns ids and stores everything atomically. Throws on blank title.
   Future<Script> createScript(NewScript script);
 
+  Future<void> appendScenes(Script target, NewScript part, {List<String> warnings = const []});
+
   /// Throws [RepositoryException] when [title] is blank after trim.
   Future<void> renameScript(String id, String title);
 
@@ -135,6 +137,7 @@ abstract interface class ScheduleRepository {
     String? place,
     String? scriptId,
     String? sceneId,
+    String? linkedPhoneEventId,
   });
 
   /// Saves title, day, time, place and script; bumps updatedAt.

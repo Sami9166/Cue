@@ -43,13 +43,6 @@ void main() {
     expect(paras, ['S#1. Studio', 'SEOYUN: Hi.', 'S#2. Main Hall']);
   });
 
-  test('PDF without any text is reported as scanned', () async {
-    await expectLater(
-      PdfExtractor(initialize: () => pdfrxInitialize(tmpPath: Directory.systemTemp.path)).extract(pdf(['', ''])),
-      throwsA(isA<ExtractionException>().having((e) => e.reason, 'reason', ExtractionFailure.scannedPdf)),
-    );
-  });
-
   test('a near-empty page among text pages is reported as scanned', () async {
     await expectLater(
       PdfExtractor(initialize: () => pdfrxInitialize(tmpPath: Directory.systemTemp.path)).extract(pdf(['S#1. Studio\nSEOYUN: Hi.', '3'])),

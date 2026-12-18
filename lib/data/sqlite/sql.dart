@@ -40,7 +40,7 @@
 // ── Schema ──────────────────────────────────────────────────────────────────
 
 /// Bump this when tables change, and add the steps to [migrations].
-const schemaVersion = 2;
+const schemaVersion = 7;
 
 /// Run in order on a brand-new database (CREATE TABLE, CREATE INDEX, ...).
 const createTables = <String>[
@@ -50,6 +50,8 @@ const createTables = <String>[
         title TEXT NOT NULL,
         source_name TEXT NOT NULL,
         source_format TEXT NOT NULL,
+        missed_pages TEXT NOT NULL DEFAULT '[]',
+        append_warnings TEXT NOT NULL DEFAULT '[]',
         created_at INTEGER NOT NULL,
         last_opened_at INTEGER,
         last_scene_id TEXT,
@@ -142,6 +144,7 @@ const createTables = <String>[
         scene_id TEXT REFERENCES scenes(id) ON DELETE SET NULL,
         script_id TEXT REFERENCES scripts(id) ON DELETE SET NULL,
         phone_event_id TEXT,
+        owns_phone_event INTEGER NOT NULL DEFAULT 0,
         sent_at INTEGER,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
@@ -174,7 +177,36 @@ const createTables = <String>[
     ''',
   createInkTable,
   createInkIndex,
+  createImportJobs,
+  createImportParts,
+  addImportTarget,
+  addImportBatch,
 ];
+
+const addImportBatch = 'ALTER TABLE import_jobs ADD COLUMN batch_id TEXT';
+
+const addImportTarget = 'ALTER TABLE import_jobs ADD COLUMN target_id TEXT';
+
+const createImportJobs = '''
+  CREATE TABLE import_jobs (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    ext TEXT NOT NULL,
+    status TEXT NOT NULL,
+    failure TEXT,
+    paths TEXT NOT NULL DEFAULT '[]'
+  )
+''';
+
+const createImportParts = '''
+  CREATE TABLE import_parts (
+    job TEXT NOT NULL REFERENCES import_jobs(id) ON DELETE CASCADE,
+    part INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    PRIMARY KEY(job, part, seq)
+  )
+''';
 
 const createInkTable = '''
   CREATE TABLE ink_strokes (
@@ -201,22 +233,35 @@ const migrations = <int, List<String>>{
     createInkTable,
     createInkIndex,
   ],
+  2: ["ALTER TABLE scripts ADD COLUMN missed_pages TEXT NOT NULL DEFAULT '[]'"],
+  3: [createImportJobs, createImportParts],
+  4: [
+    "ALTER TABLE scripts ADD COLUMN append_warnings TEXT NOT NULL DEFAULT '[]'",
+    addImportTarget,
+  ],
+  5: [addImportBatch],
+  6: [
+    'ALTER TABLE events ADD COLUMN owns_phone_event INTEGER NOT NULL DEFAULT 0',
+    // Old IDs don't distinguish Cue copies from phone originals.
+    'DELETE FROM pending_phone_deletes',
+  ],
 };
 
 // ── Scripts ─────────────────────────────────────────────────────────────────
 
-/// Params: id, title, source_name, source_format, created_at, display_mode, hide_notes
+/// Params: id, title, source_name, source_format, missed_pages, created_at, display_mode, hide_notes
 const insertScript = '''
         INSERT INTO scripts (
             id,
             title,
             source_name,
             source_format,
+            missed_pages,
             created_at,
             display_mode,
             hide_notes    
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ''';
 
 /// Params: id, script_id, seq, text, picked
@@ -260,7 +305,7 @@ const selectScriptList = '''
 /// Columns: id, title, source_name, source_format, created_at, last_opened_at,
 ///          last_scene_id, display_mode, hide_notes
 const selectScript = '''
-        SELECT id, title, source_name, source_format, created_at, last_opened_at, last_scene_id, display_mode, hide_notes
+        SELECT id, title, source_name, source_format, missed_pages, append_warnings, created_at, last_opened_at, last_scene_id, display_mode, hide_notes
         FROM scripts
         WHERE id = ?
     ''';
@@ -570,12 +615,12 @@ const deleteNote = '''
 
 /// Params: from_day, to_day   (inclusive)
 /// Columns: id, title, day, start_minute, place, script_id, scene_id,
-///          phone_event_id, sent_at, created_at, updated_at
+///          phone_event_id, owns_phone_event, sent_at, created_at, updated_at
 ///          (start_minute, place, script_id, scene_id, phone_event_id, sent_at may be NULL)
 /// Order: day, then all-day (start_minute NULL) first, then start_minute.
 /// sqlite => NULL first
 const selectEventsBetween = '''
-        SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, sent_at, created_at, updated_at
+        SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, owns_phone_event, sent_at, created_at, updated_at
         FROM events
         WHERE day BETWEEN ? AND ?
         ORDER BY day ASC, start_minute ASC
@@ -584,7 +629,7 @@ const selectEventsBetween = '''
 /// Params: none
 /// Columns, order: same as [selectEventsBetween]
 const selectAllEvents = '''
-        SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, sent_at, created_at, updated_at
+        SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, owns_phone_event, sent_at, created_at, updated_at
         FROM events
         ORDER BY day ASC, start_minute ASC
     ''';
@@ -592,7 +637,7 @@ const selectAllEvents = '''
 /// Params: id
 /// Columns: same as [selectEventsBetween]
 const selectEvent = '''
-        SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, sent_at, created_at, updated_at
+        SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, owns_phone_event, sent_at, created_at, updated_at
         FROM events
         WHERE id = ?
         ORDER BY day ASC, start_minute ASC
@@ -601,14 +646,14 @@ const selectEvent = '''
 /// Params: day
 /// Columns: same as [selectEventsBetween]   — the first event with day >= ?, in the same order; at most 1 row
 const selectNextEvent = '''
-        SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, sent_at, created_at, updated_at
+        SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, owns_phone_event, sent_at, created_at, updated_at
         FROM events
         WHERE day >= ?
         ORDER BY day ASC, start_minute ASC
         LIMIT 1
     ''';
 
-/// Params: id, title, day, start_minute, place, script_id, scene_id, created_at, updated_at
+/// Params: id, title, day, start_minute, place, script_id, scene_id, phone_event_id, created_at, updated_at
 const insertEvent = '''
         INSERT INTO events (
             id,
@@ -618,10 +663,11 @@ const insertEvent = '''
             place,
             script_id,
             scene_id,
+            phone_event_id,
             created_at,
             updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ''';
 
 /// Params: title, day, start_minute, place, script_id, scene_id, updated_at, id
@@ -634,7 +680,7 @@ const updateEvent = '''
 /// Params: phone_event_id, sent_at, id
 const updateEventSent = '''
         UPDATE events
-        SET phone_event_id = ?, sent_at = ?
+        SET phone_event_id = ?, sent_at = ?, owns_phone_event = 1
         WHERE id = ?
     ''';
 

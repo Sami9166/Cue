@@ -11,7 +11,9 @@ class HwpExtractor implements TextExtractor {
   static final _encrypted = RegExp(r'password|encrypt|암호', caseSensitive: false);
 
   @override
-  Future<List<String>> extract(Uint8List bytes) async {
+  Future<List<String>> extract(Uint8List bytes) async => HwpxExtractor().extract(await convert(bytes));
+
+  static Future<Uint8List> convert(Uint8List bytes) async {
     checkSize(bytes);
     final Uint8List hwpx;
     try {
@@ -26,6 +28,6 @@ class HwpExtractor implements TextExtractor {
     } catch (e) {
       throw ExtractionException(_encrypted.hasMatch('$e') ? ExtractionFailure.encrypted : ExtractionFailure.corrupt, '$e');
     }
-    return HwpxExtractor().extract(hwpx);
+    return hwpx;
   }
 }

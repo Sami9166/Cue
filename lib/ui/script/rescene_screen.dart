@@ -76,7 +76,9 @@ class _ResceneScreenState extends ConsumerState<ResceneScreen> {
       final moved = await ref.read(scriptRepositoryProvider).mergeScenes(s.id, scenes, takeMoves);
       refreshData(ref);
       if (!mounted) return;
-      toast(context, moved > 0 ? '씬을 저장했어요. 합쳐진 씬의 테이크 $moved개는 앞 씬으로 옮겼어요.' : '씬을 저장했어요.');
+      toast(context, moved == 0 ? '씬을 저장했어요.'
+          : takeMoves.values.toSet().length > 1 ? '씬을 합치고 테이크 $moved개를 옮겼어요.'
+          : '씬을 합치고 테이크 $moved개를 앞 씬으로 옮겼어요.');
       context.canPop() ? context.pop() : context.go('/script/${s.id}');
     } on RepositoryException catch (e) {
       if (mounted) toast(context, e.message);

@@ -11,9 +11,9 @@ import 'pdf.dart';
 /// On-device Korean text recognition (ML Kit) for scanned PDFs and photos of
 /// paper scripts. Nothing leaves the phone. Each text block becomes one
 /// paragraph, its wrapped lines joined with a space.
-Future<List<String>> readImageText(List<Uint8List> images) => _withRecognizer((read) async {
+Future<List<String>> readImageText(Stream<Uint8List> images) => _withRecognizer((read) async {
   final out = <String>[];
-  for (final image in images) {
+  await for (final image in images) {
     checkSize(image);
     out.addAll(await read(image));
   }

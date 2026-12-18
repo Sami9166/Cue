@@ -1,21 +1,31 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/theme.dart';
+import '../../domain/script.dart' show missedPageMessage;
 import '../../import/extract/extractor.dart';
 import '../../import/import_queue.dart';
 import '../common/widgets.dart';
 
 String failureText(ExtractionFailure f, String ext) => switch (f) {
-      ExtractionFailure.tooLarge => '파일이 너무 커요. 20MB, PDF 1,000쪽까지 올릴 수 있어요',
-      ExtractionFailure.corrupt => ext == 'hwp' ? '이 HWP는 읽지 못했어요. 한글에서 HWPX로 저장해서 다시 올려주세요' : '파일이 손상됐거나 읽을 수 없어요',
-      ExtractionFailure.empty => '글자가 없어요. 다른 파일을 고르거나 대본을 붙여넣어 주세요',
-      ExtractionFailure.recognitionFailed => '글자를 읽지 못했어요. 파일을 다시 올려주세요',
-      ExtractionFailure.scannedPdf => '글자가 없어요. 스캔한 PDF 같아요',
-      ExtractionFailure.notUtf8 => 'UTF-8이 아닌 텍스트예요. UTF-8로 저장해서 다시 올려주세요',
-      ExtractionFailure.encrypted => '암호가 걸린 문서예요. 암호를 풀고 다시 올려주세요',
-      ExtractionFailure.unsupported => ext == 'hwp' ? 'HWP를 읽을 수 없어요. 한글에서 HWPX로 저장해서 다시 올려주세요' : '지원하지 않는 형식이에요',
+      ExtractionFailure.missingSource => '원본 파일을 찾을 수 없어요. 목록에서 빼고 파일을 다시 선택해 주세요.',
+      ExtractionFailure.tooLarge => '파일은 최대 20MB, PDF는 1,000쪽까지 가져올 수 있어요.',
+      ExtractionFailure.corrupt => ext == 'hwp'
+          ? 'HWP 파일을 열 수 없어요. 한글에서 HWPX로 다시 저장해 주세요.'
+          : '파일을 읽을 수 없어요. 파일이 손상됐는지 확인해 주세요.',
+      ExtractionFailure.empty => '본문을 찾을 수 없어요. 다른 파일을 선택하거나 대본을 붙여넣어 주세요.',
+      ExtractionFailure.recognitionFailed => '글자를 읽지 못했어요. 파일을 다시 선택해 주세요.',
+      ExtractionFailure.scannedPdf => 'PDF에서 글자를 찾을 수 없어요. 다른 파일을 선택하거나 대본을 붙여넣어 주세요.',
+      ExtractionFailure.notUtf8 => '텍스트 파일을 열 수 없어요. UTF-8 형식으로 저장한 뒤 다시 선택해 주세요.',
+      ExtractionFailure.encrypted => '암호가 걸린 파일은 가져올 수 없어요. 암호를 해제한 뒤 다시 선택해 주세요.',
+      ExtractionFailure.unsupported => ext == 'hwp'
+          ? 'HWP 파일을 열 수 없어요. 한글에서 HWPX로 다시 저장해 주세요.'
+          : '지원하지 않는 파일 형식이에요.',
     };
 
 class QueueScreen extends ConsumerWidget {
@@ -24,10 +34,21 @@ class QueueScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(importQueueProvider);
+    final groups = <String, List<QueueItem>>{};
+    for (final item in items) {
+      (groups[item.batchId ?? item.id] ??= []).add(item);
+    }
     return Scaffold(
-      appBar: CueBar(title: '올리는 중', sub: '${items.length}개 파일', onBack: () => context.go('/library')),
+      appBar: CueBar(title: '대본 가져오기', sub: '남은 대본 ${items.length}개', onBack: () => context.go('/library')),
       body: ListView(padding: const EdgeInsets.fromLTRB(22, 14, 22, 24), children: [
-        for (final item in items) _Row(key: ValueKey(item.id), item: item),
+        if (ref.watch(importWarningProvider))
+          const Text('가져오기 기록을 저장하거나 불러오지 못했어요. 앱을 닫기 전에 대본을 저장해 주세요.'),
+        if (items.isEmpty) CueButton('보관함으로', onPressed: () => context.go('/library')),
+        for (final group in groups.values)
+          if (group.length > 1)
+            _Batch(key: ValueKey(group.first.batchId), items: group)
+          else
+            _Row(key: ValueKey(group.single.id), item: group.single),
       ]),
     );
   }
@@ -57,8 +78,108 @@ class _StepLine extends StatelessWidget {
   }
 }
 
+// Keep choices through navigation and app restarts while imports are pending.
+class _BatchOptions {
+  const _BatchOptions({this.together = false, this.order = const []});
+  final bool together;
+  final List<String> order;
+}
+
+class _BatchOptionsStore extends AsyncNotifier<Map<String, _BatchOptions>> {
+  static const _key = 'import.batchOptions';
+  Future<void> _writes = Future.value();
+
+  @override
+  Future<Map<String, _BatchOptions>> build() async {
+    try {
+      final json = (await SharedPreferences.getInstance()).getString(_key);
+      if (json == null) return {};
+      final data = jsonDecode(json) as Map<String, dynamic>;
+      return data.map((id, value) {
+        final options = value as Map<String, dynamic>;
+        return MapEntry(id, _BatchOptions(
+          together: options['together'] == true,
+          order: List<String>.from(options['order'] as List),
+        ));
+      });
+    } catch (_) {
+      if (ref.mounted) ref.read(importWarningProvider.notifier).show();
+      return {};
+    }
+  }
+
+  void setOptions(String id, _BatchOptions options) {
+    final updated = {...?state.value, id: options};
+    state = AsyncData(updated);
+    final json = jsonEncode({for (final entry in updated.entries) entry.key: {
+      'together': entry.value.together, 'order': entry.value.order,
+    }});
+    _writes = _writes.then((_) async {
+      await (await SharedPreferences.getInstance()).setString(_key, json);
+    }).catchError((Object _) {
+      if (ref.mounted) ref.read(importWarningProvider.notifier).show();
+    });
+    unawaited(_writes);
+  }
+}
+
+final _batchOptionsProvider = AsyncNotifierProvider<_BatchOptionsStore, Map<String, _BatchOptions>>(_BatchOptionsStore.new);
+
+class _Batch extends ConsumerStatefulWidget {
+  const _Batch({super.key, required this.items});
+  final List<QueueItem> items;
+  @override
+  ConsumerState<_Batch> createState() => _BatchState();
+}
+
+class _BatchState extends ConsumerState<_Batch> {
+  @override
+  Widget build(BuildContext context) {
+    final batchId = widget.items.first.batchId!;
+    final storedOptions = ref.watch(_batchOptionsProvider);
+    if (storedOptions.isLoading) return const Center(child: CircularProgressIndicator());
+    final options = storedOptions.value?[batchId] ?? const _BatchOptions();
+    final together = options.together;
+    final current = {for (final x in widget.items) x.id: x};
+    final known = options.order.toSet();
+    final sorted = [for (final id in options.order) ?current[id], for (final item in widget.items) if (!known.contains(item.id)) item];
+    final ready = sorted.isNotEmpty && sorted.every((x) => x.status == QueueStatus.ready);
+    void move(int i, int j) {
+      final order = sorted.map((item) => item.id).toList();
+      final temp = order[i];
+      order[i] = order[j];
+      order[j] = temp;
+      ref.read(_batchOptionsProvider.notifier).setOptions(batchId, _BatchOptions(together: together, order: order));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      CueSwitch(
+        title: '한 대본으로 합치기',
+        sub: together ? '위에서부터 순서대로 이어 붙여요.' : '대본을 각각 저장해요.',
+        value: together,
+        onChanged: (v) => ref.read(_batchOptionsProvider.notifier).setOptions(batchId, _BatchOptions(together: v, order: sorted.map((item) => item.id).toList())),
+      ),
+      const SizedBox(height: 10),
+      for (var i = 0; i < sorted.length; i++)
+        _Row(key: ValueKey(sorted[i].id), item: sorted[i], together: together,
+            up: i == 0 ? null : () => move(i, i - 1),
+            down: i == sorted.length - 1 ? null : () => move(i, i + 1)),
+      if (together) ...[
+        CueButton.primary(ready ? '합친 본문 확인' :
+            sorted.any((x) => x.status == QueueStatus.failed) ? '실패한 파일을 확인해 주세요' : '파일 처리 중',
+            onPressed: !ready ? null : () {
+              final id = ref.read(importQueueProvider.notifier).combine(sorted.map((x) => x.id).toList());
+              context.push('/import/$id/check');
+            }),
+        const SizedBox(height: 20),
+      ],
+    ]);
+  }
+}
+
 class _Row extends ConsumerWidget {
-  const _Row({super.key, required this.item});
+  const _Row({super.key, required this.item, this.together = false, this.up, this.down});
+  final bool together;
+  final VoidCallback? up, down;
   final QueueItem item;
 
   @override
@@ -66,14 +187,15 @@ class _Row extends ConsumerWidget {
     final q = ref.read(importQueueProvider.notifier);
     final first = item.ext == 'hwp' ? 'HWPX로 변환' : item.ext == 'pdf' || item.ext == '사진' ? '글자 읽기' : '문단 나누기';
     final steps = switch (item.status) {
+      QueueStatus.waiting => [const _StepLine('대기 중', _Step.wait)],
       QueueStatus.extracting => [_StepLine(first, _Step.now)],
       QueueStatus.ready => [
         _StepLine(first, _Step.done),
-        if (item.missedPages.isNotEmpty) _StepLine('${item.missedPages.join(', ')}쪽은 읽지 못했어요', _Step.fail),
-        _StepLine('문단 ${item.draft!.paragraphs.length}개, 확인 필요', _Step.now),
+        if (item.missedPages.isNotEmpty)
+          _StepLine(missedPageMessage(item.missedPages), _Step.fail),
+        _StepLine('${item.draft!.paragraphs.length}개 문단', _Step.now),
       ],
       QueueStatus.failed => [_StepLine(failureText(item.failure!, item.ext), _Step.fail)],
-      QueueStatus.done => [_StepLine(first, _Step.done), const _StepLine('올렸어요', _Step.done)],
     };
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -82,20 +204,56 @@ class _Row extends ConsumerWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           CueBadge(item.ext.toUpperCase()),
+          if (item.targetId != null) const Text(' 이어 붙이기'),
           const SizedBox(width: 10),
           Expanded(child: Text(item.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: cue(15, weight: FontWeight.w500))),
+          if (together) ...[
+            CueIconButton('up', tooltip: '위로', extent: 40, onPressed: up),
+            CueIconButton('down', tooltip: '아래로', extent: 40, onPressed: down),
+          ],
+          if (!together && item.status == QueueStatus.ready && item.sourceJobs.isEmpty)
+            CueIconButton('close', tooltip: '목록에서 빼기', onPressed: () async {
+              final discard = await confirmSheet(context,
+                  title: '목록에서 뺄까요?',
+                  body: '이 대본에서 수정한 내용은 저장되지 않아요.',
+                  confirm: '빼기',
+                  danger: true);
+              if (!discard || !context.mounted) return;
+              q.remove(item.id);
+              if (ref.read(importQueueProvider).isEmpty) context.go('/library');
+            }),
         ]),
         const SizedBox(height: 10),
         ...steps,
-        if (item.status == QueueStatus.ready)
+        for (final text in item.sourceWarnings) _StepLine(text, _Step.fail),
+        if (item.sourceJobs.isNotEmpty)
+          CueSwitch(title: '한 대본으로 합치기', value: true, onChanged: (_) async {
+            final ok = await confirmSheet(context, title: '다시 나눌까요?',
+                body: '합친 뒤 수정한 내용은 사라지고, 합치기 전 대본으로 돌아가요.', confirm: '나누기');
+            if (ok && context.mounted) q.remove(item.id);
+          }),
+        if (!together && item.status == QueueStatus.ready)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: CueButton.primary('본문 확인하기', height: 40, fontSize: 14, onPressed: () => context.push('/import/${item.id}/check')),
+            child: item.draft!.boundaries.isEmpty
+                ? CueButton.primary('본문 확인', height: 40, fontSize: 14, onPressed: () => context.push('/import/${item.id}/check'))
+                : CueButton.primary('씬 나누기 계속하기', height: 40, fontSize: 14, onPressed: () => context.push('/import/${item.id}/scenes')),
           ),
-        if (item.status == QueueStatus.failed)
+        if (!together && item.status == QueueStatus.ready && item.draft!.boundaries.isNotEmpty)
+          TextButton(
+            onPressed: () => context.push('/import/${item.id}/check'),
+            child: const Text('본문 확인'),
+          ),
+        if (item.status == QueueStatus.failed &&
+            (item.failure == ExtractionFailure.recognitionFailed || item.failure == ExtractionFailure.corrupt))
+          CueButton.primary('다시 시도', height: 40, fontSize: 14, onPressed: () => q.retry(item.id)),
+        if (item.status != QueueStatus.ready)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: CueButton('빼기', height: 40, fontSize: 14, onPressed: () => q.remove(item.id)),
+            child: CueButton('목록에서 빼기', height: 40, fontSize: 14, onPressed: () {
+              q.remove(item.id);
+              if (ref.read(importQueueProvider).isEmpty) context.go('/library');
+            }),
           ),
       ]),
     );

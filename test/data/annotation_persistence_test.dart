@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cue/data/sqlite/database.dart';
+import 'package:cue/data/sqlite/sql.dart' show schemaVersion;
 import 'package:cue/data/sqlite/sqlite_repositories.dart';
 import 'package:cue/domain/annotation.dart';
 import 'package:cue/domain/new_script.dart';
@@ -213,7 +214,7 @@ void main() {
       await takes.updateDescription('t', '다시');
       expect((await takes.getTake('t'))!.description, '다시');
       expect(await annotations.inksFor('s'), isEmpty);
-      expect(await db.getVersion(), 2);
+      expect(await db.getVersion(), schemaVersion);
     },
   );
 }
@@ -221,6 +222,8 @@ void main() {
 // Frozen version 1 tables used by the queries above, independent of the new
 // CREATE TABLE statements so migration coverage catches accidental rewrites.
 const legacySchema = [
+  'CREATE TABLE events (id TEXT PRIMARY KEY, title TEXT, day TEXT, start_minute INTEGER, place TEXT, scene_id TEXT, script_id TEXT, phone_event_id TEXT, sent_at INTEGER, created_at INTEGER, updated_at INTEGER)',
+  'CREATE TABLE pending_phone_deletes (phone_event_id TEXT PRIMARY KEY)',
   'CREATE TABLE scripts (id TEXT PRIMARY KEY, title TEXT, source_name TEXT, source_format TEXT, created_at INTEGER, last_opened_at INTEGER, last_scene_id TEXT, display_mode INTEGER, hide_notes INTEGER)',
   'CREATE TABLE paragraphs (id TEXT PRIMARY KEY, script_id TEXT REFERENCES scripts(id), seq INTEGER, text TEXT, picked INTEGER)',
   'CREATE TABLE scenes (id TEXT PRIMARY KEY, script_id TEXT REFERENCES scripts(id), seq INTEGER, name TEXT, start_paragraph_id TEXT REFERENCES paragraphs(id))',

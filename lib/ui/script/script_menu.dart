@@ -4,7 +4,7 @@ import '../../app/theme.dart';
 import '../../domain/script.dart';
 import '../common/widgets.dart';
 
-enum ScriptAction { rename, rescene, export, delete }
+enum ScriptAction { rename, append, rescene, export, delete }
 
 /// Script menu sheet (prototype `scriptMenu`).
 Future<ScriptAction?> showScriptMenu(BuildContext context, Script script) => showCueSheet<ScriptAction>(
@@ -15,6 +15,7 @@ Future<ScriptAction?> showScriptMenu(BuildContext context, Script script) => sho
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           SheetTitle(script.title),
           item(ScriptAction.rename, 'edit', '대본 이름 바꾸기'),
+          item(ScriptAction.append, 'plus', '대본 이어 붙이기'),
           item(ScriptAction.rescene, 'sparkle', '씬 다시 나누기'),
           item(ScriptAction.export, 'file', '텍스트로 내보내기'),
           item(ScriptAction.delete, 'trash', '대본 삭제', last: true, color: CueColors.error),
@@ -29,18 +30,17 @@ class DeleteChoice {
 
 /// Delete confirmation with what goes with the script (design 5.8). Gallery
 /// videos are deleted only when the user ticks the box (off by default).
-Future<DeleteChoice?> confirmDelete(BuildContext context, Script script, {required int memos, required int highlights, int takes = 0}) {
+Future<DeleteChoice?> confirmDelete(BuildContext context, {required int takes}) {
   var videos = false;
   return showCueSheet<DeleteChoice>(
     context,
     (c) => StatefulBuilder(
       builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         const SheetTitle('대본을 삭제할까요?'),
-        Text('씬 ${script.scenes.length}개, 메모 $memos개, 형광펜 $highlights개${takes > 0 ? ', 테이크 $takes개' : ''}가 함께 지워져요.',
-            style: cue(14, color: CueColors.muted, height: 1.7)),
         if (takes > 0) ...[
+          Text('테이크 $takes개도 함께 삭제돼요.', style: cue(14, color: CueColors.muted)),
           const SizedBox(height: 4),
-          CueCheck(label: '갤러리 영상도 지우기 ($takes개)', value: videos, onChanged: (v) => set(() => videos = v)),
+          CueCheck(label: '갤러리 영상도 삭제', value: videos, onChanged: (v) => set(() => videos = v)),
         ],
         const SizedBox(height: 16),
         Row(children: [

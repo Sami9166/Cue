@@ -13,6 +13,10 @@ class NewScript {
     required this.title,
     required this.sourceName,
     required this.sourceFormat,
+    this.missedPages = const [],
+    this.importJobId,
+    this.sourceJobs = const [],
+    this.sourceWarnings = const [],
     required this.paragraphs,
     required this.scenes,
   });
@@ -20,6 +24,10 @@ class NewScript {
   final String title;
   final String sourceName;
   final String sourceFormat;
+  final List<int> missedPages;
+  final String? importJobId;
+  final List<String> sourceJobs;
+  final List<String> sourceWarnings;
   final List<String> paragraphs;
   final List<NewScene> scenes;
 }

@@ -64,6 +64,8 @@ class SqliteScriptRepository implements ScriptRepository {
       title: s['title'] as String,
       sourceName: s['source_name'] as String,
       sourceFormat: s['source_format'] as String,
+      missedPages: (jsonDecode(s['missed_pages'] as String) as List).cast<int>(),
+      appendWarnings: (jsonDecode(s['append_warnings'] as String) as List).cast<String>(),
       createdAt: _time(s['created_at']),
       lastOpenedAt: _timeOrNull(s['last_opened_at']),
       lastSceneId: s['last_scene_id'] as String?,
@@ -109,6 +111,7 @@ class SqliteScriptRepository implements ScriptRepository {
         title,
         n.sourceName,
         n.sourceFormat,
+        jsonEncode(n.missedPages),
         _ms(cueNow()),
         0,
         0,
@@ -133,8 +136,60 @@ class SqliteScriptRepository implements ScriptRepository {
         ]);
       }
       await batch.commit(noResult: true);
+      if (n.sourceWarnings.isNotEmpty) {
+        await txn.update('scripts', {'append_warnings': jsonEncode(n.sourceWarnings)},
+            where: 'id = ?', whereArgs: [scriptId]);
+      }
+      for (final job in n.sourceJobs) {
+        await txn.delete('import_jobs', where: 'id = ?', whereArgs: [job]);
+      }
+      if (n.importJobId != null) {
+        await txn.delete('import_jobs', where: 'id = ?', whereArgs: [n.importJobId]);
+      }
     });
     return (await getScript(scriptId))!;
+  }
+
+  @override
+  Future<void> appendScenes(Script target, NewScript part, {List<String> warnings = const []}) async {
+    if (part.paragraphs.isEmpty || part.scenes.isEmpty || part.scenes.first.startIndex != 0) {
+      throw const RepositoryException('이어 붙일 대본에 내용이 없어요.');
+    }
+    final id = target.id;
+    final ids = [for (final _ in part.paragraphs) _uuid.v4()];
+    await (await _db).transaction((txn) async {
+      final counts = await txn.rawQuery(
+        'SELECT (SELECT COUNT(*) FROM paragraphs WHERE script_id = ?) AS p, '
+        '(SELECT COUNT(*) FROM scenes WHERE script_id = ?) AS s FROM scripts WHERE id = ?',
+        [id, id, id],
+      );
+      if (counts.isEmpty || counts.first['p'] != target.paragraphs.length ||
+          counts.first['s'] != target.scenes.length) {
+        throw const RepositoryException('대본이 변경됐어요. 다시 확인해 주세요.');
+      }
+      final batch = txn.batch();
+      for (var i = 0; i < ids.length; i++) {
+        batch.rawInsert(sql.insertParagraph, [ids[i], id, target.paragraphs.length + i, part.paragraphs[i], 0]);
+      }
+      for (var i = 0; i < part.scenes.length; i++) {
+        final scene = part.scenes[i];
+        batch.rawInsert(sql.insertScene, [
+          _uuid.v4(), id, target.scenes.length + i, scene.name, ids[scene.startIndex],
+        ]);
+      }
+      final notices = [
+        ...target.appendWarnings,
+        if (part.missedPages.isNotEmpty) '${part.sourceName}\n${missedPageMessage(part.missedPages)}',
+        ...warnings,
+      ];
+      if (notices.isNotEmpty) {
+        batch.update('scripts', {'append_warnings': jsonEncode(notices)}, where: 'id = ?', whereArgs: [id]);
+      }
+      if (part.importJobId != null) {
+        batch.delete('import_jobs', where: 'id = ?', whereArgs: [part.importJobId]);
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   @override
@@ -773,6 +828,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
     scriptId: r['script_id'] as String?,
     sceneId: r['scene_id'] as String?,
     phoneEventId: r['phone_event_id'] as String?,
+    ownsPhoneEvent: _bool(r['owns_phone_event']),
     sentAt: _timeOrNull(r['sent_at']),
     createdAt: _time(r['created_at']),
     updatedAt: _time(r['updated_at']),
@@ -823,6 +879,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
     String? place,
     String? scriptId,
     String? sceneId,
+    String? linkedPhoneEventId,
   }) async {
     final now = cueNow();
     final e = CueEvent(
@@ -833,6 +890,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
       place: place,
       scriptId: scriptId,
       sceneId: sceneId,
+      phoneEventId: linkedPhoneEventId,
       createdAt: now,
       updatedAt: now,
     );
@@ -844,6 +902,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
       e.place,
       e.scriptId,
       e.sceneId,
+      e.phoneEventId,
       _ms(now),
       _ms(now),
     ]);
@@ -867,10 +926,13 @@ class SqliteScheduleRepository implements ScheduleRepository {
 
   @override
   Future<void> deleteEvent(String id) async {
-    final e = await getEvent(id);
-    if (e == null) return;
     await (await _db).transaction((txn) async {
-      if (e.phoneEventId case final p?)
+      final row = (await txn.rawQuery(
+        _q(sql.selectEvent, 'selectEvent'), [id],
+      )).firstOrNull;
+      if (row == null) return;
+      final e = _event(row);
+      if (e.phoneEventId case final String p when e.ownsPhoneEvent)
         await txn.rawInsert(
           _q(sql.insertPendingPhoneDelete, 'insertPendingPhoneDelete'),
           [p],

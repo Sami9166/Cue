@@ -9,8 +9,7 @@ DateTime dayOf(String key) {
 /// "14:00" for 840 minutes.
 String hhmm(int minutes) => '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
 
-/// An event made in Cue. Cue is its source of truth; the phone copy is
-/// [phoneEventId], last written at [sentAt].
+/// A local event, optionally linked to a phone original or a Cue export.
 class CueEvent {
   const CueEvent({
     required this.id,
@@ -21,6 +20,7 @@ class CueEvent {
     this.scriptId,
     this.sceneId,
     this.phoneEventId,
+    this.ownsPhoneEvent = false,
     this.sentAt,
     required this.createdAt,
     required this.updatedAt,
@@ -38,6 +38,8 @@ class CueEvent {
   final String? scriptId;
   final String? sceneId;
   final String? phoneEventId;
+  final bool ownsPhoneEvent;
+  bool get hasProtectedPhoneEvent => phoneEventId != null && !ownsPhoneEvent;
   final DateTime? sentAt;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -67,6 +69,7 @@ class CueEvent {
         scriptId: scriptId == null ? this.scriptId : scriptId(),
         sceneId: sceneId == null ? this.sceneId : sceneId(),
         phoneEventId: phoneEventId == null ? this.phoneEventId : phoneEventId(),
+        ownsPhoneEvent: ownsPhoneEvent,
         sentAt: sentAt == null ? this.sentAt : sentAt(),
         createdAt: createdAt,
         updatedAt: updatedAt ?? this.updatedAt,

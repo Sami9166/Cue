@@ -38,7 +38,7 @@ abstract final class BoundaryOps {
     final to = b[index].start + delta;
     final lo = b[index - 1].start;
     final hi = index + 1 < b.length ? b[index + 1].start : paraCount;
-    if (to <= lo || to >= hi) return _fail('씬이 비거나 다른 경계를 넘을 수 없어요.');
+    if (to <= lo || to >= hi) return _fail('씬마다 한 문단 이상 남겨 주세요.');
     return BoundaryOk([...b]..[index] = b[index].copyWith(start: to));
   }
 

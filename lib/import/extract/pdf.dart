@@ -18,8 +18,9 @@ bool looksScanned(String pageText) => pageText.replaceAll(RegExp(r'\s'), '').len
 /// (extract/ocr.dart readPdfText), keeping the text pages as they are.
 class PdfExtractor implements TextExtractor {
   /// Tests on the host pass pdfrx_engine's `pdfrxInitialize`; the app uses the Flutter one.
-  PdfExtractor({Future<void> Function()? initialize}) : _initialize = initialize ?? pdfrxFlutterInitialize;
+  PdfExtractor({Future<void> Function()? initialize, this.split}) : _initialize = initialize ?? pdfrxFlutterInitialize;
   final Future<void> Function() _initialize;
+  final Future<List<String>> Function(List<String>)? split;
 
   @override
   Future<List<String>> extract(Uint8List bytes) async {
@@ -40,7 +41,7 @@ class PdfExtractor implements TextExtractor {
         pages.add(await page.loadSearchText(ensureLoaded: true) ?? '');
       }
       if (pages.any(looksScanned)) throw const ExtractionException(ExtractionFailure.scannedPdf);
-      return splitParagraphs(pages);
+      return split == null ? splitParagraphs(pages) : await split!(pages);
     } finally {
       await doc.dispose();
     }
