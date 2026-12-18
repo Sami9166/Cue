@@ -40,25 +40,22 @@ void main() {
   group('paragraphSegments', () {
     const p = Paragraph(id: 'p', seq: 0, text: '0123456789');
 
-    test('splits overlapping highlight and memo ranges, and at the label end', () {
+    test('splits overlaps and labels without breaking UTF-16 offsets', () {
       final segs = paragraphSegments(p, highlights: [hl('p', 2, 6)], memos: [memo('p', 4, 8)], split: 1);
       expect(
         [for (final s in segs) (s.start, s.end, s.highlightIds.isNotEmpty, s.memoIds.isNotEmpty)],
         [(0, 1, false, false), (1, 2, false, false), (2, 4, true, false), (4, 6, true, true), (6, 8, false, true), (8, 10, false, false)],
       );
-    });
-
-    test('UTF-16 offsets survive emoji', () {
       const e = Paragraph(id: 'p', seq: 0, text: '안녕 😀 반가워');
       final start = e.text.indexOf('😀');
       final end = start + '😀 반'.length;
-      final segs = paragraphSegments(e, highlights: [hl('p', start, end)]);
-      expect(segs.where((s) => s.highlightIds.isNotEmpty).single.text, '😀 반');
+      final emojiSegments = paragraphSegments(e, highlights: [hl('p', start, end)]);
+      expect(emojiSegments.where((s) => s.highlightIds.isNotEmpty).single.text, '😀 반');
     });
   });
 
   group('ReadingController', () {
-    test('highlights are refused on masked lines and empty ranges', () async {
+    test('valid marks and picks are saved, but masked lines reject highlights', () async {
       final (c, s) = await setUpController();
       final ctrl = c.read(readingProvider(s.id).notifier);
       expect(await ctrl.addHighlight(s.paragraphs[1].id, 4, 6), isFalse);
@@ -66,11 +63,6 @@ void main() {
       expect(await ctrl.addHighlight(s.paragraphs[2].id, 4, 7), isTrue);
       ctrl.toggleReveal(s.paragraphs[1].id);
       expect(await ctrl.addHighlight(s.paragraphs[1].id, 4, 6), isTrue);
-    });
-
-    test('memo stores the quote; picks are saved', () async {
-      final (c, s) = await setUpController();
-      final ctrl = c.read(readingProvider(s.id).notifier);
       final m = await ctrl.addMemo(s.paragraphs[2].id, 4, 8, '천천히', true);
       expect(m!.quote, '기다렸어');
       await ctrl.setPicked({s.paragraphs[1].id: false, s.paragraphs[2].id: true});

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'router.dart';
 import 'theme.dart';
 import '../data/providers.dart';
+import '../import/import_queue.dart';
 import '../schedule/dday_reminders.dart';
 import '../ui/common/launch_reveal.dart';
 
@@ -24,6 +25,7 @@ class _CueAppState extends ConsumerState<CueApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ref.read(importQueueProvider.notifier).connect(ref.read(databaseProvider));
     _reminders = ref.read(ddayRemindersProvider);
     _reminders.listenForOpen(_openReminder);
     WidgetsBinding.instance.addPostFrameCallback((_) {

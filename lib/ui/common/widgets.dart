@@ -34,6 +34,8 @@ class CueIconButton extends StatelessWidget {
     this.icon, {
     super.key,
     required this.tooltip,
+    this.semanticLabel,
+    this.selected,
     this.onPressed,
     this.size = 22,
     this.color,
@@ -43,6 +45,8 @@ class CueIconButton extends StatelessWidget {
   });
   final String icon;
   final String tooltip;
+  final String? semanticLabel;
+  final bool? selected;
   final VoidCallback? onPressed;
   final double size;
   final Color? color;
@@ -59,7 +63,8 @@ class CueIconButton extends StatelessWidget {
       child: Semantics(
         button: true,
         enabled: onPressed != null,
-        label: tooltip,
+        label: semanticLabel ?? tooltip,
+        selected: selected,
         child: Material(
           color: background ?? Colors.transparent,
           shape: background == null

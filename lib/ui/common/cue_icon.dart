@@ -3,6 +3,9 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 /// Line icons from prototype/index.html (<symbol> set): 1.6 stroke, round caps.
 const _paths = <String, String>{
+  'microphone': '<rect x="7" y="2" width="10" height="13" rx="5" fill="#B8EE70"/><path d="M7 6.5h2.8M14.2 6.5H17M7 9.5h2.8M14.2 9.5H17M4 10.5a8 8 0 0 0 16 0M12 18.5V22M8.5 22h7"/>',
+  'microphoneOff': '<rect x="7" y="2" width="10" height="13" rx="5" fill="#FFFFFF"/><path d="M7 6.5h2.8M14.2 6.5H17M7 9.5h2.8M14.2 9.5H17M4 10.5a8 8 0 0 0 16 0M12 18.5V22M8.5 22h7"/>',
+  'microphoneOn': '<rect x="7" y="2" width="10" height="13" rx="5" fill="#B8EE70"/><path d="M7 6.5h2.8M14.2 6.5H17M7 9.5h2.8M14.2 9.5H17M4 10.5a8 8 0 0 0 16 0M12 18.5V22M8.5 22h7"/>',
   'plus': '<path d="M12 5v14M5 12h14"/>',
   'arrow': '<path d="m9 5 7 7-7 7"/>',
   'back': '<path d="m15 5-7 7 7 7"/>',
@@ -20,10 +23,16 @@ const _paths = <String, String>{
   'home': '<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3Z"/>',
   'play': '<path d="m6 3 15 9-15 9Z"/>',
   'pause': '<path d="M7 4h3v16H7zM14 4h3v16h-3z"/>',
+  'rehearsalPlay': '<path d="M8 4.7a1.25 1.25 0 0 0-1.9 1.1v12.4a1.25 1.25 0 0 0 1.9 1.1l10-6.2a1.3 1.3 0 0 0 0-2.2Z" fill="#B8EE70" stroke="#20221f" stroke-width="1.6" stroke-linejoin="round"/>',
+  'rehearsalPause': '<rect x="5.8" y="4.4" width="4.5" height="15.2" rx="1.6" fill="#B8EE70" stroke="#20221f" stroke-width="1.6"/><rect x="13.7" y="4.4" width="4.5" height="15.2" rx="1.6" fill="#B8EE70" stroke="#20221f" stroke-width="1.6"/>',
+  'cameraSwitch': '<path d="M6.63 6.63A7.6 7.6 0 0 1 19.6 12M17.37 17.37A7.6 7.6 0 0 1 4.4 12" stroke-width="2.1"/>'
+      '<path d="M17.75 12.1h3.7l-1.85 3.2ZM6.25 11.9h-3.7l1.85-3.2Z" fill="currentColor" stroke-width="1.2"/>',
   'star': '<path d="m12 3 2.8 5.6 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.5l6.2-.9Z"/>',
   'share': '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
   'file': '<path d="M14 3H6v18h12V7Zm0 0v4h4"/>',
   'edit': '<path d="M4 20h4L19 9l-4-4L4 16Zm9-13 4 4"/>',
+  'underline': '<path d="M6 4v7a6 6 0 0 0 12 0V4M4 21h16"/>',
+  'eraser': '<path d="m3 14 11-11 7 7-10 10H9zM8 9l7 7M10 20h11"/>',
   'trash': '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   'sound': '<path d="M4 9v6h4l5 4V5L8 9ZM16 9a4 4 0 0 1 0 6"/>',
   'gallery': '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
@@ -39,7 +48,14 @@ const _paths = <String, String>{
 const _solid = {'sparkle'};
 
 class CueIcon extends StatelessWidget {
-  const CueIcon(this.name, {super.key, this.size = 22, this.color, this.filled = false, this.strokeWidth = 1.6});
+  const CueIcon(
+    this.name, {
+    super.key,
+    this.size = 22,
+    this.color,
+    this.filled = false,
+    this.strokeWidth = 1.6,
+  });
   final String name;
   final double size;
   final Color? color;
@@ -50,18 +66,28 @@ class CueIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? IconTheme.of(context).color ?? DefaultTextStyle.of(context).style.color ?? Colors.black;
+    final c =
+        color ??
+        IconTheme.of(context).color ??
+        DefaultTextStyle.of(context).style.color ??
+        Colors.black;
     // Keep pale marker colors visible against paper, including the nib.
     final paint = name == 'highlight' && filled
         ? 'fill="currentColor" stroke="#20221f" stroke-width="$strokeWidth" stroke-linecap="round" stroke-linejoin="round"'
         : filled || _solid.contains(name)
         ? 'fill="currentColor" stroke="none"'
         : 'fill="none" stroke="currentColor" stroke-width="$strokeWidth" stroke-linecap="round" stroke-linejoin="round"';
-    final svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g $paint>${_paths[name]}</g></svg>';
+    final svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g $paint>${_paths[name]}</g></svg>';
     return SizedBox(
       width: size,
       height: size,
-      child: SvgPicture.string(svg, width: size, height: size, theme: SvgTheme(currentColor: c)),
+      child: SvgPicture.string(
+        svg,
+        width: size,
+        height: size,
+        theme: SvgTheme(currentColor: c),
+      ),
     );
   }
 }

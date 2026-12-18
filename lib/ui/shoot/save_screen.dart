@@ -157,7 +157,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
         setState(() {
           _saving = false;
           _alreadySaved = video;
-          _error = '기록을 남기지 못했어요. 다시 시도해 주세요.';
+          _error = '영상은 갤러리에 저장됐어요. Cue에 테이크를 저장하지 못했어요.';
         });
     }
   }
@@ -170,21 +170,39 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
 
   Future<bool> _confirmLeave() => confirmSheet(
     context,
-    title: '저장하지 않고 나갈까요?',
+    title: _alreadySaved != null ? '테이크를 저장하지 않고 나갈까요?' : '저장하지 않고 나갈까요?',
     body: _alreadySaved != null
-        ? '갤러리 영상은 남고 테이크 기록은 없어요.'
+        ? '지금 나가면 영상은 갤러리에만 남아요.'
         : '방금 촬영한 영상이 사라져요.',
     confirm: '나가기',
     danger: true,
   );
 
-  void _retake() {
-    _discardTemp();
-    context.pushReplacement(
-      _free
-          ? '/shoot'
-          : '/script/${widget.scriptId}/shoot/${widget.sceneIndex}${widget.clip.fromList ? '?list=1' : ''}',
+  Future<void> _retake() async {
+    final confirmed = await confirmSheet(
+      context,
+      title: '다시 촬영할까요?',
+      body: '방금 촬영한 영상이 삭제돼요.',
+      confirm: '다시 촬영',
+      danger: true,
     );
+    if (!confirmed || !mounted || _saving) return;
+    final range = widget.clip.range;
+    final location = _free
+        ? '/shoot'
+        : Uri(
+            path: '/script/${widget.scriptId}/shoot/${widget.sceneIndex}',
+            queryParameters: {
+              if (widget.clip.fromList) 'list': '1',
+              if (range != null) ...{
+                'start': '${range.$1}',
+                'end': '${range.$2}',
+              },
+              'retake': '1',
+            },
+          ).toString();
+    _discardTemp();
+    context.pushReplacement(location);
   }
 
   @override
@@ -314,7 +332,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                                 minLines: 2,
                                 maxLines: 4,
                                 style: cue(15, height: 1.6),
-                                decoration: cueInput(hint: '이번 테이크에 대한 설명'),
+                                decoration: cueInput(hint: '예) 마지막 대사 전에 한 박자 쉬기'),
                               ),
                             ],
                           ),
@@ -339,7 +357,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                               _saving
                                   ? '저장 중'
                                   : _alreadySaved != null
-                                  ? '기록 다시 저장'
+                                  ? '테이크 다시 저장'
                                   : '저장',
                               height: 44,
                               fontSize: 14,

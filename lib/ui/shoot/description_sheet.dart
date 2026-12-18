@@ -64,7 +64,7 @@ class _DescriptionEditorState extends State<_DescriptionEditor> {
           minLines: 2,
           maxLines: 5,
           style: cue(15, height: 1.6),
-          decoration: cueInput(hint: '이번 테이크에 대한 설명'),
+          decoration: cueInput(hint: '예) 마지막 대사 전에 한 박자 쉬기'),
         ),
         if (_error != null)
           Padding(

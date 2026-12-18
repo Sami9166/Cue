@@ -10,12 +10,13 @@ import 'package:video_player/video_player.dart';
 
 class FakeMedia implements CueMedia {
   bool failSave = false;
+  String suffix = '';
   final saved = <String>[];
   @override
   Future<SavedVideo> saveVideo(String tempPath, String name) async {
     if (failSave) throw const MediaException('공간 부족');
     saved.add(name);
-    return SavedVideo('content://media/${saved.length}', name);
+    return SavedVideo('content://media/${saved.length}', '$name$suffix');
   }
 
   @override
@@ -65,12 +66,6 @@ class FlakyTakes implements TakeRepository {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
-class _Renaming extends FakeMedia {
-  @override
-  Future<SavedVideo> saveVideo(String tempPath, String name) async =>
-      SavedVideo('content://x', '$name (2)');
-}
-
 /// A store holding one script, and a request for a take of its scene.
 Future<(TestStore, SaveRequest)> seeded() async {
   final store = TestStore();
@@ -98,15 +93,6 @@ Future<(TestStore, SaveRequest)> seeded() async {
 }
 
 void main() {
-  test('file first, then the record', () async {
-    final (store, req) = await seeded();
-    final r = await TakeSaver(FakeMedia(), store.takes).save(req);
-    final take = (r as TakeSaved).take;
-    expect((take.fileName, take.mediaUri), ('여름_연습실_01', 'content://media/1'));
-    expect(await store.takes.takesForScene(req.sceneId!), hasLength(1));
-    expect(take.description, '담담하게');
-  });
-
   test('a failed file save writes no record', () async {
     final (store, req) = await seeded();
     final r = await TakeSaver(
@@ -121,7 +107,7 @@ void main() {
     'a failed record keeps the gallery file and retries only the record',
     () async {
       final (store, req) = await seeded();
-      final media = FakeMedia();
+      final media = FakeMedia()..suffix = ' (2)';
       final takes = FlakyTakes(store.takes);
       final saver = TakeSaver(media, takes);
       final first = await saver.save(req);
@@ -131,14 +117,11 @@ void main() {
         req,
         alreadySaved: (first as RecordSaveFailed).video,
       );
-      expect(second, isA<TakeSaved>());
+      final take = (second as TakeSaved).take;
+      expect((take.fileName, take.mediaUri, take.description),
+          ('여름_연습실_01 (2)', 'content://media/1', '담담하게'));
+      expect(await store.takes.takesForScene(req.sceneId!), hasLength(1));
       expect(media.saved, hasLength(1), reason: 'no second gallery copy');
     },
   );
-
-  test('the gallery name (with " (2)") becomes the take file name', () async {
-    final (store, req) = await seeded();
-    final r = await TakeSaver(_Renaming(), store.takes).save(req) as TakeSaved;
-    expect(r.take.fileName, '여름_연습실_01 (2)');
-  });
 }

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/theme.dart';
 import '../../data/queries.dart';
@@ -11,6 +14,9 @@ import '../common/widgets.dart';
 import '../script/script_screen.dart' show two;
 import 'ink_canvas.dart';
 import 'reader_tools.dart';
+import 'rehearsal.dart';
+import 'voice_download_dialog.dart';
+import 'voice_pack.dart';
 import 'paragraph_spans.dart';
 import 'reading_controller.dart';
 import 'sheets.dart';
@@ -35,16 +41,218 @@ class ReadingScreen extends ConsumerStatefulWidget {
   ConsumerState<ReadingScreen> createState() => _ReadingScreenState();
 }
 
-class _ReadingScreenState extends ConsumerState<ReadingScreen> {
+class _ReadingScreenState extends ConsumerState<ReadingScreen>
+    with WidgetsBindingObserver {
+  final _voice = Rehearsal();
+  bool _voiceOpening = false;
+  String? _lastTurn;
+
+  void _voiceChanged() {
+    if (!mounted) return;
+    setState(() {});
+    final id = _voice.current;
+    if (id != null && id != _lastTurn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _voice.current != id) return;
+        final target = _keys[id]?.currentContext;
+        if (target != null) {
+          Scrollable.ensureVisible(
+            target,
+            alignment: .35,
+            duration: const Duration(milliseconds: 220),
+          );
+        }
+      });
+    }
+    _lastTurn = id;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _stopVoice();
+    }
+  }
+
+  int _voiceContext = 0;
+
+  void _stopVoice({bool notify = true}) {
+    _voiceContext++;
+    _voice.stop(notify: notify);
+  }
+
+  bool _voiceRequestCurrent(int request) =>
+      mounted &&
+      request == _voiceContext &&
+      ModalRoute.of(context)?.isCurrent == true;
+
+  Future<({VoicePack pack, bool downloaded})?> _prepareVoicePack(
+    int request,
+  ) async {
+    final pack = await VoicePack.load();
+    if (!mounted || !_voiceRequestCurrent(request)) {
+      return null;
+    }
+    if (pack == null) {
+      toast(context, '이 기기에서는 상대역 음성을 사용할 수 없어요.');
+      return null;
+    }
+    var downloaded = false;
+    if (!await downloadVoiceIfNeeded(
+      context,
+      pack,
+      canShow: () => _voiceRequestCurrent(request),
+      onDownloaded: () => downloaded = true,
+    )) {
+      return null;
+    }
+    if (!_voiceRequestCurrent(request)) return null;
+    return (pack: pack, downloaded: downloaded);
+  }
+
+  Future<void> _startVoice(
+    VoicePack pack,
+    ReadingState s,
+    List<Turn> turns,
+    VoiceOptions options,
+    int request,
+  ) async {
+    try {
+      await _voice.start(pack, s.script, turns, preparedOptions: options);
+    } catch (_) {
+      if (mounted && request == _voiceContext) {
+        _stopVoice();
+        toast(context, '상대역 음성을 불러오지 못했어요. 다시 시도해 주세요.');
+      }
+    }
+  }
+
+  Future<void> _toggleVoice(ReadingState s, {bool settings = false}) async {
+    if (_voiceOpening || _changingScene) return;
+    if (_voice.active && !settings) {
+      _stopVoice();
+      return;
+    }
+    final turns = rehearsalTurns(s.paragraphs, _range);
+    if (!turns.any((t) => t.mine)) {
+      toast(context, '내 대사를 먼저 골라 주세요.');
+      _beginPick();
+      return;
+    }
+    if (turns.every((t) => t.mine)) {
+      toast(context, '상대역 대사를 한 줄 이상 남겨 주세요.');
+      return;
+    }
+
+    final request = _voiceContext;
+    final wasActive = _voice.active;
+    final wasPaused = _voice.paused;
+    setState(() => _voiceOpening = true);
+    try {
+      if (wasActive) {
+        await _voice.pauseForSettings();
+        if (!_voiceRequestCurrent(request) || !_voice.active) return;
+      }
+      final prepared = await _prepareVoicePack(request);
+      if (prepared == null || !_voiceRequestCurrent(request)) return;
+      setState(() {
+        _toolsOpen = false;
+        _tool = null;
+      });
+
+      final showSettings = settings || prepared.downloaded;
+      final options = await VoiceOptions.load(
+        prepared.pack,
+        widget.scriptId,
+        s.script.paragraphs,
+        persistAssignments: !showSettings,
+      );
+      if (!mounted || !_voiceRequestCurrent(request)) {
+        return;
+      }
+      if (showSettings) {
+        final hidden = s.displayMode == DialogueDisplay.hidden;
+        final result = await voiceSheet(
+          context,
+          options,
+          turns,
+          hidden,
+          editing: wasActive,
+        );
+        if (result == null || !_voiceRequestCurrent(request)) return;
+        await options.save(widget.scriptId);
+        if (!_voiceRequestCurrent(request)) return;
+        if (result != hidden) {
+          await _ctrl.setDisplayMode(
+            result ? DialogueDisplay.hidden : DialogueDisplay.visible,
+          );
+          if (!_voiceRequestCurrent(request)) return;
+        }
+        if (wasActive) {
+          if (_voice.active) _voice.options = options;
+          return;
+        }
+      }
+      if (!_voiceRequestCurrent(request)) return;
+      unawaited(_startVoice(prepared.pack, s, turns, options, request));
+    } catch (_) {
+      if (mounted && _voiceRequestCurrent(request)) {
+        toast(context, '상대역 음성을 불러오지 못했어요. 다시 시도해 주세요.');
+      }
+    } finally {
+      if (wasActive &&
+          !wasPaused &&
+          mounted &&
+          request == _voiceContext &&
+          _voice.active &&
+          _voice.paused) {
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          _voice.resume();
+        } else {
+          _stopVoice();
+        }
+      }
+      if (mounted) {
+        setState(() => _voiceOpening = false);
+      } else {
+        _voiceOpening = false;
+      }
+    }
+  }
+
   bool _opened = false;
   bool _toolsOpen = false;
   bool _hideInk = false;
   ReaderTool? _tool;
+  ReaderTool _lastTool = ReaderTool.highlight;
+  static const _toolKey = 'reader.lastTool';
+  bool _toolChosen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _voice.addListener(_voiceChanged);
+    _restoreTool();
+  }
+
+  Future<void> _restoreTool() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final name = prefs.getString(_toolKey);
+      final saved = ReaderTool.values.where((t) => t.name == name).firstOrNull;
+      if (mounted && !_toolChosen && saved != null) {
+        setState(() => _lastTool = saved);
+      }
+    } catch (_) {
+      // Preferences are optional. Reading must still work without storage.
+    }
+  }
+
   int _color = 0;
   int _penColor = 0;
   double _penWidth = 2.1;
-  double? _canvasWidth;
-  String? _layoutSceneId;
   double _fontSize = 16.5;
   double _lineSpacing = 1.85;
   final _transform = TransformationController();
@@ -67,32 +275,51 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
 
   Future<void> _open() async {
     _opened = true;
-    await _ctrl.goToScene(
-      widget.sceneIndex,
-    ); // also remembers it as the last scene
-    if (!mounted) return;
-    refreshData(ref);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final c = _focusKey.currentContext;
-      if (c != null && c.mounted) Scrollable.ensureVisible(c, alignment: 0.3);
-    });
+    try {
+      await _ctrl.goToScene(
+        widget.sceneIndex,
+      ); // also remembers it as the last scene
+      if (!mounted) return;
+      refreshData(ref);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = _focusKey.currentContext;
+        if (c != null && c.mounted) Scrollable.ensureVisible(c, alignment: 0.3);
+      });
+    } catch (_) {
+      if (mounted) toast(context, '씬을 열지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      if (mounted) setState(() => _changingScene = false);
+    }
   }
 
+  bool _changingScene = true;
+
   Future<void> _go(int index) async {
+    if (_changingScene) return;
+    _stopVoice();
     setState(() {
+      _changingScene = true;
       _range = null;
       _draftRange = null;
       _choosingRange = false;
     });
-    await _ctrl.goToScene(index);
-    if (!mounted) return;
-    refreshData(ref);
-    _transform.value = Matrix4.identity();
-    _scrollToTop();
+    try {
+      await _ctrl.goToScene(index);
+      if (!mounted) return;
+      refreshData(ref);
+      _transform.value = Matrix4.identity();
+      _scrollToTop();
+    } catch (_) {
+      if (mounted) toast(context, '씬을 열지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      if (mounted) setState(() => _changingScene = false);
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _voice.dispose();
     _scroll.dispose();
     _transform.dispose();
     super.dispose();
@@ -103,6 +330,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
   });
 
   void _editRange() {
+    _stopVoice();
     _transform.value = Matrix4.identity();
     setState(() {
       _tool = null;
@@ -139,6 +367,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
 
   void _applyRange() {
     if (_draftRange == null) return;
+    _stopVoice();
     _ctrl.clearRevealed();
     setState(() {
       _range = _draftRange;
@@ -148,6 +377,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
   }
 
   void _clearRange() {
+    _stopVoice();
     _ctrl.clearRevealed();
     setState(() => _range = null);
     _scrollToTop();
@@ -193,6 +423,10 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
   }
 
   Future<void> _highlight(Paragraph p, TextSelection sel) async {
+    if (_tool == ReaderTool.highlight && sel.baseOffset > sel.extentOffset) {
+      if (!_hideInk) await _ctrl.eraseHighlightRange(p.id, sel.start, sel.end);
+      return;
+    }
     await _ctrl.addHighlight(
       p.id,
       sel.start,
@@ -204,7 +438,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
 
   Future<void> _newMemo(Paragraph p, TextSelection sel) async {
     if (!_ctrl.canMark(p.id, sel.start, sel.end))
-      return toast(context, '가린 대사는 고를 수 없어요.');
+      return toast(context, '메모하려면 먼저 가린 대사를 열어 주세요.');
     final r = await showMemoSheet(
       context,
       quote: p.text.substring(sel.start, sel.end),
@@ -217,6 +451,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
   }
 
   Future<void> _openMemo(Memo m) async {
+    _stopVoice();
     final r = await showMemoSheet(
       context,
       quote: m.quote,
@@ -250,20 +485,35 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
     }
   }
 
-  void _beginPick() => setState(() {
-    _picking = true;
-    _range = null;
-    _tool = null;
-    _toolsOpen = false;
-    _transform.value = Matrix4.identity();
-  });
+  void _beginPick() {
+    _stopVoice();
+    setState(() {
+      _picking = true;
+      _range = null;
+      _tool = null;
+      _toolsOpen = false;
+      _transform.value = Matrix4.identity();
+    });
+  }
 
-  void _chooseTool(ReaderTool tool) => setState(() {
-    _tool = _tool == tool ? null : tool;
-    if (_tool != null) _hideInk = false;
-  });
+  Future<void> _chooseTool(ReaderTool tool) async {
+    _stopVoice();
+    setState(() {
+      _toolChosen = true;
+      _lastTool = tool;
+      _tool = _tool == tool ? null : tool;
+      if (_tool != null) _hideInk = false;
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_toolKey, _lastTool.name);
+    } catch (_) {
+      // Keep the choice for this session.
+    }
+  }
 
   Future<void> _practice(ReadingState s) async {
+    _stopVoice();
     final count = s.paragraphs.where((p) => p.picked && _canPick(p)).length;
     if (count == 0) return _beginPick();
     await showCueSheet<void>(
@@ -334,6 +584,14 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
           },
         ),
         SheetOption(
+          '음성 설정',
+          icon: 'microphone',
+          onTap: () {
+            Navigator.pop(c);
+            _save(() => _toggleVoice(s, settings: true));
+          },
+        ),
+        SheetOption(
           _hideInk ? '필기 보이기' : '필기 가리기',
           icon: 'highlight',
           onTap: () {
@@ -358,6 +616,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
           icon: 'play',
           onTap: () {
             Navigator.pop(c);
+            _stopVoice();
             context.push('/script/${widget.scriptId}/takes/${s.sceneIndex}');
           },
         ),
@@ -367,6 +626,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
           last: true,
           onTap: () {
             Navigator.pop(c);
+            _stopVoice();
             context.push('/script/${widget.scriptId}');
           },
         ),
@@ -436,13 +696,21 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
     if (s.revealed.contains(p.id)) _ctrl.toggleReveal(p.id);
   }
 
-  Widget _paragraph(Paragraph p, int index, ReadingState s) {
+  Widget _paragraph(
+    Paragraph p,
+    int index,
+    ReadingState s,
+    double canvasWidth,
+  ) {
     final selected =
         _choosingRange &&
         _draftRange != null &&
         index >= _draftRange!.$1 &&
         index <= _draftRange!.$2;
-    final fixed = _canvasWidth != null;
+    final memos =
+        s.script.hideNotes || s.isMasked(p) || _picking || _choosingRange
+        ? const <Memo>[]
+        : s.memos.where((m) => m.paragraphId == p.id).toList();
     final markedState = _hideInk ? s.copyWith(highlights: const []) : s;
     Widget child = _Para(
       key: _keys.putIfAbsent(p.id, GlobalKey.new),
@@ -453,7 +721,6 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
       choosingRange: _choosingRange,
       rangeSelected: selected,
       tool: !_picking && !_choosingRange ? _tool : null,
-      fixedLayout: fixed,
       fontSize: _fontSize,
       lineSpacing: _lineSpacing,
       onRangePick: () => _selectRange(index),
@@ -461,11 +728,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
       onReveal: () => _ctrl.toggleReveal(p.id),
       onTap: (offset) => _save(() => _tap(s, p, offset)),
       onHighlight: (sel) => _save(() => _highlight(p, sel)),
-      onUnderline: (sel) => _save(() async {
-        await _ctrl.addHighlight(p.id, sel.start, sel.end, underline: true);
-      }),
       onMemo: (sel) => _save(() => _newMemo(p, sel)),
-      onOpenMemo: (memo) => _save(() => _openMemo(memo)),
     );
     child = InkCanvas(
       scriptId: widget.scriptId,
@@ -473,7 +736,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
       strokes: _hideInk
           ? const []
           : s.inks.where((ink) => ink.paragraphId == p.id).toList(),
-      canvasWidth: _canvasWidth ?? 346,
+      canvasWidth: canvasWidth,
       enabled:
           !_picking &&
           !_choosingRange &&
@@ -487,17 +750,86 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
       onErase: (ink) => _save(() => _ctrl.deleteInk(ink.id)),
       child: child,
     );
+    if (_voice.current == p.id) {
+      child = ColoredBox(color: CueColors.green, child: child);
+    }
     return KeyedSubtree(
       key: p.id == widget.focusParagraphId ? _focusKey : ValueKey(p.id),
-      child: CustomPaint(
-        painter: selected
-            ? _RangeBracket(
-                first: index == _draftRange!.$1,
-                last: index == _draftRange!.$2,
-              )
-            : null,
-        child: child,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22),
+            child: CustomPaint(
+              painter: selected
+                  ? _RangeBracket(
+                      first: index == _draftRange!.$1,
+                      last: index == _draftRange!.$2,
+                    )
+                  : null,
+              child: child,
+            ),
+          ),
+          if (memos.isNotEmpty)
+            Positioned(
+              right: 0,
+              top: 2,
+              width: 44,
+              height: 44,
+              child: _memoButton(memos),
+            ),
+        ],
       ),
+    );
+  }
+
+  Widget _memoButton(List<Memo> memos) {
+    void open(Memo memo) => _save(() => _openMemo(memo));
+    final marked = memos.any((m) => m.remindBeforeShoot);
+    final icon = Padding(
+      padding: EdgeInsets.only(left: 6, right: 6),
+      child: Center(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: marked ? CueColors.lime : CueColors.blue,
+            shape: BoxShape.circle,
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(1),
+            child: CueIcon(marked ? 'camera' : 'comment', size: 14),
+          ),
+        ),
+      ),
+    );
+    if (memos.length == 1) {
+      return Tooltip(
+        message: '메모 보기',
+        child: InkWell(onTap: () => open(memos.single), child: icon),
+      );
+    }
+    return PopupMenuButton<Memo>(
+      tooltip: '메모 ${memos.length}개 보기',
+      padding: EdgeInsets.zero,
+      onSelected: open,
+      itemBuilder: (_) => [
+        for (final memo in memos)
+          PopupMenuItem(
+            value: memo,
+            child: Row(children: [
+              if (memo.remindBeforeShoot) ...[
+                const CueIcon('camera', size: 16),
+                const SizedBox(width: 8),
+              ],
+              Expanded(child: Text(
+                memo.body.isEmpty ? memo.quote : memo.body,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: cue(14),
+              )),
+            ]),
+          ),
+      ],
+      child: icon,
     );
   }
 
@@ -557,46 +889,24 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
     final savedLayout = s.inks
         .where((ink) => paragraphIds.contains(ink.paragraphId))
         .firstOrNull;
-    if (_layoutSceneId != s.scene.id) {
-      _layoutSceneId = s.scene.id;
-      _canvasWidth = null;
-    }
-    if (savedLayout != null) {
-      _canvasWidth = savedLayout.canvasWidth;
-      _fontSize = savedLayout.fontSize;
-      _lineSpacing = savedLayout.lineSpacing;
-    } else {
-      // Leaving the pen without drawing, erasing the last stroke, or undoing
-      // it releases the page. Highlighting/underlining never locks the layout.
-      if (_tool != ReaderTool.pen) _canvasWidth = null;
-      if (_canvasWidth == null) {
-        _fontSize = tablet ? 20 : 16.5;
-        _lineSpacing = 1.85;
-      }
-    }
-
+    // Selecting the pen alone must not change wrapping, scaling or scroll position.
+    _fontSize = savedLayout?.fontSize ?? (tablet ? 20 : 16.5);
+    _lineSpacing = savedLayout?.lineSpacing ?? 1.85;
     final list = LayoutBuilder(
       builder: (context, constraints) {
-        if (_canvasWidth == null && _tool == ReaderTool.pen) {
-          _canvasWidth = (constraints.maxWidth.clamp(0, 1000) - 44)
-              .clamp(100, 956)
-              .toDouble();
-        }
-        final outerWidth = _canvasWidth == null
-            ? constraints.maxWidth.clamp(0, 1000).toDouble()
-            : _canvasWidth! + 44;
-        // Keep line breaks and ink coordinates together on the canonical page.
-        // Accessibility size scales that entire page instead of freezing it.
-        final pageScale = _canvasWidth == null
-            ? 1.0
-            : MediaQuery.textScalerOf(context).scale(_fontSize) / _fontSize;
-        final displayWidth = _canvasWidth == null
-            ? outerWidth
-            : constraints.maxWidth * pageScale;
+        final viewport = constraints.maxWidth.clamp(0, 1000).toDouble();
+        final outerWidth = savedLayout == null
+            ? viewport
+            : savedLayout.canvasWidth + 44;
+        final displayWidth = savedLayout == null
+            ? viewport
+            : viewport *
+                  MediaQuery.textScalerOf(context).scale(_fontSize) /
+                  _fontSize;
         Widget document = SizedBox(
           width: outerWidth,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
+            padding: const EdgeInsets.fromLTRB(0, 18, 0, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -606,19 +916,12 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
                       _choosingRange ||
                       _range == null ||
                       (n >= _range!.$1 && n <= _range!.$2))
-                    _paragraph(paras[n], n, s),
-                if (!_picking && !_choosingRange)
-                  _SceneSteps(
-                    onPrev: i > 0 ? () => _go(i - 1) : null,
-                    onNext: i < s.script.scenes.length - 1
-                        ? () => _go(i + 1)
-                        : null,
-                  ),
+                    _paragraph(paras[n], n, s, outerWidth - 44),
               ],
             ),
           ),
         );
-        if (_canvasWidth != null) {
+        if (savedLayout != null) {
           document = MediaQuery.withNoTextScaling(child: document);
         }
         Widget scroll = SingleChildScrollView(
@@ -635,7 +938,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
             ),
           ),
         );
-        if (_canvasWidth != null) {
+        if (savedLayout != null) {
           // A larger page can extend past the viewport; let the reader reach
           // the right edge without reflowing text underneath existing ink.
           scroll = SingleChildScrollView(
@@ -667,7 +970,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
             child: scroll,
           );
         }
-        if (_canvasWidth != null && !_picking && !_choosingRange) {
+        if (savedLayout != null && !_picking && !_choosingRange) {
           final writing = _tool == ReaderTool.pen || _tool == ReaderTool.eraser;
           scroll = InteractiveViewer(
             transformationController: _transform,
@@ -761,17 +1064,43 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
                 height: 64,
                 onBack: toScenes,
                 actions: [
+                  Tooltip(
+                    message: _voice.active ? '음성 끄기' : '음성 켜기',
+                    child: Material(
+                      color: Colors.transparent,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        onTap: () => _save(() => _toggleVoice(s)),
+                        onLongPress: () =>
+                            _save(() => _toggleVoice(s, settings: true)),
+                        customBorder: const CircleBorder(),
+                        child: SizedBox.square(
+                          dimension: 44,
+                          child: Center(
+                            child: CueIcon(
+                              _voice.active ? 'microphoneOn' : 'microphoneOff',
+                              size: 23,
+                              color: CueColors.ink,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                   CueIconButton(
-                    'highlight',
+                    _lastTool.icon,
                     tooltip: _toolsOpen ? '필기 도구 닫기' : '필기 도구',
-                    filled: _toolsOpen || _tool != null,
-                    color: _toolsOpen || _tool != null
+                    semanticLabel: '필기 도구, ${_lastTool.label}',
+                    filled: _tool == ReaderTool.highlight,
+                    color: _tool == ReaderTool.highlight
                         ? readerHighlightColors[_color]
                         : CueColors.ink,
                     background: _toolsOpen ? CueColors.green : null,
                     onPressed: () => setState(() {
+                      _stopVoice(notify: false);
                       _toolsOpen = !_toolsOpen;
-                      _tool = _toolsOpen ? ReaderTool.highlight : null;
+                      _toolChosen = true;
+                      _tool = _toolsOpen ? _lastTool : null;
                       if (_toolsOpen) _hideInk = false;
                     }),
                   ),
@@ -786,6 +1115,15 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
           children: [
             if (tablet && !_picking && !_choosingRange) _tools(true),
             Expanded(child: list),
+            if (_voice.status.isNotEmpty)
+              IgnorePointer(ignoring: _voiceOpening, child: VoicePanel(_voice)),
+            if (!_picking && !_choosingRange)
+              _SceneSteps(
+                onPrev: i > 0 ? () => _go(i - 1) : null,
+                onNext: i < s.script.scenes.length - 1
+                    ? () => _go(i + 1)
+                    : null,
+              ),
           ],
         ),
         bottomNavigationBar: _picking
@@ -815,9 +1153,37 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
                           icon: 'camera',
                           height: 44,
                           fontSize: 14,
-                          onPressed: () => context.push(
-                            '/script/${widget.scriptId}/shoot/$i',
-                          ),
+                          onPressed: () async {
+                            if (_changingScene) return;
+                            final range = _range;
+                            final request = ++_voiceContext;
+                            try {
+                              await _voice.stopAndWait();
+                            } catch (_) {
+                              if (context.mounted && request == _voiceContext) {
+                                toast(
+                                  context,
+                                  '상대역 음성을 불러오지 못했어요. 다시 시도해 주세요.',
+                                );
+                              }
+                              return;
+                            }
+                            if (!context.mounted ||
+                                request != _voiceContext ||
+                                ModalRoute.of(context)?.isCurrent != true) {
+                              return;
+                            }
+                            final location = Uri(
+                              path: '/script/${widget.scriptId}/shoot/$i',
+                              queryParameters: range == null
+                                  ? null
+                                  : {
+                                      'start': '${range.$1}',
+                                      'end': '${range.$2}',
+                                    },
+                            );
+                            context.push(location.toString());
+                          },
                         ),
                       ),
               ),
@@ -907,7 +1273,6 @@ class _Para extends StatelessWidget {
     required this.choosingRange,
     required this.rangeSelected,
     required this.tool,
-    required this.fixedLayout,
     required this.fontSize,
     required this.lineSpacing,
     required this.onRangePick,
@@ -915,19 +1280,16 @@ class _Para extends StatelessWidget {
     required this.onReveal,
     required this.onTap,
     required this.onHighlight,
-    required this.onUnderline,
     required this.onMemo,
-    required this.onOpenMemo,
   });
   final Paragraph paragraph;
   final ReadingState state;
-  final bool picked, picking, choosingRange, rangeSelected, fixedLayout;
+  final bool picked, picking, choosingRange, rangeSelected;
   final ReaderTool? tool;
   final double fontSize, lineSpacing;
   final VoidCallback onRangePick, onPick, onReveal;
   final ValueChanged<int> onTap;
-  final ValueChanged<TextSelection> onHighlight, onUnderline, onMemo;
-  final ValueChanged<Memo> onOpenMemo;
+  final ValueChanged<TextSelection> onHighlight, onMemo;
 
   @override
   Widget build(BuildContext context) {
@@ -1044,50 +1406,18 @@ class _Para extends StatelessWidget {
           text: span,
           onTap: onTap,
           onHighlight: onHighlight,
-          onUnderline: onUnderline,
+          tool: tool,
           onMemo: onMemo,
           drawing: tool == ReaderTool.pen,
           erasing: tool == ReaderTool.eraser,
         ),
       );
     }
-    final memos =
-        s.script.hideNotes || s.isMasked(p) || picking || choosingRange
-        ? const <Memo>[]
-        : s.memos.where((memo) => memo.paragraphId == p.id).toList();
-    final memoRow = InkDrawingExcluded(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final memo in memos)
-              CueIconButton(
-                'comment',
-                tooltip: '메모 보기',
-                size: 15,
-                extent: 28,
-                background: CueColors.blue,
-                onPressed: () => onOpenMemo(memo),
-              ),
-          ],
-        ),
-      ),
-    );
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 48),
       child: Padding(
         padding: EdgeInsets.symmetric(vertical: direction ? 9 : 7),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            text,
-            if (fixedLayout)
-              SizedBox(height: 30, child: memoRow)
-            else if (memos.isNotEmpty)
-              Padding(padding: const EdgeInsets.only(top: 2), child: memoRow),
-          ],
-        ),
+        child: text,
       ),
     );
   }
@@ -1152,14 +1482,15 @@ class _Body extends StatefulWidget {
     required this.text,
     required this.onTap,
     required this.onHighlight,
-    required this.onUnderline,
+    required this.tool,
     required this.onMemo,
     required this.drawing,
     required this.erasing,
   });
   final TextSpan text;
   final ValueChanged<int> onTap;
-  final ValueChanged<TextSelection> onHighlight, onUnderline, onMemo;
+  final ReaderTool? tool;
+  final ValueChanged<TextSelection> onHighlight, onMemo;
   final bool drawing, erasing;
   @override
   State<_Body> createState() => _BodyState();
@@ -1167,31 +1498,73 @@ class _Body extends StatefulWidget {
 
 class _BodyState extends State<_Body> {
   Offset? _down;
+  TextSelection? _selection;
+  List<Rect> _preview = const [];
 
-  void _tap() {
-    final point = _down;
-    if (point == null) return;
+  TextPainter _measure() {
     final box = context.findRenderObject()! as RenderBox;
-    final painter = TextPainter(
+    return TextPainter(
       text: widget.text,
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout(maxWidth: box.size.width);
-    final position = painter.getPositionForOffset(point);
-    final plain = widget.text.toPlainText();
-    final index = position.offset;
-    // A text eraser acts only on the glyph touched, never on trailing space.
-    if (index >= plain.length ||
-        plain.substring(index, index + 1).trim().isEmpty) {
-      painter.dispose();
+  }
+
+  void _tap() {
+    if (widget.tool != null && !widget.erasing) {
+      // A single tap applies to the whole paragraph, including its whitespace.
+      widget.onTap(0);
       return;
     }
-    final boxes = painter.getBoxesForSelection(
-      TextSelection(baseOffset: index, extentOffset: index + 1),
-    );
-    final hit = boxes.any((rect) => rect.toRect().inflate(2).contains(point));
+    final point = _down;
+    if (point == null) return;
+    final painter = _measure();
+    final glyph = painter.getClosestGlyphForOffset(point);
     painter.dispose();
-    if (hit) widget.onTap(index);
+    if (glyph == null ||
+        !glyph.graphemeClusterLayoutBounds.inflate(2).contains(point))
+      return;
+    final range = glyph.graphemeClusterCodeUnitRange;
+    if (range.textInside(widget.text.toPlainText()).trim().isNotEmpty) {
+      widget.onTap(range.start);
+    }
+  }
+
+  void _drag(Offset point) {
+    if (_down == null) return;
+    final painter = _measure();
+    final selection = TextSelection(
+      baseOffset: painter.getPositionForOffset(_down!).offset,
+      extentOffset: painter.getPositionForOffset(point).offset,
+    );
+    if (selection != _selection) {
+      final boxes = painter.getBoxesForSelection(selection);
+      setState(() {
+        _selection = selection;
+        _preview = [for (final box in boxes) box.toRect()];
+      });
+    }
+    painter.dispose();
+  }
+
+  void _endDrag({bool cancel = false}) {
+    final selection = _selection;
+    setState(() {
+      _selection = null;
+      _preview = const [];
+    });
+    if (cancel ||
+        selection == null ||
+        selection.isCollapsed ||
+        selection.textInside(widget.text.toPlainText()).trim().isEmpty) {
+      return;
+    }
+    if (widget.tool == ReaderTool.memo) {
+      widget.onMemo(selection);
+    } else if (widget.tool == ReaderTool.highlight ||
+        widget.tool == ReaderTool.underline) {
+      widget.onHighlight(selection);
+    }
   }
 
   @override
@@ -1204,7 +1577,7 @@ class _BodyState extends State<_Body> {
         onTap: _tap,
         child: Text.rich(widget.text),
       );
-    return Listener(
+    final selectable = Listener(
       onPointerDown: (event) => _down = event.localPosition,
       child: SelectableText.rich(
         widget.text,
@@ -1222,58 +1595,55 @@ class _BodyState extends State<_Body> {
             f();
           }
 
-          return _SelectionBar(
+          final action = switch (widget.tool) {
+            ReaderTool.highlight => ('형광펜', widget.onHighlight),
+            ReaderTool.underline => ('밑줄', widget.onHighlight),
+            ReaderTool.memo => ('메모', widget.onMemo),
+            _ => null,
+          };
+          return AdaptiveTextSelectionToolbar.buttonItems(
             anchors: editable.contextMenuAnchors,
-            items: [
-              if (!sel.isCollapsed) ...[
-                ('highlight', '형광펜', () => run(() => widget.onHighlight(sel))),
-                ('edit', '밑줄', () => run(() => widget.onUnderline(sel))),
-                ('comment', '메모', () => run(() => widget.onMemo(sel))),
-              ],
-              ('close', '취소', () => run(() {})),
+            buttonItems: [
+              if (action != null && !sel.isCollapsed)
+                ContextMenuButtonItem(
+                  label: action.$1,
+                  // Explicit menu actions always apply, regardless of handle order.
+                  onPressed: () => run(
+                    () => action.$2(
+                      TextSelection(
+                        baseOffset: sel.start,
+                        extentOffset: sel.end,
+                      ),
+                    ),
+                  ),
+                ),
+              ...editable.contextMenuButtonItems,
             ],
           );
         },
       ),
     );
-  }
-}
-
-/// `.sel-bar`: dark toolbar above the selection.
-class _SelectionBar extends StatelessWidget {
-  const _SelectionBar({required this.anchors, required this.items});
-  final TextSelectionToolbarAnchors anchors;
-  final List<(String, String, VoidCallback)> items;
-
-  @override
-  Widget build(BuildContext context) => TextSelectionToolbar(
-    anchorAbove: anchors.primaryAnchor,
-    anchorBelow: anchors.secondaryAnchor ?? anchors.primaryAnchor,
-    toolbarBuilder: (context, child) => Material(
-      color: CueColors.ink,
-      elevation: 6,
-      shadowColor: const Color(0x2E000000),
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(padding: const EdgeInsets.all(3), child: child),
-    ),
-    children: [
-      for (final (icon, label, onTap) in items)
-        InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 38),
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CueIcon(icon, size: 16, color: Colors.white),
-                const SizedBox(width: 5),
-                Text(label, style: cue(13.5, color: Colors.white)),
-              ],
+    if (widget.tool == null) return selectable;
+    return GestureDetector(
+      onHorizontalDragStart: (d) => _drag(d.localPosition),
+      onHorizontalDragUpdate: (d) => _drag(d.localPosition),
+      onHorizontalDragCancel: () {
+        if (_selection != null) _endDrag(cancel: true);
+      },
+      onHorizontalDragEnd: (_) => _endDrag(),
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          selectable,
+          for (final rect in _preview)
+            Positioned.fromRect(
+              rect: rect,
+              child: const IgnorePointer(
+                child: ColoredBox(color: Color(0x553F99F0)),
+              ),
             ),
-          ),
-        ),
-    ],
-  );
+        ],
+      ),
+    );
+  }
 }

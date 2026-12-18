@@ -23,8 +23,8 @@ class MemoDeleted extends MemoSheetResult {
   const MemoDeleted();
 }
 
-/// 구절 메모 (prototype `memoSheet`): quote on blue, text, "촬영 전에 다시 보기" (default on).
-Future<MemoSheetResult?> showMemoSheet(BuildContext context, {required String quote, String body = '', bool remind = true, bool existing = false}) {
+/// 구절 메모: 새 메모의 촬영 전 다시 보기는 기본으로 꺼져 있다.
+Future<MemoSheetResult?> showMemoSheet(BuildContext context, {required String quote, String body = '', bool remind = false, bool existing = false}) {
   final ctrl = TextEditingController(text: body);
   var r = remind;
   return showCueSheet<MemoSheetResult>(

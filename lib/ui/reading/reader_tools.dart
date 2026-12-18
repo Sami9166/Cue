@@ -3,7 +3,16 @@ import 'package:flutter/material.dart';
 import '../../app/theme.dart';
 import '../common/widgets.dart';
 
-enum ReaderTool { highlight, underline, pen, memo, eraser }
+enum ReaderTool {
+  highlight('highlight', '형광펜'),
+  underline('underline', '밑줄'),
+  pen('edit', '손필기'),
+  memo('comment', '대사 메모'),
+  eraser('eraser', '지우개');
+
+  const ReaderTool(this.icon, this.label);
+  final String icon, label;
+}
 
 const readerHighlightColors = [
   Color(0xFFFBEF9B),
@@ -102,9 +111,10 @@ class ReaderTools extends StatelessWidget {
     }
   }
 
-  Widget _button(ReaderTool item, String label, IconData icon) => Builder(
+  Widget _button(ReaderTool item) => Builder(
     builder: (context) {
       final selected = tool == item;
+      final label = item.label;
       return Tooltip(
         message: label,
         child: Semantics(
@@ -137,7 +147,7 @@ class ReaderTools extends StatelessWidget {
                               ? readerHighlightColors[colorIndex]
                               : CueColors.ink,
                         )
-                      : Icon(icon, size: 22, color: CueColors.ink),
+                      : CueIcon(item.icon, size: 22, color: CueColors.ink),
                 ),
               ),
             ),
@@ -167,11 +177,7 @@ class ReaderTools extends StatelessWidget {
                 ? MainAxisAlignment.center
                 : MainAxisAlignment.spaceBetween,
             children: [
-              _button(ReaderTool.highlight, '형광펜', Icons.highlight),
-              _button(ReaderTool.underline, '밑줄', Icons.format_underlined),
-              _button(ReaderTool.pen, '손필기', Icons.edit_outlined),
-              _button(ReaderTool.memo, '대사 메모', Icons.comment_outlined),
-              _button(ReaderTool.eraser, '지우개', Icons.auto_fix_normal),
+              for (final item in ReaderTool.values) _button(item),
               IconButton(
                 tooltip: '실행 취소',
                 constraints: const BoxConstraints.tightFor(

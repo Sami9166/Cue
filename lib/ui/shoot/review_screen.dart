@@ -156,10 +156,15 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
   Future<void> _toggleBest() async {
     final t = _take!;
-    await ref.read(takeRepositoryProvider).setBest(t.id, !t.isBest);
+    try {
+      await ref.read(takeRepositoryProvider).setBest(t.id, !t.isBest);
+    } catch (_) {
+      if (mounted) toast(context, '베스트 설정을 저장하지 못했어요.');
+      return;
+    }
+    if (!mounted) return;
     refreshData(ref);
     setState(() => _take = t.copyWith(isBest: !t.isBest));
-    if (mounted) toast(context, t.isBest ? '베스트에서 뺐어요.' : '베스트로 골랐어요.');
   }
 
   Future<void> _editDescription() async {
@@ -235,7 +240,9 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               ),
             CueIconButton(
               'star',
-              tooltip: '베스트 테이크',
+              tooltip: t.isBest ? '베스트 해제' : '베스트 지정',
+              semanticLabel: '베스트 테이크',
+              selected: t.isBest,
               filled: t.isBest,
               background: t.isBest ? CueColors.green : null,
               onPressed: _toggleBest,

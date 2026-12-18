@@ -2,22 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/annotation.dart';
 
-/// Leaves controls such as a memo button usable while a pen is active.
-class InkDrawingExcluded extends StatelessWidget {
-  const InkDrawingExcluded({super.key, required this.child});
-  final Widget child;
-
-  static const _marker = 'cue.ink.excluded';
-
-  @override
-  Widget build(BuildContext context) =>
-      MetaData(metaData: _marker, child: child);
-}
 
 /// Ink is anchored to one paragraph. Both coordinates use the canvas width as
 /// their unit so a uniform scale keeps text and ink aligned.
@@ -77,17 +65,6 @@ class _InkCanvasState extends State<InkCanvas> {
     }
   }
 
-  bool _excluded(Offset position) {
-    final box = context.findRenderObject()! as RenderBox;
-    final result = BoxHitTestResult();
-    box.hitTest(result, position: position);
-    return result.path.any(
-      (entry) =>
-          entry.target is RenderMetaData &&
-          (entry.target as RenderMetaData).metaData ==
-              InkDrawingExcluded._marker,
-    );
-  }
 
   InkPoint _point(Offset local) {
     final width = context.size!.width;
@@ -101,7 +78,6 @@ class _InkCanvasState extends State<InkCanvas> {
         event.kind != PointerDeviceKind.invertedStylus &&
         event.kind != PointerDeviceKind.mouse)
       return;
-    if (_excluded(event.localPosition)) return;
     if (widget.erasing || event.kind == PointerDeviceKind.invertedStylus) {
       final width = context.size!.width;
       final hit = inkStrokeAt(widget.strokes, event.localPosition, width);

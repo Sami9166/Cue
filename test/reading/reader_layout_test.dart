@@ -138,7 +138,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('손필기'));
       await tester.pumpAndSettle();
-      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsNothing);
       expect(canvas().fontSize, 16.5);
       await tester.tap(find.byTooltip('밑줄'));
       await tester.pumpAndSettle();

@@ -172,10 +172,7 @@ class _LinesPainter extends CustomPainter {
       final l = lines[i];
       // Sit the band on the lower two thirds of the line box, a little past the glyphs.
       final band = Rect.fromLTRB(l.left - 3, l.top + l.height * 0.2, l.right + 4, l.bottom - l.height * 0.12);
-      canvas.save();
-      canvas.translate(band.left, band.top);
-      _BandPainter(seed * 7 + i, CueColors.lime).paint(canvas, band.size);
-      canvas.restore();
+      canvas.drawRect(band, Paint()..color = CueColors.lime);
     }
     tp.dispose();
   }

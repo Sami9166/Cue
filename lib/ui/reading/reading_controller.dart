@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../data/providers.dart';
 import '../../domain/annotation.dart';
@@ -222,6 +223,36 @@ class ReadingController extends AsyncNotifier<ReadingState> {
     _emit(_s.copyWith(highlights: [..._s.highlights, h]));
     return true;
   });
+
+  Future<void> eraseHighlightRange(String paragraphId, int start, int end) =>
+      _mutate(() async {
+        if (!canMark(paragraphId, start, end)) return;
+        final remaining = <Highlight>[];
+        var changed = false;
+        for (final h in _s.highlights) {
+          if (h.underline || h.paragraphId != paragraphId ||
+              h.end <= start || h.start >= end) {
+            remaining.add(h);
+            continue;
+          }
+          changed = true;
+          Highlight part(int from, int to, String id) => Highlight(
+            id: id,
+            scriptId: h.scriptId,
+            paragraphId: paragraphId,
+            start: from,
+            end: to,
+            colorIndex: h.colorIndex,
+            createdAt: h.createdAt,
+          );
+          if (h.start < start) remaining.add(part(h.start, start, h.id));
+          if (h.end > end) {
+            final id = h.start < start ? const Uuid().v4() : h.id;
+            remaining.add(part(end, h.end, id));
+          }
+        }
+        if (changed) await replaceMarks(remaining, _s.inks);
+      });
 
   Future<void> removeHighlight(String id) => _mutate(() async {
     if (!_s.highlights.any((h) => h.id == id)) return;
