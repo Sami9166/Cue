@@ -134,14 +134,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         children: [
           AppHead(
             logo: true,
-            trailing: IconButton(
-              tooltip: '자유 촬영',
-              onPressed: () => context.push('/shoot'),
-              icon: const SizedBox(
-                width: 30,
-                height: 30,
-                child: Doodle('video-camera'),
-              ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: '자유 촬영',
+                  onPressed: () => context.push('/shoot'),
+                  icon: const SizedBox(
+                    width: 30,
+                    height: 30,
+                    child: Doodle('video-camera'),
+                  ),
+                ),
+                CueIconButton(
+                  'settings',
+                  tooltip: '설정',
+                  size: 24,
+                  onPressed: () => context.push('/settings'),
+                ),
+              ],
             ),
           ),
           Expanded(
@@ -190,17 +201,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   agenda,
                   const _NewScriptRow(),
                 ],
-                const SizedBox(height: 16),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () => showAboutDialog(
-                      context: context,
-                      applicationName: 'Cue',
-                    ),
-                    child: Text('앱 정보', style: cue(13, color: CueColors.muted)),
-                  ),
-                ),
               ],
             ),
           ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../ui/settings/settings_screen.dart';
 import '../ui/home/home_screen.dart';
 import '../ui/import/check_screen.dart';
 import '../ui/import/import_screen.dart';
@@ -43,6 +44,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(path: '/onboarding', builder: (c, s) => const OnboardingScreen()),
+      GoRoute(path: '/settings', builder: (c, s) => const SettingsScreen()),
       GoRoute(path: '/import', builder: (c, s) => ImportScreen(paste: s.uri.queryParameters['paste'] == '1')),
       GoRoute(path: '/import/queue', builder: (c, s) => const QueueScreen()),
       GoRoute(path: '/import/:itemId/check', builder: (c, s) => CheckScreen(itemId: s.pathParameters['itemId']!)),

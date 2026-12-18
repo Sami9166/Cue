@@ -69,8 +69,6 @@ TextStyle cue(double size, {FontWeight weight = FontWeight.w400, Color? color, d
     );
 
 /// Script body (.script-text: 16.5px / 1.85, -0.3).
-final scriptTextStyle = cue(16.5, height: 1.85, spacing: -0.3, color: CueColors.ink);
-
 ThemeData cueTheme() {
   final base = ThemeData(
     useMaterial3: true,

@@ -32,38 +32,54 @@ class ReadingScreen extends ConsumerStatefulWidget {
     required this.sceneIndex,
     this.focusParagraphId,
     this.pick = false,
+    this.rehearsal,
   });
   final String scriptId;
   final int sceneIndex;
   final String? focusParagraphId;
   final bool pick;
+  @visibleForTesting
+  final Rehearsal? rehearsal;
   @override
   ConsumerState<ReadingScreen> createState() => _ReadingScreenState();
 }
 
 class _ReadingScreenState extends ConsumerState<ReadingScreen>
     with WidgetsBindingObserver {
-  final _voice = Rehearsal();
+  late final _voice = widget.rehearsal ?? Rehearsal();
   bool _voiceOpening = false;
   String? _lastTurn;
+  bool _memoOpen = false;
+
+  bool get _suspendVoiceFollow => _toolsOpen || _tool != null || _memoOpen;
+
+  void _stopFollowingMotion() {
+    if (_voice.active && _scroll.hasClients) _scroll.jumpTo(_scroll.offset);
+  }
+
+  void _followVoice() {
+    final id = _voice.current;
+    if (id == null || _suspendVoiceFollow) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _voice.current != id || _suspendVoiceFollow) {
+        return;
+      }
+      final target = _keys[id]?.currentContext?.findRenderObject();
+      if (target != null && _scroll.hasClients) {
+        _scroll.position.ensureVisible(
+          target,
+          alignment: .35,
+          duration: const Duration(milliseconds: 220),
+        );
+      }
+    });
+  }
 
   void _voiceChanged() {
     if (!mounted) return;
     setState(() {});
     final id = _voice.current;
-    if (id != null && id != _lastTurn) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _voice.current != id) return;
-        final target = _keys[id]?.currentContext;
-        if (target != null) {
-          Scrollable.ensureVisible(
-            target,
-            alignment: .35,
-            duration: const Duration(milliseconds: 220),
-          );
-        }
-      });
-    }
+    if (id != null && id != _lastTurn) _followVoice();
     _lastTurn = id;
   }
 
@@ -156,11 +172,6 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       }
       final prepared = await _prepareVoicePack(request);
       if (prepared == null || !_voiceRequestCurrent(request)) return;
-      setState(() {
-        _toolsOpen = false;
-        _tool = null;
-      });
-
       final showSettings = settings || prepared.downloaded;
       final options = await VoiceOptions.load(
         prepared.pack,
@@ -439,9 +450,8 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
   Future<void> _newMemo(Paragraph p, TextSelection sel) async {
     if (!_ctrl.canMark(p.id, sel.start, sel.end))
       return toast(context, '메모하려면 먼저 가린 대사를 열어 주세요.');
-    final r = await showMemoSheet(
-      context,
-      quote: p.text.substring(sel.start, sel.end),
+    final r = await _duringMemo(
+      () => showMemoSheet(context, quote: p.text.substring(sel.start, sel.end)),
     );
     if (r case MemoSaved(:final input)) {
       await _ctrl.addMemo(p.id, sel.start, sel.end, input.body, input.remind);
@@ -451,13 +461,14 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
   }
 
   Future<void> _openMemo(Memo m) async {
-    _stopVoice();
-    final r = await showMemoSheet(
-      context,
-      quote: m.quote,
-      body: m.body,
-      remind: m.remindBeforeShoot,
-      existing: true,
+    final r = await _duringMemo(
+      () => showMemoSheet(
+        context,
+        quote: m.quote,
+        body: m.body,
+        remind: m.remindBeforeShoot,
+        existing: true,
+      ),
     );
     switch (r) {
       case MemoSaved(:final input):
@@ -475,6 +486,19 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         return;
     }
     refreshData(ref);
+  }
+
+  Future<T> _duringMemo<T>(Future<T> Function() show) async {
+    _stopFollowingMotion();
+    setState(() => _memoOpen = true);
+    try {
+      return await show();
+    } finally {
+      if (mounted) {
+        setState(() => _memoOpen = false);
+        _followVoice();
+      }
+    }
   }
 
   Future<void> _save(Future<void> Function() action) async {
@@ -497,13 +521,14 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
   }
 
   Future<void> _chooseTool(ReaderTool tool) async {
-    _stopVoice();
+    if (_tool != tool) _stopFollowingMotion();
     setState(() {
       _toolChosen = true;
       _lastTool = tool;
       _tool = _tool == tool ? null : tool;
       if (_tool != null) _hideInk = false;
     });
+    if (!_suspendVoiceFollow) _followVoice();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_toolKey, _lastTool.name);
@@ -750,9 +775,10 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       onErase: (ink) => _save(() => _ctrl.deleteInk(ink.id)),
       child: child,
     );
-    if (_voice.current == p.id) {
-      child = ColoredBox(color: CueColors.green, child: child);
-    }
+    child = ColoredBox(
+      color: _voice.current == p.id ? CueColors.green : Colors.transparent,
+      child: child,
+    );
     return KeyedSubtree(
       key: p.id == widget.focusParagraphId ? _focusKey : ValueKey(p.id),
       child: Stack(
@@ -1003,6 +1029,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
             _toolsOpen = false;
             _tool = null;
           });
+          _followVoice();
         }
       },
       child: Scaffold(
@@ -1101,13 +1128,16 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                         ? readerHighlightColors[_color]
                         : CueColors.ink,
                     background: _toolsOpen ? CueColors.green : null,
-                    onPressed: () => setState(() {
-                      _stopVoice(notify: false);
-                      _toolsOpen = !_toolsOpen;
-                      _toolChosen = true;
-                      _tool = _toolsOpen ? _lastTool : null;
-                      if (_toolsOpen) _hideInk = false;
-                    }),
+                    onPressed: () {
+                      if (!_toolsOpen) _stopFollowingMotion();
+                      setState(() {
+                        _toolsOpen = !_toolsOpen;
+                        _toolChosen = true;
+                        _tool = _toolsOpen ? _lastTool : null;
+                        if (_toolsOpen) _hideInk = false;
+                      });
+                      if (!_suspendVoiceFollow) _followVoice();
+                    },
                   ),
                   CueIconButton(
                     'more',
@@ -1121,7 +1151,10 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
             if (tablet && !_picking && !_choosingRange) _tools(true),
             Expanded(child: list),
             if (_voice.status.isNotEmpty)
-              IgnorePointer(ignoring: _voiceOpening, child: VoicePanel(_voice)),
+              IgnorePointer(
+                ignoring: _voiceOpening,
+                child: VoicePanel(_voice),
+              ),
             if (!_picking && !_choosingRange)
               _SceneSteps(
                 onPrev: i > 0 ? () => _go(i - 1) : null,
@@ -1587,45 +1620,6 @@ class _BodyState extends State<_Body> {
       child: SelectableText.rich(
         widget.text,
         onTap: _tap,
-        contextMenuBuilder: (context, editable) {
-          final sel = editable.textEditingValue.selection;
-          void run(void Function() f) {
-            editable.hideToolbar();
-            editable.userUpdateTextEditingValue(
-              editable.textEditingValue.copyWith(
-                selection: TextSelection.collapsed(offset: sel.start),
-              ),
-              SelectionChangedCause.toolbar,
-            );
-            f();
-          }
-
-          final action = switch (widget.tool) {
-            ReaderTool.highlight => ('형광펜', widget.onHighlight),
-            ReaderTool.underline => ('밑줄', widget.onHighlight),
-            ReaderTool.memo => ('메모', widget.onMemo),
-            _ => null,
-          };
-          return AdaptiveTextSelectionToolbar.buttonItems(
-            anchors: editable.contextMenuAnchors,
-            buttonItems: [
-              if (action != null && !sel.isCollapsed)
-                ContextMenuButtonItem(
-                  label: action.$1,
-                  // Explicit menu actions always apply, regardless of handle order.
-                  onPressed: () => run(
-                    () => action.$2(
-                      TextSelection(
-                        baseOffset: sel.start,
-                        extentOffset: sel.end,
-                      ),
-                    ),
-                  ),
-                ),
-              ...editable.contextMenuButtonItems,
-            ],
-          );
-        },
       ),
     );
     if (widget.tool == null) return selectable;

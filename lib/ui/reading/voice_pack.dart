@@ -191,6 +191,41 @@ class VoicePack {
     }
   }
 
+  /// Bytes the downloaded model takes on this device, or null if unreadable.
+  static Future<int?> downloadedBytes() async {
+    try {
+      final path = await _channel.invokeMethod<String>('modelDirectory');
+      if (path == null || path.isEmpty || !Directory(path).isAbsolute) return null;
+      final directory = Directory(path);
+      if (!await directory.exists()) return 0;
+      var total = 0;
+      await for (final item in directory.list(recursive: true, followLinks: false)) {
+        if (item is File) total += await item.length();
+      }
+      return total;
+    } on FileSystemException {
+      return null;
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// Removes the downloaded model. The next voice use downloads it again.
+  static Future<void> deleteDownload() async {
+    if (_activeDownload != null) throw StateError('A voice download is running');
+    final path = await _channel.invokeMethod<String>('modelDirectory');
+    if (path == null || path.isEmpty || !Directory(path).isAbsolute) {
+      throw const FileSystemException('Invalid voice model directory');
+    }
+    final directory = Directory(path);
+    _verifiedSignature = null;
+    if (await directory.exists()) await directory.delete(recursive: true);
+  }
+
+  static bool get downloading => _activeDownload != null;
+
   VoiceDownload download({required void Function(double) onProgress}) {
     if (_activeDownload != null) {
       throw StateError('A voice download is already running');

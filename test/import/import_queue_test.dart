@@ -49,7 +49,10 @@ void main() {
     final removed = queue.addPasted('이전 파일', demo);
     final itemId = queue.addPasted('여름', demo);
     queue.remove(removed);
-    queue.splitScenes(itemId);
+    queue.update(itemId, (d) {
+      final scenes = proposeScenes(d.paragraphs);
+      return d.copyWith(boundaries: scenes, proposal: scenes);
+    });
     final id = await queue.finish(itemId);
     final s = (await store.scripts.getScript(id))!;
     expect(s.paragraphs.length, 5);

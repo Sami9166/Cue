@@ -363,7 +363,9 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
         backgroundColor: CueColors.dark,
         appBar: CueBar(
           title: '테이크 비교',
-          sub: _error == null && p == null ? '맞출 지점 찾기' : null,
+          sub: _error == null && a != null && b != null && p == null
+              ? '맞출 지점 찾기'
+              : null,
           dark: true,
           height: 52,
         ),
@@ -408,7 +410,26 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                   ),
                 )
               : a == null || b == null
-              ? const SizedBox.shrink()
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: CircularProgressIndicator(
+                          color: CueColors.lime,
+                          strokeWidth: 3,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        '영상을 불러오는 중이에요',
+                        style: cue(14, color: CueColors.onDark),
+                      ),
+                    ],
+                  ),
+                )
               : Column(
                   children: [
                     Expanded(

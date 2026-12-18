@@ -334,12 +334,6 @@ class ImportQueue extends Notifier<List<QueueItem>> {
     return item.copyWith(draft: change(draft));
   });
 
-  /// Splits the (checked) text into scenes with the parser.
-  void splitScenes(String id) => update(id, (d) {
-    final scenes = proposeScenes(d.paragraphs);
-    return d.copyWith(boundaries: scenes, proposal: scenes);
-  });
-
   /// Commit the script and consume its queue row in one transaction.
   Future<String> finish(String id, {Script? target}) async {
     final item = queueItemById(state, id);

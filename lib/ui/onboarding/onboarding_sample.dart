@@ -2,7 +2,6 @@ import '../../domain/new_script.dart';
 
 const onboardingSampleTitle = '여름이 끝나기 전에';
 const onboardingPracticeSpeaker = '민호';
-const onboardingSampleMemo = '대답하기 전, 승차권을 한 번 본다.';
 
 class OnboardingSampleScene {
   const OnboardingSampleScene({
