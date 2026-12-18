@@ -198,7 +198,6 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                 'start': '${range.$1}',
                 'end': '${range.$2}',
               },
-              'retake': '1',
             },
           ).toString();
     _discardTemp();

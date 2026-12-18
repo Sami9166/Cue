@@ -753,7 +753,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                             left: 24,
                             bottom: 50,
                             child: Tooltip(
-                              message: '이전 메모 보기',
+                              message: '촬영 전 메모 ${_reminders.length}개 보기',
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(10),
                                 onTap: _checkingVoice || !_foreground
@@ -769,11 +769,30 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                     ),
                                     borderRadius: BorderRadius.circular(10),
                                   ),
-                                  child: const Center(
-                                    child: CueIcon(
-                                      'note',
-                                      color: Color(0xFFD7E4CA),
-                                    ),
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      const Center(
+                                        child: CueIcon('note', color: Colors.white),
+                                      ),
+                                      Positioned(
+                                        right: -6,
+                                        top: -6,
+                                        child: Container(
+                                          constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+                                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                                          alignment: Alignment.center,
+                                          decoration: const BoxDecoration(
+                                            color: CueColors.blue,
+                                            borderRadius: BorderRadius.all(Radius.circular(10)),
+                                          ),
+                                          child: Text(
+                                            _reminders.length > 99 ? '99+' : '${_reminders.length}',
+                                            style: cue(11, color: CueColors.ink, weight: FontWeight.w600),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -863,16 +882,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                       Text(m.body, style: cue(15, height: 1.65)),
                     const SizedBox(height: 8),
                   ],
-                  InkWell(
-                    onTap: () => setState(() => _showReminders = false),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 28),
-                      child: Text(
-                        '이번에는 건너뛰기',
-                        style: cue(13, decoration: TextDecoration.underline),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),

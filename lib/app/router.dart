@@ -15,7 +15,6 @@ import '../ui/schedule/schedule_screen.dart';
 import '../ui/script/rescene_screen.dart';
 import '../ui/script/script_screen.dart';
 import '../ui/shoot/camera_screen.dart';
-import '../ui/shoot/shoot_entry.dart';
 import '../ui/shoot/compare_screen.dart';
 import '../ui/shoot/review_screen.dart';
 import '../ui/shoot/save_screen.dart';
@@ -57,7 +56,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (c, s) => SaveScreen(clip: s.extra! as RecordedClip),
       ),
       GoRoute(path: '/script/:id/takes/:scene', builder: (c, s) => TakesScreen(scriptId: s.pathParameters['id']!, sceneIndex: int.parse(s.pathParameters['scene']!))),
-      GoRoute(path: '/script/:id/shoot/:scene', builder: (c, s) => ShootEntry(scriptId: s.pathParameters['id']!, sceneIndex: int.parse(s.pathParameters['scene']!), fromList: s.uri.queryParameters['list'] == '1', range: _shootRange(s.uri), retake: s.uri.queryParameters['retake'] == '1')),
+      GoRoute(path: '/script/:id/shoot/:scene', builder: (c, s) => CameraScreen(scriptId: s.pathParameters['id']!, sceneIndex: int.parse(s.pathParameters['scene']!), fromList: s.uri.queryParameters['list'] == '1', range: _shootRange(s.uri))),
       GoRoute(
         path: '/script/:id/shoot/:scene/save',
         // The clip only exists in memory; after a restart there is nothing to save.
