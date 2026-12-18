@@ -233,20 +233,22 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
   Future<void> _edit(ScheduleItem it) async =>
       _after(await showEventSheet(context, ref, day: _sel, event: it.event));
 
-  /// A Cue event with a script opens that scene's reading; otherwise its edit sheet.
-  Future<void> _openItem(ScheduleItem it) async {
-    if (it.scriptId case final id?) {
-      final s = await ref.read(scriptRepositoryProvider).getScript(id);
-      if (s != null && s.scenes.isNotEmpty) {
-        await ref
-            .read(scriptRepositoryProvider)
-            .markOpened(s.id, s.scenes[it.sceneIndex].id);
-        refreshData(ref);
-        if (mounted) context.push('/script/${s.id}/read/${it.sceneIndex}');
-        return;
-      }
+  Future<void> _openReading(ScheduleItem it) async {
+    final id = it.scriptId;
+    if (id == null) return;
+    final repo = ref.read(scriptRepositoryProvider);
+    final s = await repo.getScript(id);
+    if (!mounted) return;
+    if (s == null || s.scenes.isEmpty) {
+      refreshSchedule(ref);
+      toast(context, '연결된 대본을 열 수 없어요.');
+      return;
     }
-    await _edit(it);
+    final index = it.sceneIndex.clamp(0, s.scenes.length - 1);
+    await repo.markOpened(s.id, s.scenes[index].id);
+    if (!mounted) return;
+    refreshData(ref);
+    context.push('/script/${s.id}/read/$index');
   }
 
   /// A phone event: link a script to it, which makes it a Cue event.
@@ -298,19 +300,19 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           SheetOption(
-            '폰 캘린더에서 받기',
+            '기기 캘린더에서 가져오기',
             icon: 'receive',
             onTap: () => Navigator.pop(c, 0),
           ),
           SheetOption(
-            '폰 캘린더로 보내기',
+            '기기 캘린더로 내보내기',
             icon: 'send',
             last: name == null,
             onTap: () => Navigator.pop(c, 1),
           ),
           if (name != null)
             SheetOption(
-              '보낼 캘린더',
+              '내보낼 캘린더',
               icon: 'calendar',
               last: true,
               trailing: Text(name, style: cue(13, color: _soft)),
@@ -334,7 +336,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
       final n = await ref.read(calendarSyncProvider).receive();
       if (!mounted) return;
       refreshSchedule(ref);
-      toast(context, n == null ? '캘린더 권한을 허용해 주세요.' : '폰 캘린더 일정 $n개를 받았어요.');
+      toast(context, switch (n) {
+        null => '기기 캘린더 접근을 허용해 주세요.',
+        0 => '새로 가져올 일정이 없어요.',
+        _ => '일정 $n개를 가져왔어요.',
+      });
     } on CalendarException catch (e) {
       if (mounted) toast(context, e.message);
     }
@@ -345,12 +351,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     final phone = ref.read(phoneCalendarProvider);
     try {
       if (!await phone.requestAccess(write: true)) {
-        if (mounted) toast(context, '캘린더 권한을 허용해 주세요.');
+        if (mounted) toast(context, '기기 캘린더 접근을 허용해 주세요.');
         return;
       }
       final cals = await phone.calendars();
       if (!mounted) return;
-      if (cals.isEmpty) return toast(context, '일정을 넣을 수 있는 캘린더가 없어요.');
+      if (cals.isEmpty) return toast(context, '일정을 추가할 수 있는 캘린더가 없어요.');
       var id = await sync.savedCalendarId();
       if (choose || id == null || !cals.any((c) => c.id == id)) {
         if (!mounted) return;
@@ -360,7 +366,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SheetTitle('보낼 캘린더'),
+              const SheetTitle('내보낼 캘린더'),
               for (var i = 0; i < cals.length; i++)
                 SheetOption(
                   cals[i].name,
@@ -392,10 +398,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
       toast(
         context,
         n == null
-            ? '캘린더 권한을 허용해 주세요.'
+            ? '기기 캘린더 접근을 허용해 주세요.'
             : n == 0
-            ? '새로 보낼 일정이 없어요.'
-            : '일정 $n개를 보냈어요.',
+            ? '새로 내보낼 일정이 없어요.'
+            : '일정 $n개를 내보냈어요.',
       );
     } on CalendarException catch (e) {
       if (mounted) toast(context, e.message);
@@ -894,7 +900,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
         children: [
           Semantics(
             button: true,
-            label: '목록 올리기',
+            label: _open ? '목록 접기' : '목록 펼치기',
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _toggleSheet,
@@ -986,11 +992,14 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
             for (final it in upcoming)
               _eventRow(
                 it,
-                DayBadge(
-                  '${dayOf(it.day).month}/${dayOf(it.day).day}',
-                  on: it.isCue,
+                InkWell(
+                  onTap: () => _select(dayOf(it.day)),
+                  borderRadius: BorderRadius.circular(CueRadius.md),
+                  child: DayBadge(
+                    '${dayOf(it.day).month}/${dayOf(it.day).day}',
+                    on: it.isCue,
+                  ),
                 ),
-                onTap: () => _select(dayOf(it.day)),
               ),
           ],
           _section(
@@ -1020,14 +1029,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     ),
   );
 
-  Widget _eventRow(
-    ScheduleItem it,
-    Widget lead, {
-    Widget? tail,
-    VoidCallback? onTap,
-  }) => InkWell(
-    onTap: onTap ?? (it.isCue ? () => _openItem(it) : () => _phoneItem(it)),
-    onLongPress: it.isCue ? () => _edit(it) : null,
+  Widget _eventRow(ScheduleItem it, Widget lead) => InkWell(
+    onTap: it.isCue ? () => _edit(it) : () => _phoneItem(it),
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
@@ -1063,12 +1066,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
               ],
             ),
           ),
-          if (tail != null)
-            Padding(padding: const EdgeInsets.only(left: 8), child: tail)
-          else if (it.scriptId != null)
-            const Padding(
-              padding: EdgeInsets.only(left: 8),
-              child: Doodle('movie-clapper', width: 32, height: 32),
+          if (it.scriptId != null)
+            IconButton(
+              tooltip: '연결된 대본 리딩 열기',
+              onPressed: () => _openReading(it),
+              icon: const Doodle('movie-clapper', width: 32, height: 32),
             )
           else if (it.isCue)
             const Padding(

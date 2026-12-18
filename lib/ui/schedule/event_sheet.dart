@@ -25,11 +25,11 @@ String spokenTime(int? minute) {
 
 /// What the sheet did, so the screen can refresh and toast.
 class EventSheetResult {
-  const EventSheetResult({this.deleted = false, this.reminderWarning});
-  final bool deleted;
+  const EventSheetResult({this.actionMessage = '저장했어요.', this.reminderWarning});
+  final String actionMessage;
   final String? reminderWarning;
   String get message =>
-      '${deleted ? '일정을 지웠어요.' : '저장했어요.'}${reminderWarning == null ? '' : ' $reminderWarning'}';
+      '$actionMessage${reminderWarning == null ? '' : ' $reminderWarning'}';
 }
 
 /// New event on [day], or edits [event]. With [from], the new event starts
@@ -75,17 +75,15 @@ Future<EventSheetResult?> showEventSheet(
           try {
             final s = place.text.trim();
             if (event == null) {
-              final added = await repo.addEvent(
+              await repo.addEvent(
                 title: title.text,
                 day: dayKey(date),
                 startMinute: start,
                 place: s.isEmpty ? null : s,
                 scriptId: scriptId,
                 sceneId: sceneId,
+                linkedPhoneEventId: from?.eventId,
               );
-              // The phone already has this event; 보내기 updates it after edits.
-              if (from != null)
-                await repo.markSent(added.id, from.eventId, added.updatedAt);
             } else {
               await repo.updateEvent(
                 event.copyWith(
@@ -187,7 +185,7 @@ Future<EventSheetResult?> showEventSheet(
                           onPressed: saving ? null : () => Navigator.pop(c),
                         )
                       : CueButton(
-                          '삭제',
+                          event.hasProtectedPhoneEvent ? '연결 해제' : '삭제',
                           height: 54,
                           onPressed: saving
                               ? null
@@ -200,8 +198,12 @@ Future<EventSheetResult?> showEventSheet(
                                       Navigator.pop(
                                         c,
                                         EventSheetResult(
-                                          deleted: true,
-                                          reminderWarning: warning,
+                                          actionMessage: event.hasProtectedPhoneEvent
+                                              ? '기기 캘린더 원본은 그대로 두고 연결을 해제했어요.'
+                                              : '일정을 지웠어요.',
+                                          reminderWarning: warning == null
+                                              ? null
+                                              : '삭제한 일정의 알림이 울릴 수 있어요.',
                                         ),
                                       );
                                   } on RepositoryException catch (e) {

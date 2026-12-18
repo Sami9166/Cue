@@ -153,7 +153,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 else if (!data.hasScripts) ...[
                   const _FirstHero(),
                   const SizedBox(height: 14),
-                  CueCta('대본 올리기', onPressed: () => context.push('/import')),
+                  CueCta('대본 가져오기', onPressed: () => context.push('/import')),
                   Center(
                     child: TextButton(
                       onPressed: _openExample,
@@ -162,7 +162,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         minimumSize: const Size(48, 48),
                       ),
                       child: Text(
-                        '예제 대본으로 먼저 해보기',
+                        '예제 대본 열기',
                         style: cue(
                           14.5,
                           color: const Color(0xFF4B4E48),
@@ -190,6 +190,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   agenda,
                   const _NewScriptRow(),
                 ],
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => showAboutDialog(
+                      context: context,
+                      applicationName: 'Cue',
+                    ),
+                    child: Text('앱 정보', style: cue(13, color: CueColors.muted)),
+                  ),
+                ),
               ],
             ),
           ),
@@ -222,7 +233,7 @@ class _FirstHero extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
           child: Text(
-            '첫 대본을\n올려주세요',
+            '어떤 대본으로\n연습할까요?',
             style: cue(
               30,
               weight: FontWeight.w800,
@@ -250,7 +261,7 @@ class _NewScriptRow extends StatelessWidget {
           children: [
             const Doodle('doc-add', width: 26, height: 26),
             const SizedBox(width: 12),
-            Text('새 대본 올리기', style: cue(15.5, weight: FontWeight.w700)),
+            Text('새 대본 가져오기', style: cue(15.5, weight: FontWeight.w700)),
           ],
         ),
       ),

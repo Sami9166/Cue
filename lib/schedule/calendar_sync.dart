@@ -65,6 +65,7 @@ class CalendarSync {
     }
     var written = 0;
     for (final e in await _repo.allEvents()) {
+      if (e.hasProtectedPhoneEvent) continue;
       final phoneId = e.phoneEventId;
       String? id;
       if (phoneId == null) {

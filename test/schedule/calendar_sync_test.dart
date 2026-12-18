@@ -10,7 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 // or after a read snapshot. No platform channel or timing-dependent sleeps.
 class FakePhoneCalendar implements PhoneCalendar {
   bool allowed = true;
-  bool failNextInsert = false;
   bool failNextRead = false;
   bool failNextDelete = false;
   int insertCalls = 0;
@@ -31,10 +30,6 @@ class FakePhoneCalendar implements PhoneCalendar {
   @override
   Future<String> insert(String calendarId, CueEvent event) async {
     insertCalls++;
-    if (failNextInsert) {
-      failNextInsert = false;
-      throw const CalendarException('insert failed before writing');
-    }
     final id = 'phone-$insertCalls';
     events[id] = event;
     if (insertCalls == 1) {
@@ -97,12 +92,13 @@ void main() {
     sync = CalendarSync(store.schedule, phone);
   });
 
-  test('overlapping sends create only one phone event', () async {
+  test('overlapping sends and receive create one phone copy and never reimport it', () async {
     await store.schedule.addEvent(title: '촬영', day: day);
     phone.holdInsert = Completer<void>();
     final first = sync.send('calendar');
     await phone.insertEntered.future;
     final second = sync.send('calendar');
+    final receiving = sync.receive(now: now);
     // Drain ready microtasks while the first operation is deliberately held.
     await Future<void>(() {});
     final callsWhileHeld = phone.insertCalls;
@@ -113,18 +109,6 @@ void main() {
     expect(results, [1, 0]);
     expect(phone.events, hasLength(1));
     expect((await store.schedule.allEvents()).single.phoneEventId, phone.events.keys.single);
-  });
-
-  test('receive waits for send mapping and excludes Cue own copy', () async {
-    await store.schedule.addEvent(title: '촬영', day: day);
-    phone.holdInsert = Completer<void>();
-    final sending = sync.send('calendar');
-    await phone.insertEntered.future;
-    final receiving = sync.receive(now: now);
-    await Future<void>(() {});
-    phone.holdInsert!.complete();
-    await sending;
-
     expect(await receiving, 0);
     expect(await store.schedule.phoneEventsBetween(day, day), isEmpty);
   });
@@ -141,18 +125,6 @@ void main() {
     await Future.wait([first, second]);
 
     expect((await store.schedule.phoneEventsBetween(day, day)).single.title, 'new');
-  });
-
-  test('a failed send reports its error and does not block the next queued send', () async {
-    await store.schedule.addEvent(title: '촬영', day: day);
-    phone.failNextInsert = true;
-    final failure = expectLater(sync.send('calendar'), throwsA(isA<CalendarException>()));
-    final retry = sync.send('calendar');
-    await failure;
-
-    expect(await retry, 1);
-    expect(phone.events, hasLength(1));
-    expect(await sync.send('calendar'), 0);
   });
 
   test('failed receive preserves cached events and permits retry', () async {

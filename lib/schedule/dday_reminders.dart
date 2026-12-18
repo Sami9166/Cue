@@ -92,6 +92,22 @@ class DdayReminders {
     return DateTime(day.year, day.month, day.day - lead, _hour);
   }
 
+  static String _notificationBody(CueEvent event, int lead) {
+    final date = dayOf(event.day);
+    final minute = event.startMinute;
+    final time = minute == null
+        ? '종일'
+        : () {
+            final hour = minute ~/ 60;
+            final hour12 = hour % 12 == 0 ? 12 : hour % 12;
+            final suffix = hour < 12 ? '오전' : '오후';
+            final minutes = minute % 60;
+            return '$suffix $hour12시${minutes == 0 ? '' : ' $minutes분'}';
+          }();
+    if (lead == 1) return minute == null ? '내일 종일' : '내일 $time';
+    return '일주일 뒤, ${date.month}월 ${date.day}일 $time';
+  }
+
   /// A stable notification id per event and lead (FNV-1a, 31 bits).
   static int _id(String eventId, int lead) {
     var h = 0x811c9dc5;
@@ -136,7 +152,7 @@ class DdayReminders {
             notificationDetails: _details,
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             title: e.title,
-            body: lead == 1 ? '내일 예정된 일정이에요.' : '7일 뒤 예정된 일정이에요.',
+            body: _notificationBody(e, lead),
             payload: e.day,
           );
         }
@@ -144,7 +160,7 @@ class DdayReminders {
       if (requestPermission && hasFuture && !allowed) return '알림은 설정에서 허용해 주세요.';
     } catch (e) {
       debugPrint('D-day sync: $e');
-      return '알림 예약을 갱신하지 못했어요.';
+      return '일정 알림을 설정하지 못했어요.';
     }
     return null;
   }
