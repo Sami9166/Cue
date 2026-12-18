@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -20,6 +21,7 @@ Future<DateTime?> showCueDatePicker(
     initialDate.day,
   );
   var visibleMonth = DateTime(initialDate.year, initialDate.month);
+  var wheel = false;
 
   return showCueSheet<DateTime>(
     context,
@@ -56,7 +58,7 @@ Future<DateTime?> showCueDatePicker(
                 _CalendarArrow(
                   label: '이전 달',
                   icon: 'back',
-                  enabled: canGoPrevious,
+                  enabled: canGoPrevious && !wheel,
                   onTap: () => setPickerState(
                     () => visibleMonth = DateTime(
                       visibleMonth.year,
@@ -64,37 +66,40 @@ Future<DateTime?> showCueDatePicker(
                     ),
                   ),
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _PeriodMenu(
-                      label: '연도 선택',
-                      value: visibleMonth.year,
-                      values: List<int>.generate(
-                        _lastYear - _firstYear + 1,
-                        (index) => _firstYear + index,
-                      ),
-                      textFor: (year) => '$year년',
-                      onSelected: (year) => setPickerState(
-                        () => visibleMonth = DateTime(year, visibleMonth.month),
+                Semantics(
+                  button: true,
+                  expanded: wheel,
+                  label: '연도와 월 선택',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(CueRadius.sm),
+                    onTap: () => setPickerState(() => wheel = !wheel),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${visibleMonth.year}년 ${visibleMonth.month}월',
+                              style: cue(16, weight: FontWeight.w700),
+                            ),
+                            const SizedBox(width: 4),
+                            CueIcon(
+                              wheel ? 'up' : 'down',
+                              size: 13,
+                              color: CueColors.muted,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 2),
-                    _PeriodMenu(
-                      label: '월 선택',
-                      value: visibleMonth.month,
-                      values: List<int>.generate(12, (index) => index + 1),
-                      textFor: (month) => '$month월',
-                      onSelected: (month) => setPickerState(
-                        () => visibleMonth = DateTime(visibleMonth.year, month),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
                 _CalendarArrow(
                   label: '다음 달',
                   icon: 'arrow',
-                  enabled: canGoNext,
+                  enabled: canGoNext && !wheel,
                   onTap: () => setPickerState(
                     () => visibleMonth = DateTime(
                       visibleMonth.year,
@@ -104,93 +109,101 @@ Future<DateTime?> showCueDatePicker(
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                for (var index = 0; index < _weekdayLabels.length; index++)
-                  Expanded(
-                    child: SizedBox(
-                      height: 32,
-                      child: Center(
-                        child: Text(
-                          _weekdayLabels[index],
-                          style: cue(
-                            13,
-                            color: index == 0 ? _sunday : CueColors.muted,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: rowCount * 7,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 7,
-                mainAxisExtent: 48,
+            if (wheel)
+              _MonthWheel(
+                month: visibleMonth,
+                onChanged: (month) =>
+                    setPickerState(() => visibleMonth = month),
               ),
-              itemBuilder: (context, index) {
-                final day = index - firstDayOffset + 1;
-                if (day < 1 || day > daysInMonth) {
-                  return const SizedBox.shrink();
-                }
-
-                final date = DateTime(
-                  visibleMonth.year,
-                  visibleMonth.month,
-                  day,
-                );
-                final isSelected = _sameDay(date, selectedDate);
-                final isToday = _sameDay(date, today);
-                final isSunday = date.weekday == DateTime.sunday;
-
-                return Semantics(
-                  button: true,
-                  selected: isSelected,
-                  label: _dateSemanticsLabel(date, isToday),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => setPickerState(() => selectedDate = date),
-                      child: Center(
-                        child: Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? CueColors.ink
-                                : Colors.transparent,
-                            shape: BoxShape.circle,
-                            border: isToday && !isSelected
-                                ? Border.all(color: CueColors.border)
-                                : null,
-                          ),
-                          alignment: Alignment.center,
+            if (!wheel) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  for (var index = 0; index < _weekdayLabels.length; index++)
+                    Expanded(
+                      child: SizedBox(
+                        height: 32,
+                        child: Center(
                           child: Text(
-                            day.toString(),
+                            _weekdayLabels[index],
                             style: cue(
-                              15,
-                              weight: isSelected || isToday
-                                  ? FontWeight.w700
-                                  : FontWeight.w400,
-                              color: isSelected
-                                  ? CueColors.onInk
-                                  : isSunday
-                                  ? _sunday
-                                  : CueColors.ink,
+                              13,
+                              color: index == 0 ? _sunday : CueColors.muted,
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
+                ],
+              ),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: rowCount * 7,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisExtent: 48,
+                ),
+                itemBuilder: (context, index) {
+                  final day = index - firstDayOffset + 1;
+                  if (day < 1 || day > daysInMonth) {
+                    return const SizedBox.shrink();
+                  }
+
+                  final date = DateTime(
+                    visibleMonth.year,
+                    visibleMonth.month,
+                    day,
+                  );
+                  final isSelected = _sameDay(date, selectedDate);
+                  final isToday = _sameDay(date, today);
+                  final isSunday = date.weekday == DateTime.sunday;
+
+                  return Semantics(
+                    button: true,
+                    selected: isSelected,
+                    label: _dateSemanticsLabel(date, isToday),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => setPickerState(() => selectedDate = date),
+                        child: Center(
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? CueColors.ink
+                                  : Colors.transparent,
+                              shape: BoxShape.circle,
+                              border: isToday && !isSelected
+                                  ? Border.all(color: CueColors.border)
+                                  : null,
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              day.toString(),
+                              style: cue(
+                                15,
+                                weight: isSelected || isToday
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
+                                color: isSelected
+                                    ? CueColors.onInk
+                                    : isSunday
+                                    ? _sunday
+                                    : CueColors.ink,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
             const SizedBox(height: 18),
             Row(
               children: [
@@ -505,68 +518,86 @@ class _CalendarArrow extends StatelessWidget {
   );
 }
 
-class _PeriodMenu extends StatelessWidget {
-  const _PeriodMenu({
-    required this.label,
-    required this.value,
-    required this.values,
-    required this.textFor,
-    required this.onSelected,
-  });
+/// Year and month on two scroll wheels, in place of the day grid.
+class _MonthWheel extends StatefulWidget {
+  const _MonthWheel({required this.month, required this.onChanged});
 
-  final String label;
-  final int value;
-  final List<int> values;
-  final String Function(int value) textFor;
-  final ValueChanged<int> onSelected;
+  final DateTime month;
+  final ValueChanged<DateTime> onChanged;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<int>(
-    tooltip: label,
-    initialValue: value,
-    position: PopupMenuPosition.under,
-    offset: const Offset(0, 8),
-    color: CueColors.surface,
-    elevation: 0,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(CueRadius.md),
-    ),
-    constraints: const BoxConstraints(minWidth: 112, maxWidth: 180),
-    itemBuilder: (context) => [
-      for (final item in values)
-        PopupMenuItem<int>(
-          value: item,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  textFor(item),
-                  style: cue(
-                    15,
-                    weight: item == value ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-              ),
-              if (item == value)
-                CueIcon('check', size: 16, color: CueColors.deepGreen),
-            ],
-          ),
+  State<_MonthWheel> createState() => _MonthWheelState();
+}
+
+class _MonthWheelState extends State<_MonthWheel> {
+  late final _year = FixedExtentScrollController(
+    initialItem: widget.month.year - _firstYear,
+  );
+  late final _month = FixedExtentScrollController(
+    initialItem: widget.month.month - 1,
+  );
+
+  @override
+  void dispose() {
+    _year.dispose();
+    _month.dispose();
+    super.dispose();
+  }
+
+  Widget _wheel(
+    FixedExtentScrollController controller,
+    int count,
+    String Function(int) label,
+    ValueChanged<int> onSelected,
+  ) => CupertinoPicker(
+    scrollController: controller,
+    itemExtent: 44,
+    selectionOverlay: const SizedBox.shrink(),
+    onSelectedItemChanged: onSelected,
+    children: [
+      for (var i = 0; i < count; i++)
+        Center(
+          child: Text(label(i), style: cue(19, weight: FontWeight.w600)),
         ),
     ],
-    onSelected: onSelected,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+  );
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 264,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Container(
+          height: 44,
+          decoration: BoxDecoration(
+            color: CueColors.seg,
+            borderRadius: BorderRadius.circular(CueRadius.md),
+          ),
+        ),
+        Row(
           children: [
-            Text(textFor(value), style: cue(16, weight: FontWeight.w700)),
-            const SizedBox(width: 3),
-            CueIcon('down', size: 13, color: CueColors.muted),
+            Expanded(
+              child: _wheel(
+                _year,
+                _lastYear - _firstYear + 1,
+                (i) => '${_firstYear + i}년',
+                (i) => widget.onChanged(
+                  DateTime(_firstYear + i, widget.month.month),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _wheel(
+                _month,
+                12,
+                (i) => '${i + 1}월',
+                (i) => widget.onChanged(DateTime(widget.month.year, i + 1)),
+              ),
+            ),
           ],
         ),
-      ),
+      ],
     ),
   );
 }
