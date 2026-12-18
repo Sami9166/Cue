@@ -95,24 +95,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (warning != null) toast(context, warning);
   }
 
-  static const _themes = {ThemeMode.system: '기기 설정 따르기', ThemeMode.light: '라이트', ThemeMode.dark: '다크'};
-
-  Future<void> _pickTheme() async {
-    final current = ref.read(themeModeProvider);
-    final picked = await showCueSheet<ThemeMode>(
-      context,
-      (c) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SheetTitle('화면'),
-          for (final e in _themes.entries)
-            SheetOption(e.value, checked: e.key == current, last: e.key == ThemeMode.dark, onTap: () => Navigator.pop(c, e.key)),
-        ],
-      ),
-    );
-    if (picked == null || picked == current) return;
-    if (!await ref.read(themeModeProvider.notifier).set(picked) && mounted) toast(context, '화면 설정을 저장하지 못했어요.');
+  Future<void> _setDark(bool dark) async {
+    if (!await ref.read(themeModeProvider.notifier).set(dark ? ThemeMode.dark : ThemeMode.light) && mounted) {
+      toast(context, '화면 설정을 저장하지 못했어요.');
+    }
   }
 
   Future<void> _pickDays() async {
@@ -252,7 +238,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _Row(title: '알림 시간', trailing: _Pick(DdayReminders.timeLabel(_minute)), onTap: _pickTime),
           ],
           const _Section('화면'),
-          _Row(title: '테마', trailing: _Pick(_themes[ref.watch(themeModeProvider)]!), onTap: _pickTheme),
+          _Row(
+            title: '테마',
+            trailing: _Toggle(value: CueColors.night, onChanged: _setDark, sunMoon: true),
+            onTap: () => _setDark(!CueColors.night),
+          ),
           const _Section('저장 공간'),
           _Row(title: '테이크', trailing: _Value(_takes == null ? '' : '$_takes개')),
           _Row(
@@ -352,9 +342,10 @@ class _Value extends StatelessWidget {
 
 /// The same track and knob as [CueSwitch], label-less for a settings row.
 class _Toggle extends StatelessWidget {
-  const _Toggle({required this.value, this.onChanged});
+  const _Toggle({required this.value, this.onChanged, this.sunMoon = false});
   final bool value;
   final ValueChanged<bool>? onChanged;
+  final bool sunMoon;
   @override
   Widget build(BuildContext context) => Semantics(
     toggled: value,
@@ -380,6 +371,9 @@ class _Toggle extends StatelessWidget {
               width: 20,
               height: 20,
               decoration: BoxDecoration(shape: BoxShape.circle, color: value ? (CueColors.night ? CueColors.onLime : CueColors.lime) : (CueColors.night ? CueColors.ink : Colors.white)),
+              child: sunMoon
+                  ? Icon(value ? Icons.dark_mode_rounded : Icons.light_mode_rounded, size: 14, color: value ? CueColors.lime : CueColors.muted)
+                  : null,
             ),
           ),
         ),
