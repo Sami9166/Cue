@@ -3,6 +3,7 @@ import 'dart:async';
 // Keep this consistent with the app shell and the shared TimeLine widget.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../media/cue_media.dart';
@@ -110,13 +111,19 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
   Future<_Side> _side(String id) async {
     final repo = ref.read(takeRepositoryProvider);
     final t = await repo.getTake(id) ?? (throw StateError('테이크를 찾을 수 없어요.'));
+    if (!mounted) throw StateError('Comparison closed');
     // Both players must keep playing when the other starts. Muting B alone
     // does not stop Android from letting B take audio focus away from A.
     final v = await ref
         .read(cueMediaProvider)
         .player(t.mediaUri, mixWithOthers: true);
+    if (!mounted) {
+      await v.dispose();
+      throw StateError('Comparison closed');
+    }
     _controllers.add(v);
     final side = _Side(t, await repo.notesFor(id), v);
+    if (!mounted) throw StateError('Comparison closed');
     await v.initialize();
     v.addListener(() {
       if (mounted) setState(() {});
@@ -135,12 +142,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
       await _safely('volume', _applySound);
     } catch (error, stack) {
       debugPrint('CueCompare: opening videos failed: $error\n$stack');
-      // Never look like it worked (design 5.6).
-      if (mounted) {
-        setState(
-          () => _error = '두 영상을 동시에 열 수 없어요. 영상이 갤러리에 있는지 확인하거나, 하나씩 봐 주세요.',
-        );
-      }
+      _showSinglePlaybackFallback();
     }
   }
 
@@ -150,6 +152,37 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
       if (_b case final b?) b.video.setVolume(_soundA ? 0 : 1),
     ]);
   }
+
+  void _showSinglePlaybackFallback() {
+    if (!mounted || _error != null) return;
+    _sync?.cancel();
+    _gen++;
+    setState(() {
+      _playing = false;
+      _a = _b = null;
+      _error = '두 영상을 동시에 재생할 수 없어요.';
+    });
+    // Free both decoders before opening a single take.
+    _releasePlayers = Future.wait([
+      for (final c in _controllers) _safely('dispose', c.dispose),
+    ]);
+    _controllers.clear();
+  }
+
+  Future<void>? _releasePlayers;
+
+  Future<void> _viewTake(String id) async {
+    if (_openingTake) return;
+    _openingTake = true;
+    try {
+      await _releasePlayers;
+      if (mounted) await context.push<void>('/take/$id');
+    } finally {
+      _openingTake = false;
+    }
+  }
+
+  bool _openingTake = false;
 
   Future<void> _seekLinked(AlignedPair p, int t) async {
     final (pa, pb) = p.positionsAt(t);
@@ -229,7 +262,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
     } catch (error, stack) {
       debugPrint('CueCompare: starting playback failed: $error\n$stack');
       await _stopLinked();
-      if (mounted) toast(context, '두 영상을 재생하지 못했어요. 다시 시도해 주세요.');
+      _showSinglePlaybackFallback();
     } finally {
       _busy = false;
     }
@@ -247,7 +280,8 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
         await _stopLinked();
         return;
       }
-      if (a.video.value.isBuffering || b.video.value.isBuffering) {
+      if (!a.video.value.hasError && !b.video.value.hasError &&
+          (a.video.value.isBuffering || b.video.value.isBuffering)) {
         // Loading is not evidence that the device cannot decode two videos.
         _lastPa = -1;
         _lastPb = -1;
@@ -267,9 +301,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
           'CueCompare: playback stopped; A=$pa playing=${a.video.value.isPlaying} error=${a.video.value.errorDescription}; B=$pb playing=${b.video.value.isPlaying} error=${b.video.value.errorDescription}',
         );
         await _stopLinked();
-        if (mounted) {
-          toast(context, '영상 재생이 멈췄어요. 다시 시도해 주세요.');
-        }
+        _showSinglePlaybackFallback();
         return;
       }
       // Speeds drift a little; pull B back onto A, then let it settle.
@@ -288,7 +320,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
     } catch (error, stack) {
       debugPrint('CueCompare: synchronizing playback failed: $error\n$stack');
       await _stopLinked();
-      if (mounted) toast(context, '영상 재생이 멈췄어요. 다시 시도해 주세요.');
+      _showSinglePlaybackFallback();
     } finally {
       _seeking = false;
     }
@@ -331,7 +363,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
         backgroundColor: CueColors.dark,
         appBar: CueBar(
           title: '테이크 비교',
-          sub: p == null ? '맞출 지점 찾기' : null,
+          sub: _error == null && p == null ? '맞출 지점 찾기' : null,
           dark: true,
           height: 52,
         ),
@@ -341,10 +373,37 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: cue(14, color: Colors.white, height: 1.6),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: cue(14, color: Colors.white, height: 1.6),
+                        ),
+                        const SizedBox(height: 18),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: CueButton(
+                                'A 영상 보기',
+                                height: 44,
+                                fontSize: 14,
+                                onPressed: () => _viewTake(widget.takeA),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: CueButton(
+                                'B 영상 보기',
+                                height: 44,
+                                fontSize: 14,
+                                onPressed: () => _viewTake(widget.takeB),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 )
@@ -604,8 +663,8 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
     final children = <Widget>[];
     if (p == null) {
       final hint = a.mark == null && b.mark == null
-          ? '두 영상을 같은 대사 앞에 맞춰 주세요.'
-          : '${a.mark == null ? 'A' : 'B'}에서도 같은 지점을 찾아 맞춰 주세요.';
+          ? '두 영상에서 같은 대사의 시작점을 찾아주세요.'
+          : '${a.mark == null ? 'A' : 'B'}도 같은 대사에서 ‘여기 맞추기’를 누르세요.';
       children.addAll([
         Expanded(
           child: Text(

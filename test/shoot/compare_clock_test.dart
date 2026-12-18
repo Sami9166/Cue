@@ -10,12 +10,9 @@ void main() {
     durationB: 8000,
   );
 
-  test('shared time runs from the earliest common start to the earliest common end', () {
+  test('shared playback follows the marks and clamps at the common ends', () {
     expect(p.minT, -1000); // B has only 1 s before its mark
     expect(p.maxT, 6000); // A has 6 s after its mark
-  });
-
-  test('positions follow the marks and clamp to the shared range', () {
     expect(p.positionsAt(0), (4000, 1000));
     expect(p.positionsAt(2500), (6500, 3500));
     expect(p.positionsAt(-5000), (3000, 0));

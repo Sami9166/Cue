@@ -108,7 +108,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
       if (group != null) comparisonGroups.update(group, (count) => count + 1, ifAbsent: () => 1);
     }
     final canCompare = comparisonGroups.values.any((count) => count >= 2);
-    bool canSelect(TakeRecord record) => _comparisonGroup(record) != null &&
+    bool canSelect(TakeRecord record) => ((comparisonGroups[_comparisonGroup(record)] ?? 0) >= 2 || picked.contains(record.take.id)) &&
         (pickedRecords.isEmpty || _comparisonGroup(record) == _comparisonGroup(pickedRecords.first)) &&
         (picked.length < 2 || picked.contains(record.take.id));
     // Script memos and video time notes share the memo tab (design 5.7).
@@ -311,9 +311,9 @@ class _MemoCard extends StatelessWidget {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      const CueIcon('comment', size: 14, color: CueColors.muted),
+                      CueIcon(r.memo.remindBeforeShoot ? 'camera' : 'comment', size: 14, color: CueColors.muted),
                       const SizedBox(width: 5),
-                      Text('대본 메모', style: cue(12.5, color: CueColors.muted)),
+                      Text(r.memo.remindBeforeShoot ? '촬영 전 메모' : '대본 메모', style: cue(12.5, color: CueColors.muted)),
                     ],
                   ),
                 ],
