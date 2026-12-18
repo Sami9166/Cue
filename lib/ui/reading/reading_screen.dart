@@ -791,12 +791,12 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       child: Center(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: marked ? CueColors.lime : CueColors.blue,
+            color: marked ? CueColors.blue : Colors.transparent,
             shape: BoxShape.circle,
           ),
           child: Padding(
-            padding: EdgeInsets.all(1),
-            child: CueIcon(marked ? 'camera' : 'comment', size: 14),
+            padding: EdgeInsets.all(4),
+            child: CueIcon('comment', size: 14),
           ),
         ),
       ),
@@ -816,10 +816,15 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           PopupMenuItem(
             value: memo,
             child: Row(children: [
-              if (memo.remindBeforeShoot) ...[
-                const CueIcon('camera', size: 16),
-                const SizedBox(width: 8),
-              ],
+              Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: memo.remindBeforeShoot ? CueColors.blue : Colors.transparent,
+                  shape: BoxShape.circle,
+                ),
+                child: const CueIcon('comment', size: 16),
+              ),
+              const SizedBox(width: 8),
               Expanded(child: Text(
                 memo.body.isEmpty ? memo.quote : memo.body,
                 maxLines: 2,
