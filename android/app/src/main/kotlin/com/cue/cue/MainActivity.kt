@@ -1,5 +1,6 @@
 package com.cue.cue
 
+import android.app.UiModeManager
 import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
@@ -38,7 +39,19 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         rehearsal = Rehearsal(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cue/launch").setMethodCallHandler { call, result ->
-            if (call.method != "waitUntilVisible") {
+            if (call.method == "nightMode") {
+                // Android 12+ remembers this and draws the next launch splash in it.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    getSystemService(UiModeManager::class.java).setApplicationNightMode(
+                        when (call.arguments) {
+                            "dark" -> UiModeManager.MODE_NIGHT_YES
+                            "light" -> UiModeManager.MODE_NIGHT_NO
+                            else -> UiModeManager.MODE_NIGHT_AUTO
+                        }
+                    )
+                }
+                result.success(null)
+            } else if (call.method != "waitUntilVisible") {
                 result.notImplemented()
             } else if (launchReady) {
                 window.decorView.postOnAnimation { result.success(null) }

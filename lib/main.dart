@@ -26,6 +26,7 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   final onboarded = await readOnboarded();
   final mode = await readThemeMode();
+  syncLaunchTheme(mode);
   runApp(ProviderScope(overrides: [
     onboardedProvider.overrideWithValue(onboarded),
     themeModeProvider.overrideWith(() => CueThemeMode(mode)),
