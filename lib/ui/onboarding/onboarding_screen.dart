@@ -101,20 +101,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 children: const [
                   _OnboardingPage(
                     icon: 'script',
-                    lead: '대본을 올리고,',
-                    rest: '씬별로 연습해요',
+                    lead: '대본을 씬별로 나눠',
+                    rest: '연습하기',
                     screen: 'assets/onboarding/script.png',
                   ),
                   _OnboardingPage(
                     icon: 'dialogue',
                     lead: '내 대사만 가리고',
-                    rest: '읽어봐요',
+                    rest: '외우기',
                     screen: 'assets/onboarding/reading.png',
                   ),
                   _OnboardingPage(
                     icon: 'movie-clapper',
-                    lead: '찍어둔 연기를',
-                    rest: '다시 살펴봐요',
+                    lead: '촬영한 테이크',
+                    rest: '나란히 비교하기',
                     screen: 'assets/onboarding/takes.png',
                   ),
                 ],
@@ -149,14 +149,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         CueButton.primary(
-                          '대본 올리기',
+                          '대본 가져오기',
                           onPressed: _openingExample
                               ? null
                               : () => _finish(destination: '/import'),
                         ),
                         const SizedBox(height: 8),
                         CueButton(
-                          '예제 대본으로 연습',
+                          '예제 대본 열기',
                           onPressed: _openingExample ? null : _openExample,
                         ),
                       ],

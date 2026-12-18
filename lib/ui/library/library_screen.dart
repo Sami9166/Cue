@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../data/queries.dart';
 import '../../domain/script.dart';
+import '../../import/import_queue.dart';
 import '../common/widgets.dart';
 
 /// 대본 보관함 (prototype `library()`).
@@ -27,6 +29,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final all = ref.watch(scriptListProvider).value ?? const <ScriptSummary>[];
+    final pending = ref.watch(importQueueProvider.select((items) => items.length));
     final q = _query.trim();
     final shown = q.isEmpty ? all : all.where((s) => s.title.contains(q)).toList();
     return Scaffold(
@@ -43,7 +46,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   const CueIcon('plus', size: 18),
                   const SizedBox(width: 4),
-                  Text('올리기', style: cue(14)),
+                  Text('가져오기', style: cue(14)),
                 ]),
               ),
             ),
@@ -51,6 +54,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(22, 0, 22, 24), children: [
+            if (ref.watch(importWarningProvider))
+              const Text('가져오기 기록을 저장하거나 불러오지 못했어요.'),
+            if (pending > 0)
+              CueButton('가져오기 계속하기 ($pending개)', onPressed: () => context.push('/import/queue')),
             Container(
               height: 46,
               margin: const EdgeInsets.only(top: 4, bottom: 12),
@@ -85,7 +92,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 child: Column(children: [
                   Text('아직 대본이 없어요.', style: cue(14, color: CueColors.muted)),
                   const SizedBox(height: 14),
-                  CueButton.primary('새 대본 올리기', icon: 'plus', onPressed: () => context.push('/import')),
+                  CueButton.primary('새 대본 가져오기', icon: 'plus', onPressed: () => context.push('/import')),
                 ]),
               )
             else if (shown.isEmpty)
@@ -111,11 +118,18 @@ class _ScriptRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 18),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
         child: Row(children: [
+          SvgPicture.asset(
+            'assets/doodles/script_bookmark.svg',
+            width: 48,
+            height: 48,
+            excludeFromSemantics: true,
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: cue(18, weight: FontWeight.w700, height: 1.45, spacing: -0.6)),
-              const SizedBox(height: 8),
-              Text('씬 ${s.sceneCount}개', style: cue(14, color: CueColors.muted)),
+              Text(s.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: cue(17, weight: FontWeight.w700, height: 1.3, spacing: -0.5)),
+              const SizedBox(height: 4),
+              Text('씬 ${s.sceneCount}개', style: cue(14, height: 1.25, color: CueColors.muted)),
             ]),
           ),
         ]),
