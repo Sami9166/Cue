@@ -164,11 +164,11 @@ class _BatchState extends ConsumerState<_Batch> {
             up: i == 0 ? null : () => move(i, i - 1),
             down: i == sorted.length - 1 ? null : () => move(i, i + 1)),
       if (together) ...[
-        CueButton.primary(ready ? '합친 본문 확인' :
+        CueButton.primary(ready ? '씬 나누기' :
             sorted.any((x) => x.status == QueueStatus.failed) ? '실패한 파일을 확인해 주세요' : '파일 처리 중',
             onPressed: !ready ? null : () {
               final id = ref.read(importQueueProvider.notifier).combine(sorted.map((x) => x.id).toList());
-              context.push('/import/$id/check');
+              context.push('/import/$id/scenes');
             }),
         const SizedBox(height: 20),
       ],
@@ -235,14 +235,8 @@ class _Row extends ConsumerWidget {
         if (!together && item.status == QueueStatus.ready)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: item.draft!.boundaries.isEmpty
-                ? CueButton.primary('본문 확인', height: 40, fontSize: 14, onPressed: () => context.push('/import/${item.id}/check'))
-                : CueButton.primary('씬 나누기 계속하기', height: 40, fontSize: 14, onPressed: () => context.push('/import/${item.id}/scenes')),
-          ),
-        if (!together && item.status == QueueStatus.ready && item.draft!.boundaries.isNotEmpty)
-          TextButton(
-            onPressed: () => context.push('/import/${item.id}/check'),
-            child: const Text('본문 확인'),
+            child: CueButton.primary(item.draft!.boundaries.isEmpty ? '씬 나누기' : '씬 나누기 계속하기', height: 40, fontSize: 14,
+                onPressed: () => context.push('/import/${item.id}/scenes')),
           ),
         if (item.status == QueueStatus.failed &&
             (item.failure == ExtractionFailure.recognitionFailed || item.failure == ExtractionFailure.corrupt))

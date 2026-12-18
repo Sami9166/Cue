@@ -25,8 +25,6 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('pasteTitle')), '여름이 끝나기 전에');
     await t.enterText(find.byKey(const Key('pasteText')), demo);
-    await t.tap(find.text('본문 확인'));
-    await t.pumpAndSettle();
     await t.tap(find.text('씬 나누기'));
     await t.pumpAndSettle();
     // Saving the script and scene data is covered by import_queue_test.dart.

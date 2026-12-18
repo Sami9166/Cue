@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../ui/settings/settings_screen.dart';
 import '../ui/home/home_screen.dart';
-import '../ui/import/check_screen.dart';
 import '../ui/import/import_screen.dart';
 import '../ui/import/queue_screen.dart';
 import '../ui/import/scene_edit_screen.dart';
@@ -47,7 +46,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/settings', builder: (c, s) => const SettingsScreen()),
       GoRoute(path: '/import', builder: (c, s) => ImportScreen(paste: s.uri.queryParameters['paste'] == '1')),
       GoRoute(path: '/import/queue', builder: (c, s) => const QueueScreen()),
-      GoRoute(path: '/import/:itemId/check', builder: (c, s) => CheckScreen(itemId: s.pathParameters['itemId']!)),
       GoRoute(path: '/import/:itemId/scenes', builder: (c, s) => SceneEditScreen(itemId: s.pathParameters['itemId']!)),
       GoRoute(path: '/script/:id', builder: (c, s) => ScriptScreen(scriptId: s.pathParameters['id']!)),
       GoRoute(path: '/script/:id/rescene', builder: (c, s) => ResceneScreen(scriptId: s.pathParameters['id']!)),

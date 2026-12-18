@@ -458,6 +458,7 @@ class CueField extends StatelessWidget {
     this.fieldKey,
     this.autofocus = false,
     this.suffix,
+    this.onChanged,
   });
   final String label;
   final TextEditingController controller;
@@ -468,6 +469,7 @@ class CueField extends StatelessWidget {
   final Key? fieldKey;
   final bool autofocus;
   final String? suffix;
+  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -481,6 +483,7 @@ class CueField extends StatelessWidget {
           key: fieldKey,
           controller: controller,
           autofocus: autofocus,
+          onChanged: onChanged,
           minLines: minLines,
           maxLines: maxLines,
           style: maxLines == 1 ? cue(15) : cue(14.5, height: 1.85),

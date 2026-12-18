@@ -7,11 +7,17 @@ import 'widgets.dart';
 /// Dashed scene boundaries between paragraphs (design 5.3). Used by import and
 /// by "씬 다시 나누기".
 class SceneEditor extends StatelessWidget {
-  const SceneEditor({super.key, required this.paragraphs, required this.boundaries, required this.onChanged, this.header});
+  const SceneEditor({super.key, required this.paragraphs, required this.boundaries, required this.onChanged, this.header, this.paragraph, this.keys});
   final List<String> paragraphs;
   final List<Boundary> boundaries;
   final ValueChanged<List<Boundary>> onChanged;
   final Widget? header;
+  /// Import only: an editable field in place of each paragraph's text.
+  final Widget Function(int i)? paragraph;
+  /// One per paragraph, so rows (and their focus) follow inserts and deletes.
+  final List<Key>? keys;
+
+  static TextStyle get textStyle => cue(13.5, height: 1.65, color: CueColors.flip(const Color(0xFF3B3E39)));
 
   void _apply(BuildContext context, BoundaryResult r) {
     switch (r) {
@@ -28,15 +34,19 @@ class SceneEditor extends StatelessWidget {
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
       itemCount: paragraphs.length + 1,
+      findChildIndexCallback: keys == null ? null : (key) {
+        final i = keys!.indexOf(key);
+        return i < 0 ? null : i + 1;
+      },
       itemBuilder: (context, row) {
         if (row == 0) return header ?? const SizedBox.shrink();
         final i = row - 1;
         final k = starts[i];
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        return Column(key: keys?[i], crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (k != null) _boundaryRow(context, k) else if (i > 0) _gap(context, i),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Text(paragraphs[i], style: cue(13.5, height: 1.65, color: CueColors.flip(const Color(0xFF3B3E39)))),
+            child: paragraph?.call(i) ?? Text(paragraphs[i], style: textStyle),
           ),
         ]);
       },
@@ -92,9 +102,7 @@ class SceneEditor extends StatelessWidget {
         label: '여기서 씬 나누기',
         child: InkWell(
           onTap: () => _apply(context, BoundaryOps.add(boundaries, i, paragraphs.length)),
-          child: SizedBox(
-            height: 16,
-          ),
+          child: SizedBox(height: paragraph == null ? 16 : 20),
         ),
       );
 }

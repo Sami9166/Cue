@@ -62,6 +62,18 @@ abstract final class BoundaryOps {
     return BoundaryOk([...b]..[index] = b[index].copyWith(name: n));
   }
 
+  /// Boundaries after paragraph [i] became [count] paragraphs (0 deletes it),
+  /// leaving [paraCount] in all. A scene emptied by a delete merges into the next.
+  static List<Boundary> resplit(List<Boundary> b, int i, int count, int paraCount) {
+    final out = <Boundary>[];
+    for (final x in b) {
+      final s = x.start < i || (x.start == i && count > 0) ? x.start : x.start == i ? i : x.start + count - 1;
+      if (s >= paraCount || (out.isNotEmpty && out.last.start >= s)) continue;
+      out.add(x.copyWith(start: s));
+    }
+    return out;
+  }
+
   static BoundaryError? validate(List<Boundary> b, int paraCount) {
     if (b.isEmpty || b.first.start != 0) return const BoundaryError('첫 씬은 첫 문단에서 시작해야 해요.');
     for (var i = 0; i < b.length; i++) {

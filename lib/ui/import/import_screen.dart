@@ -51,7 +51,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
   void _paste() {
     try {
       final id = ref.read(importQueueProvider.notifier).addPasted(_title.text, _text.text);
-      context.push('/import/$id/check');
+      context.push('/import/$id/scenes');
     } on ArgumentError catch (e) {
       setState(() => _error = e.message as String);
     }
@@ -95,7 +95,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         ),
         CueField(label: '대본 이름 *', controller: _title, hint: '예: 여름이 끝나기 전에', fieldKey: const Key('pasteTitle')),
         CueField(label: '대본 붙여넣기', controller: _text, hint: '여기에 붙여넣기', minLines: 6, maxLines: 12, error: _error, fieldKey: const Key('pasteText'), autofocus: widget.paste),
-        CueButton('본문 확인', onPressed: _paste),
+        CueButton('씬 나누기', onPressed: _paste),
       ]),
     );
   }
