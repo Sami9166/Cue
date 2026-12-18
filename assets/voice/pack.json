@@ -1,0 +1,30 @@
+{
+  "engine": "supertonic-onnx",
+  "revision": "supertonic3_w8_11155021_six",
+  "repository": "JayGBroMan/supertonic-3-w8-fp32",
+  "commit": "11155021e75922b4c1c0046c2b4c59ac207a0292",
+  "sampleRate": 44100,
+  "approvedForRelease": true,
+  "voices": [
+    { "id": "M1", "label": "남성 1" },
+    { "id": "F1", "label": "여성 1" },
+    { "id": "M2", "label": "남성 2" },
+    { "id": "F2", "label": "여성 2" },
+    { "id": "M3", "label": "남성 3" },
+    { "id": "F3", "label": "여성 3" }
+  ],
+  "files": [
+    { "path": "onnx/duration_predictor.onnx", "bytes": 3700147, "sha256": "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db" },
+    { "path": "onnx/text_encoder.onnx", "bytes": 9681463, "sha256": "f1cce5f9323573fd8610ac00d300f6f84e323542f04e7a416a73e71f235a5ee1" },
+    { "path": "onnx/vector_estimator.onnx", "bytes": 65523427, "sha256": "fb7d798f939182e77a34ee43cba6e36581f76144d8417ed9a5f6fc729548b6be" },
+    { "path": "onnx/vocoder.onnx", "bytes": 25741262, "sha256": "60718694fa6e162e2aad9adbf6fd95fe06fb377aad0759accba018ff77856094" },
+    { "path": "onnx/tts.json", "bytes": 8253, "sha256": "42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09" },
+    { "path": "onnx/unicode_indexer.json", "bytes": 277676, "sha256": "9bf7346e43883a81f8645c81224f786d43c5b57f3641f6e7671a7d6c493cb24f" },
+    { "path": "voice_styles/M1.json", "bytes": 291748, "sha256": "e35604687f5d23694b8e91593a93eec0e4eca6c0b02bb8ed69139ab2ea6b0a5b" },
+    { "path": "voice_styles/F1.json", "bytes": 292046, "sha256": "bbdec6ee00231c2c742ad05483df5334cab3b52fda3ba38e6a07059c4563dbc2" },
+    { "path": "voice_styles/M2.json", "bytes": 292055, "sha256": "b76cbf62bac707c710cf0ae5aba5e31eea1a6339a9734bfae33ab98499534a50" },
+    { "path": "voice_styles/F2.json", "bytes": 292423, "sha256": "7c722c6a72707b1a77f035d67f0d1351ba187738e06f7683e8c72b1df3477fc6" },
+    { "path": "voice_styles/M3.json", "bytes": 290198, "sha256": "ea1ac35ccb91b0d7ecad533a2fbd0eec10c91513d8951e3b25fbba99954e159b" },
+    { "path": "voice_styles/F3.json", "bytes": 290794, "sha256": "12f6ef2573baa2defa1128069cb59f203e3ab67c92af77b42df8a0e3a2f7c6ab" }
+  ]
+}

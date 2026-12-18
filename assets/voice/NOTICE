@@ -1,0 +1,11 @@
+Supertonic 3, copyright Supertone Inc.
+Original model and voice presets: https://huggingface.co/Supertone/supertonic-3
+
+Cue downloads the W8-FP32 quantized model and the M1-M3/F1-F3 voice presets from
+https://huggingface.co/JayGBroMan/supertonic-3-w8-fp32
+at revision 11155021e75922b4c1c0046c2b4c59ac207a0292.
+The quantized distribution uses 8-bit weights with FP32 computation.
+
+The model and voice presets are provided under the BigScience Open RAIL-M
+License. Its use restrictions are in Section III and Attachment A of LICENSE.
+ONNX Runtime is provided under the MIT License in LICENSE-ENGINE.

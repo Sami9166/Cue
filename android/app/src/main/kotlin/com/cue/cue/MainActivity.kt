@@ -7,6 +7,19 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var rehearsal: Rehearsal? = null
+
+    override fun onStop() {
+        rehearsal?.stop()
+        super.onStop()
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        rehearsal?.close()
+        rehearsal = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     private var launchReady = false
     private val launchWaiters = mutableListOf<MethodChannel.Result>()
 
@@ -23,6 +36,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        rehearsal = Rehearsal(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cue/launch").setMethodCallHandler { call, result ->
             if (call.method != "waitUntilVisible") {
                 result.notImplemented()

@@ -27,7 +27,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Cue uses the camera to record your rehearsal takes.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Cue records your voice with your rehearsal video.</string>
+	<string>리딩 중 내 대사가 끝나는 시점을 감지하고, 촬영할 때 영상과 함께 목소리를 녹음해요.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Cue saves, plays, and manages your rehearsal videos in Photos.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

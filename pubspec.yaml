@@ -36,6 +36,7 @@ dependencies:
   go_router: ^18.1.5
   file_picker: ^13.4.1
   archive: ^4.7.1
+  crypto: ^3.0.8
   xml: ^7.0.1
   pdfrx: ^3.2.0
   flutter_rhwp: ^2026.6.2
@@ -90,6 +91,10 @@ flutter:
     - assets/brand/
     # CC0 doodles: Open Doodles (opendoodles.com) and Doodle Icons (svatsa159/react-doodle-icons), colors swapped to lime; script.svg, dialogue.svg, movie-clapper.svg and video-camera.svg drawn for Cue in the CueIcon line style
     - assets/doodles/
+    - assets/voice/pack.json
+    - assets/voice/NOTICE
+    - assets/voice/LICENSE
+    - assets/voice/LICENSE-ENGINE
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -123,6 +128,9 @@ flutter:
   # see https://flutter.dev/to/font-from-package
 
 dependency_overrides:
+  # Share camera audio samples with the on-device turn detector during a take.
+  camera_avfoundation:
+    path: third_party/camera_avfoundation
   # flutter_rhwp codegen is 2.11.1; a newer runtime fails at startup (verified in spike)
   flutter_rust_bridge: 2.11.1
   # Local copy with cargokit patched for Gradle 9 (see third_party/flutter_rhwp/CUE_PATCH.md)
