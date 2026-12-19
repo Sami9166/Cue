@@ -60,8 +60,8 @@ class TakeRecord {
   /// The script title, or 자유 촬영.
   String get source => script?.title ?? '자유 촬영';
 
-  /// "대사 2, 메모 1", leaving out what is zero.
-  String get tally => [if (take.lineIds.isNotEmpty) '대사 ${take.lineIds.length}', if (noteCount > 0) '메모 $noteCount'].join(', ');
+  /// "메모 1", or empty when there are none.
+  String get tally => noteCount > 0 ? '메모 $noteCount' : '';
 
   /// Groups free takes together in 노트.
   String get groupId => script?.id ?? '';

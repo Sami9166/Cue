@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../data/queries.dart';
-import '../../shoot/compare_clock.dart';
 import '../common/widgets.dart';
 import '../script/script_screen.dart' show two;
 import 'common.dart';
@@ -256,21 +255,19 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
                             overflow: TextOverflow.ellipsis,
                           ),
                         ],
-                        const SizedBox(height: 5),
-                        Text(
-                          exists
-                              ? (r.tally.isEmpty
-                                    ? clockLabel(t.durationMs)
-                                    : r.tally)
-                              : [
-                                  '영상 파일 없음',
-                                  if (r.tally.isNotEmpty) r.tally,
-                                ].join(', '),
-                          style: cue(
-                            13,
-                            color: exists ? CueColors.muted : CueColors.error,
+                        if (!exists || r.tally.isNotEmpty) ...[
+                          const SizedBox(height: 5),
+                          Text(
+                            [
+                              if (!exists) '영상 파일 없음',
+                              if (r.tally.isNotEmpty) r.tally,
+                            ].join(', '),
+                            style: cue(
+                              13,
+                              color: exists ? CueColors.muted : CueColors.error,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),

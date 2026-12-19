@@ -140,7 +140,10 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
         (picked.length < 2 || picked.contains(record.take.id));
     // Script memos and video time notes share the memo tab (design 5.7).
     final items = _takesTab
-        ? [for (final t in takes) _Item(t.groupId, t.source, t.take.createdAt, _TakeRow(t, selecting: _selectingTakes, selected: picked.contains(t.take.id), enabled: !_selectingTakes || canSelect(t), onSelect: _selectingTakes ? () => _toggleTake(t, takes) : null))]
+        ? [for (final t in takes) _Item(t.groupId, t.source, t.take.createdAt, _TakeRow(t, selecting: _selectingTakes, selected: picked.contains(t.take.id), enabled: !_selectingTakes || canSelect(t), onSelect: _selectingTakes ? () => _toggleTake(t, takes) : null, onLongPress: _selectingTakes ? null : () {
+          setState(() => _selectingTakes = true);
+          if (canSelect(t) && ref.read(videoExistsProvider(t.take.mediaUri)).value != false) _toggleTake(t, takes);
+        }))]
         : ([for (final m in memos) _Item(m.script.id, m.script.title, m.memo.updatedAt, _MemoCard(m)), for (final n in notes) _Item(n.take.groupId, n.take.source, n.note.createdAt, _VideoNoteRow(n))]
             ..sort((a, b) => b.date.compareTo(a.date)));
     final groups = <String, List<_Item>>{};
@@ -407,12 +410,13 @@ class _VideoNoteRow extends StatelessWidget {
 
 /// `.take-item` in the 테이크 tab.
 class _TakeRow extends ConsumerWidget {
-  const _TakeRow(this.t, {this.selecting = false, this.selected = false, this.enabled = true, this.onSelect});
+  const _TakeRow(this.t, {this.selecting = false, this.selected = false, this.enabled = true, this.onSelect, this.onLongPress});
   final TakeRecord t;
   final bool selecting;
   final bool selected;
   final bool enabled;
   final VoidCallback? onSelect;
+  final VoidCallback? onLongPress;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final exists = ref.watch(videoExistsProvider(t.take.mediaUri)).value != false;
@@ -429,6 +433,7 @@ class _TakeRow extends ConsumerWidget {
           Expanded(
             child: InkWell(
               onTap: enabled ? (onSelect ?? () => context.push('/take/${t.take.id}')) : null,
+              onLongPress: onLongPress,
               child: Row(
                 children: [
                   TakeThumb(t.take.durationMs),
