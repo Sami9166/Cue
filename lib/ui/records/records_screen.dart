@@ -191,7 +191,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                   ? TextButton(
                       style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: CueColors.ink),
                       onPressed: () => setState(() => _selectingTakes = true),
-                      child: Text('비교', style: cue(14, weight: FontWeight.w600)),
+                      child: Text('비교하기', style: cue(14, weight: FontWeight.w600)),
                     )
                   : null,
             ),
