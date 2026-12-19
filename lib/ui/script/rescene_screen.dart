@@ -95,7 +95,7 @@ class _ResceneScreenState extends ConsumerState<ResceneScreen> {
       appBar: const CueBar(title: '씬 다시 나누기'),
       body: SceneEditor(paragraphs: [for (final p in s.paragraphs) p.text], boundaries: _b, onChanged: (b) => setState(() => _b = b)),
       bottomNavigationBar: FootBar(children: [
-        CueButton('처음으로 되돌리기', onPressed: () => setState(() => _b = _initial)),
+        CueButton('씬 구분 되돌리기', onPressed: () => setState(() => _b = _initial)),
         CueButton.primary('씬 ${_b.length}개 저장', onPressed: _saving ? null : _save),
       ]),
     );

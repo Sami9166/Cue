@@ -38,6 +38,7 @@ const _paths = <String, String>{
   'gallery': '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
   'sparkle': '<path d="M10 6Q11 13 18 14Q11 15 10 22Q9 15 2 14Q9 13 10 6Z"/><path d="M18 2Q18.5 5.5 22 6Q18.5 6.5 18 10Q17.5 6.5 14 6Q17.5 5.5 18 2Z"/>',
   'switch': '<path d="M4 7h13l-3-3M20 17H7l3 3"/>',
+  'timer': '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5"/>',
   'calendar': '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   'receive': '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   'send': '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',

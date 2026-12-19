@@ -599,21 +599,15 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SheetTitle('보기 설정'),
+        const SheetTitle('리딩 메뉴'),
+        // Lines only between the groups: view, voice and range, elsewhere.
         SheetOption(
           s.script.hideNotes ? '메모 보이기' : '메모 가리기',
           icon: 'comment',
+          last: true,
           onTap: () {
             Navigator.pop(c);
             _save(_ctrl.toggleHideNotes);
-          },
-        ),
-        SheetOption(
-          '음성 설정',
-          icon: 'microphone',
-          onTap: () {
-            Navigator.pop(c);
-            _save(() => _toggleVoice(s, settings: true));
           },
         ),
         SheetOption(
@@ -622,6 +616,15 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           onTap: () {
             Navigator.pop(c);
             setState(() => _hideInk = !_hideInk);
+          },
+        ),
+        SheetOption(
+          '음성 설정',
+          icon: 'microphone',
+          last: true,
+          onTap: () {
+            Navigator.pop(c);
+            _save(() => _toggleVoice(s, settings: true));
           },
         ),
         SheetOption(
@@ -639,6 +642,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         SheetOption(
           '테이크 목록',
           icon: 'play',
+          last: true,
           onTap: () {
             Navigator.pop(c);
             _stopVoice();
@@ -1141,7 +1145,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                   ),
                   CueIconButton(
                     'more',
-                    tooltip: '보기 설정',
+                    tooltip: '리딩 메뉴',
                     onPressed: () => _settings(s),
                   ),
                 ],

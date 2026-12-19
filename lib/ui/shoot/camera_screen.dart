@@ -32,7 +32,7 @@ class RecordedClip {
   final (int, int)? range;
 }
 
-enum _Phase { preparing, denied, failed, ready, countdown, recording, stopping }
+enum _Phase { preparing, denied, failed, ready, countdown, starting, recording, stopping }
 
 /// 촬영 (design 5.5): landscape, front camera, countdown, stop button only.
 /// Without a script it is free shooting (no scene, no memos).
@@ -70,6 +70,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   Script? _script;
   int _nextNo = 1;
   List<Memo> _reminders = const [];
+  bool _scriptFailed = false;
   bool _showReminders = false;
   final _voice = Rehearsal();
   List<Turn> _turns = const [];
@@ -131,8 +132,16 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       if (mounted) setState(() => _nextNo = next);
       return;
     }
-    final s = await ref.read(scriptRepositoryProvider).getScript(id);
-    if (s == null || !mounted) return;
+    if (_scriptFailed) setState(() => _scriptFailed = false);
+    final Script? s;
+    try {
+      s = await ref.read(scriptRepositoryProvider).getScript(id);
+    } catch (_) {
+      if (mounted) setState(() => _scriptFailed = true);
+      return;
+    }
+    if (!mounted) return;
+    if (s == null || s.scenes.isEmpty) return setState(() => _scriptFailed = true);
     final scene = s.scenes[widget.sceneIndex.clamp(0, s.scenes.length - 1)];
     final paragraphs = s.paragraphsOf(scene.id);
     final range = widget.range;
@@ -495,7 +504,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     final epoch = _activityEpoch;
     final controller = _ctrl!;
     setState(
-      () => _phase = _Phase.stopping,
+      () => _phase = _Phase.starting,
     ); // nothing to press while the recorder starts
     if (_voiceEnabled && _canUseVoice && _pack != null) {
       try {
@@ -626,7 +635,10 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         _cams[_camIndex].lensDirection == CameraLensDirection.front;
     return Landscape(
       child: PopScope(
-        canPop: !recording && _phase != _Phase.stopping,
+        canPop:
+            !recording &&
+            _phase != _Phase.starting &&
+            _phase != _Phase.stopping,
         child: Scaffold(
           backgroundColor: CueColors.preview,
           body: Stack(
@@ -660,7 +672,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                         if (_phase == _Phase.denied)
                           _message('카메라와 마이크 권한이 필요해요.', settings: true),
                         if (_phase == _Phase.failed)
-                          _message('카메라를 열지 못했어요.', retry: true),
+                          _message('카메라를 열지 못했어요.', retry: _start)
+                        else if (_scriptFailed)
+                          _message('대본을 불러오지 못했어요.', retry: _load),
                         // .cam-meta
                         Positioned(
                           left: 24,
@@ -735,7 +749,15 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                     ? clockLabel(_clock.elapsedMilliseconds)
                                     : _checkingVoice && routeIsCurrent
                                     ? '음성 준비 중'
-                                    : '준비',
+                                    : switch (_phase) {
+                                        _Phase.preparing => '카메라 준비 중',
+                                        _Phase.starting => '촬영 시작 중',
+                                        _Phase.stopping => '촬영 끝내는 중',
+                                        _Phase.denied || _Phase.failed => '',
+                                        _ when _scriptFailed => '',
+                                        _ when widget.scriptId != null && s == null => '대본 불러오는 중',
+                                        _ => '준비',
+                                      },
                                 style: cue(
                                   16,
                                   weight: FontWeight.w500,
@@ -814,7 +836,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     );
   }
 
-  Widget _message(String text, {bool settings = false, bool retry = false}) =>
+  Widget _message(String text, {bool settings = false, VoidCallback? retry}) =>
       Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -834,7 +856,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                   const SizedBox(width: 8),
                   if (settings)
                     _DarkButton('설정 열기', primary: true, onTap: openAppSettings),
-                  if (retry) _DarkButton('다시 시도', primary: true, onTap: _start),
+                  if (retry != null)
+                    _DarkButton('다시 시도', primary: true, onTap: retry),
                 ],
               ),
             ],
@@ -929,7 +952,14 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   // .rail
   Widget _rail(bool front) {
     final recording = _phase == _Phase.recording;
-    final busy = recording || _phase == _Phase.stopping;
+    final busy =
+        recording || _phase == _Phase.starting || _phase == _Phase.stopping;
+    // Red only when a tap starts (or ends) a take.
+    final canStart =
+        _phase == _Phase.ready &&
+        !_checkingVoice &&
+        _foreground &&
+        (widget.scriptId == null || _script != null);
     return Container(
       width: 100,
       decoration: const BoxDecoration(
@@ -1007,16 +1037,14 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                       child: Center(
                         child: Semantics(
                           button: true,
+                          enabled: canStart || recording,
                           label: recording ? '촬영 종료' : '촬영 시작',
                           child: GestureDetector(
-                            onTap: switch (_phase) {
-                              _Phase.ready =>
-                                _checkingVoice || !_foreground
-                                    ? null
-                                    : _countdown,
-                              _Phase.recording => _stop,
-                              _ => null,
-                            },
+                            onTap: recording
+                                ? _stop
+                                : canStart
+                                ? _countdown
+                                : null,
                             child: Container(
                               width: 68,
                               height: 68,
@@ -1034,7 +1062,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                   width: recording ? 25 : 52,
                                   height: recording ? 25 : 52,
                                   decoration: BoxDecoration(
-                                    color: CueColors.rec,
+                                    color: canStart || recording
+                                        ? CueColors.rec
+                                        : const Color(0x40FFFFFF),
                                     borderRadius: BorderRadius.circular(
                                       recording ? 6 : 26,
                                     ),
@@ -1119,8 +1149,11 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                         right: 0,
                         child: Center(
                           child: _RailButton(
-                            _delay == 0 ? '바로 시작' : '$_delay초 후 시작',
+                            '$_delay초',
+                            icon: 'timer',
                             tooltip: '촬영 타이머',
+                            semanticLabel:
+                                '촬영 타이머, ${_delay == 0 ? '바로 시작' : '$_delay초 후 시작'}',
                             onTap:
                                 _phase == _Phase.ready &&
                                     !_checkingVoice &&
@@ -1177,23 +1210,45 @@ class _ThirdsPainter extends CustomPainter {
 
 /// Text button on the dark rail, 44px tall.
 class _RailButton extends StatelessWidget {
-  const _RailButton(this.label, {required this.tooltip, required this.onTap});
+  const _RailButton(
+    this.label, {
+    required this.tooltip,
+    required this.onTap,
+    this.icon,
+    this.semanticLabel,
+  });
   final String label;
   final String tooltip;
   final VoidCallback? onTap;
+  final String? icon;
+  final String? semanticLabel;
   @override
   Widget build(BuildContext context) => Tooltip(
     message: tooltip,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(CueRadius.sm),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44, minWidth: 84),
-        child: Center(
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: cue(13, color: CueColors.onDark),
+    excludeFromSemantics: semanticLabel != null,
+    child: Semantics(
+      button: true,
+      label: semanticLabel,
+      excludeSemantics: semanticLabel != null,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(CueRadius.sm),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 84),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                CueIcon(icon!, size: 20, color: CueColors.onDark),
+                const SizedBox(height: 2),
+              ],
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: cue(13, color: CueColors.onDark),
+              ),
+            ],
           ),
         ),
       ),

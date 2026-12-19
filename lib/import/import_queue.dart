@@ -48,7 +48,7 @@ class ImportDraft {
   final List<String> paragraphs;
   final List<Boundary> boundaries;
 
-  /// The scenes the parser found, for "처음으로 되돌리기".
+  /// The scenes the parser found, for "씬 구분 되돌리기".
   final List<Boundary> proposal;
 
   ImportDraft copyWith({String? title, List<String>? paragraphs, List<Boundary>? boundaries, List<Boundary>? proposal}) => ImportDraft(

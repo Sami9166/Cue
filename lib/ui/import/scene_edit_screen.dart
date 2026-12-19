@@ -242,7 +242,7 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
       )),
       bottomNavigationBar: FootBar(
         children: [
-          CueButton('처음으로 되돌리기', onPressed: () => q.update(widget.itemId, (d) => d.copyWith(boundaries: d.proposal))),
+          CueButton('씬 구분 되돌리기', onPressed: () => q.update(widget.itemId, (d) => d.copyWith(boundaries: d.proposal))),
           CueButton.primary(item.targetId == null ? '씬 ${d.boundaries.length}개로 저장' : '씬 ${d.boundaries.length}개 추가', onPressed: _saving ? null : () => _save(d)),
         ],
       ),

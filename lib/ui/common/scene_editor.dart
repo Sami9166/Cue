@@ -87,9 +87,9 @@ class SceneEditor extends StatelessWidget {
             ),
           ),
           if (k > 0) ...[
-            CueIconButton('up', tooltip: '경계를 위로', size: 17, extent: 40, onPressed: canUp ? () => _apply(context, BoundaryOps.move(boundaries, k, -1, n)) : null),
-            CueIconButton('down', tooltip: '경계를 아래로', size: 17, extent: 40, onPressed: canDown ? () => _apply(context, BoundaryOps.move(boundaries, k, 1, n)) : null),
-            CueIconButton('close', tooltip: '경계 삭제', size: 17, extent: 40, onPressed: () => _apply(context, BoundaryOps.remove(boundaries, k))),
+            CueIconButton('up', tooltip: '경계를 위로', size: 17, extent: 48, onPressed: canUp ? () => _apply(context, BoundaryOps.move(boundaries, k, -1, n)) : null),
+            CueIconButton('down', tooltip: '경계를 아래로', size: 17, extent: 48, onPressed: canDown ? () => _apply(context, BoundaryOps.move(boundaries, k, 1, n)) : null),
+            CueIconButton('close', tooltip: '경계 삭제', size: 17, extent: 48, onPressed: () => _apply(context, BoundaryOps.remove(boundaries, k))),
           ],
         ]),
       ]),

@@ -135,8 +135,8 @@ class ReaderTools extends StatelessWidget {
                   : null,
               borderRadius: BorderRadius.circular(9),
               child: SizedBox(
-                width: 44,
-                height: 44,
+                width: 48,
+                height: 48,
                 child: Center(
                   child: item == ReaderTool.highlight
                       ? CueIcon(
@@ -181,8 +181,8 @@ class ReaderTools extends StatelessWidget {
               IconButton(
                 tooltip: '실행 취소',
                 constraints: const BoxConstraints.tightFor(
-                  width: 44,
-                  height: 44,
+                  width: 48,
+                  height: 48,
                 ),
                 padding: EdgeInsets.zero,
                 onPressed: onUndo,
@@ -191,8 +191,8 @@ class ReaderTools extends StatelessWidget {
               IconButton(
                 tooltip: '다시 실행',
                 constraints: const BoxConstraints.tightFor(
-                  width: 44,
-                  height: 44,
+                  width: 48,
+                  height: 48,
                 ),
                 padding: EdgeInsets.zero,
                 onPressed: onRedo,

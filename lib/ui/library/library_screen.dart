@@ -33,6 +33,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final pending = ref.watch(importQueueProvider.select((items) => items.length));
     final q = _query.trim();
     final shown = q.isEmpty ? all : all.where((s) => s.title.contains(q)).toList();
+    final details = _sameTitleDetails(all);
     return Scaffold(
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppHead(
@@ -103,16 +104,47 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 30),
                 child: Text('해당 제목의 대본이 없어요.', textAlign: TextAlign.center, style: cue(14, color: CueColors.muted)),
               ),
-            for (final s in shown) _ScriptRow(s),
+            for (final s in shown) _ScriptRow(s, detail: details[s.id]),
           ]),
         ),
       ]),
     );
   }
 }
+/// Scripts sharing a title get more detail, step by step, until their rows
+/// differ. Counted over the whole list so a search does not change the lines.
+Map<String, String> _sameTitleDetails(List<ScriptSummary> all) {
+  final byTitle = <String, List<ScriptSummary>>{};
+  for (final s in all) {
+    (byTitle[s.title] ??= []).add(s);
+  }
+  String two(int n) => n.toString().padLeft(2, '0');
+  final out = <String, String>{};
+  for (final group in byTitle.values.where((g) => g.length > 1)) {
+    final steps = <String Function(ScriptSummary)>[
+      (s) => '씬 ${s.sceneCount}개, ${s.createdAt.month}월 ${s.createdAt.day}일',
+      (s) => '메모 ${s.memoCount}개, 테이크 ${s.takeCount}개',
+      (s) => '${two(s.createdAt.hour)}:${two(s.createdAt.minute)}',
+      (s) => '${group.indexOf(s) + 1}번',
+    ];
+    String line(ScriptSummary s, int n) => [for (final f in steps.take(n)) f(s)].join(', ');
+    for (final s in group) {
+      var n = 1;
+      while (n < steps.length && group.any((o) => o.id != s.id && line(o, n) == line(s, n))) {
+        n++;
+      }
+      out[s.id] = line(s, n);
+    }
+  }
+  return out;
+}
+
 class _ScriptRow extends StatelessWidget {
-  const _ScriptRow(this.s);
+  const _ScriptRow(this.s, {this.detail});
   final ScriptSummary s;
+
+  /// Set only when another script has the same title.
+  final String? detail;
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -127,7 +159,7 @@ class _ScriptRow extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(s.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: cue(17, weight: FontWeight.w700, height: 1.3, spacing: -0.5)),
               const SizedBox(height: 4),
-              Text('씬 ${s.sceneCount}개', style: cue(14, height: 1.25, color: CueColors.muted)),
+              Text(detail ?? '씬 ${s.sceneCount}개', style: cue(14, height: 1.25, color: CueColors.muted)),
             ]),
           ),
         ]),

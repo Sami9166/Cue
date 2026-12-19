@@ -280,7 +280,8 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
         await _stopLinked();
         return;
       }
-      if (!a.video.value.hasError && !b.video.value.hasError &&
+      if (!a.video.value.hasError &&
+          !b.video.value.hasError &&
           (a.video.value.isBuffering || b.video.value.isBuffering)) {
         // Loading is not evidence that the device cannot decode two videos.
         _lastPa = -1;
@@ -585,7 +586,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
           ),
           // .sync-row
           SizedBox(
-            height: 38,
+            height: 48,
             child: Row(
               children: [
                 Expanded(
@@ -633,32 +634,43 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                         ),
                 ),
                 const SizedBox(width: 6),
-                // .setsync
-                Material(
-                  color: s.mark == null ? Colors.transparent : CueColors.lime,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    side: BorderSide(color: CueColors.lime),
-                  ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => _mark(s),
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      alignment: Alignment.center,
-                      child: Text(
-                        s.mark == null
-                            ? '여기 맞추기'
-                            : '✓ ${clockLabel(s.mark!)} 맞춤',
-                        style: cue(
-                          13,
-                          weight: s.mark == null
-                              ? FontWeight.w400
-                              : FontWeight.w600,
-                          color: s.mark == null
-                              ? CueColors.lime
-                              : CueColors.ink,
+                // .setsync: 48 high to tap, 38 to see.
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _mark(s),
+                  child: Center(
+                    child: SizedBox(
+                      height: 38,
+                      child: Material(
+                        color: s.mark == null
+                            ? Colors.transparent
+                            : CueColors.lime,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: BorderSide(color: CueColors.lime),
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => _mark(s),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            alignment: Alignment.center,
+                            child: Text(
+                              s.mark == null
+                                  ? '여기 맞추기'
+                                  : '✓ ${clockLabel(s.mark!)} 맞춤',
+                              style: cue(
+                                13,
+                                weight: s.mark == null
+                                    ? FontWeight.w400
+                                    : FontWeight.w600,
+                                color: s.mark == null
+                                    ? CueColors.lime
+                                    : CueColors.onLime,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -720,7 +732,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                     _playing ? 'pause' : 'play',
                     size: 17,
                     filled: true,
-                    color: CueColors.ink,
+                    color: CueColors.onLime,
                   ),
                 ),
               ),
@@ -834,7 +846,7 @@ class _SoundToggle extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               onTap: () => onChanged(v),
               child: Container(
-                constraints: const BoxConstraints(minHeight: 38),
+                constraints: const BoxConstraints(minHeight: 42),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
                   color: soundA == v ? CueColors.lime : Colors.transparent,
@@ -846,7 +858,7 @@ class _SoundToggle extends StatelessWidget {
                     CueIcon(
                       'sound',
                       size: 15,
-                      color: soundA == v ? CueColors.ink : CueColors.onDark,
+                      color: soundA == v ? CueColors.onLime : CueColors.onDark,
                     ),
                     const SizedBox(width: 5),
                     Text(
@@ -854,7 +866,9 @@ class _SoundToggle extends StatelessWidget {
                       style: cue(
                         13,
                         weight: soundA == v ? FontWeight.w600 : FontWeight.w400,
-                        color: soundA == v ? CueColors.ink : CueColors.onDark,
+                        color: soundA == v
+                            ? CueColors.onLime
+                            : CueColors.onDark,
                       ),
                     ),
                   ],
