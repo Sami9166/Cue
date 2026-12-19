@@ -50,25 +50,50 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
     _picked.clear();
   });
 
-  void _toggle(String id) => setState(() {
+  void _toggle(String id, {bool missing = false}) => setState(() {
     _selecting = true;
-    if (_picked.remove(id)) return;
+    if (_picked.remove(id) || missing) return;
     if (_picked.length == 2) _picked.removeAt(0);
     _picked.add(id);
   });
 
+  Future<void> _compare(List<TakeRecord> takes) async {
+    final picked = [..._picked];
+    final uris = {for (final r in takes) r.take.id: r.take.mediaUri};
+    final gone = [
+      for (final id in picked)
+        if (uris[id] == null || await videoMissing(ref, uris[id]!)) id,
+    ];
+    if (!mounted) return;
+    if (gone.isNotEmpty) {
+      setState(() => _picked.removeWhere(gone.contains));
+      return toast(context, '영상 파일이 없는 테이크가 있어요.');
+    }
+    context.push('/compare/${picked[0]}/${picked[1]}');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final script = ref.watch(scriptProvider(widget.scriptId)).value;
+    final scriptState = ref.watch(scriptProvider(widget.scriptId));
+    final script = scriptState.value;
     if (script == null)
-      return const Scaffold(
-        appBar: CueBar(title: ''),
-        body: SizedBox.shrink(),
+      return Scaffold(
+        appBar: const CueBar(title: ''),
+        body:
+            asyncNotice(
+              scriptState,
+              () => ref.invalidate(scriptProvider(widget.scriptId)),
+            ) ??
+            const SizedBox.shrink(),
       );
     final i = widget.sceneIndex.clamp(0, script.scenes.length - 1);
     final scene = script.scenes[i];
-    final takes =
-        ref.watch(sceneTakesProvider(scene.id)).value ?? const <TakeRecord>[];
+    final takeState = ref.watch(sceneTakesProvider(scene.id));
+    final takes = takeState.value ?? const <TakeRecord>[];
+    final notice = asyncNotice(
+      takeState,
+      () => ref.invalidate(sceneTakesProvider(scene.id)),
+    );
     return PopScope(
       canPop: !_selecting,
       onPopInvokedWithResult: (didPop, _) {
@@ -109,7 +134,9 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
                 ],
               ),
             ),
-            if (takes.isEmpty)
+            if (notice != null)
+              notice
+            else if (takes.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Text(
@@ -142,9 +169,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
                           '비교하기',
                           kind: CueButtonKind.dark,
                           onPressed: _picked.length == 2
-                              ? () => context.push(
-                                  '/compare/${_picked[0]}/${_picked[1]}',
-                                )
+                              ? () => _compare(takes)
                               : null,
                         ),
                       ),
@@ -160,7 +185,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
   // .take-item
   Widget _row(TakeRecord r) {
     final t = r.take;
-    final exists = ref.watch(videoExistsProvider(t.mediaUri)).value ?? true;
+    final exists = ref.watch(videoExistsProvider(t.mediaUri)).value != false;
     final label = '테이크 ${two(t.takeNo)}';
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 13),
@@ -177,7 +202,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
                 height: 22,
                 child: Checkbox(
                   value: _picked.contains(t.id),
-                  onChanged: (_) => _toggle(t.id),
+                  onChanged: exists ? (_) => _toggle(t.id) : null,
                   activeColor: CueColors.ink,
                   checkColor: CueColors.lime,
                   side: BorderSide(color: CueColors.border, width: 1.5),
@@ -188,9 +213,9 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
           Expanded(
             child: InkWell(
               onTap: _selecting
-                  ? () => _toggle(t.id)
+                  ? () => _toggle(t.id, missing: !exists)
                   : () => context.push('/take/${t.id}'),
-              onLongPress: () => _toggle(t.id),
+              onLongPress: () => _toggle(t.id, missing: !exists),
               child: Row(
                 children: [
                   TakeThumb(t.durationMs),

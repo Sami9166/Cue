@@ -27,7 +27,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final all = ref.watch(scriptListProvider).value ?? const <ScriptSummary>[];
+    final list = ref.watch(scriptListProvider);
+    final all = list.value ?? const <ScriptSummary>[];
+    final notice = asyncNotice(list, () => ref.invalidate(scriptListProvider));
     final pending = ref.watch(importQueueProvider.select((items) => items.length));
     final q = _query.trim();
     final shown = q.isEmpty ? all : all.where((s) => s.title.contains(q)).toList();
@@ -85,7 +87,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   }),
               ]),
             ),
-            if (all.isEmpty)
+            if (notice != null)
+              notice
+            else if (all.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 30),
                 child: Column(children: [

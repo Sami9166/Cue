@@ -23,6 +23,7 @@ class DdayReminders {
   static const _leadsKey = 'cue.schedule_reminders.leads';
   static const _enabledKey = 'cue.schedule_reminders.enabled';
   static const _minuteKey = 'cue.schedule_reminders.minute';
+  static const _askedKey = 'cue.schedule_reminders.asked';
   static const defaultMinute = 8 * 60;
 
   final _plugin = FlutterLocalNotificationsPlugin();
@@ -94,8 +95,26 @@ class DdayReminders {
     return result;
   }
 
+  /// The user's choice in Cue; the device permission is separate ([deviceAllows]).
   Future<bool> isEnabled() async =>
       (await SharedPreferences.getInstance()).getBool(_enabledKey) ?? true;
+
+  /// The device permission, read without a dialog: true when allowed, false
+  /// when blocked after Cue asked, null when not asked yet or unknown.
+  Future<bool?> deviceAllows() async {
+    if (!_supported) return null;
+    try {
+      await _init();
+      final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      final ios = _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
+      final on = android != null ? await android.areNotificationsEnabled() : (await ios?.checkPermissions())?.isEnabled;
+      if (on ?? true) return on;
+      return (await SharedPreferences.getInstance()).getBool(_askedKey) ?? false ? false : null;
+    } catch (e) {
+      debugPrint('D-day permission: $e');
+      return null;
+    }
+  }
 
   Future<String?> setEnabled(ScheduleRepository repository, bool enabled) =>
       _enqueue(() async {
@@ -113,15 +132,13 @@ class DdayReminders {
           }
           if (!_supported) return '이 기기에서는 일정 알림을 사용할 수 없어요.';
           await _init();
-          if (!await _askPermission()) {
-            if (!await prefs.setBool(_enabledKey, false)) {
-              throw StateError('Failed to save reminder preference');
-            }
-            await _plugin.cancelAllPendingNotifications();
-            return '알림은 기기 설정에서 허용해 주세요.';
-          }
+          // Saved even if the device refuses: allowing it later turns them on.
           if (!await prefs.setBool(_enabledKey, true)) {
             throw StateError('Failed to save reminder preference');
+          }
+          if (!await _askPermission()) {
+            await _plugin.cancelAllPendingNotifications();
+            return '알림은 기기 설정에서 허용해 주세요.';
           }
           return await _sync(repository, requestPermission: false);
         } catch (e) {
@@ -212,6 +229,7 @@ class DdayReminders {
   }
 
   Future<bool> _askPermission() async {
+    await (await SharedPreferences.getInstance()).setBool(_askedKey, true);
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (android != null) return await android.requestNotificationsPermission() ?? false;
     final ios = _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
@@ -236,14 +254,16 @@ class DdayReminders {
       }
 
       final hasFuture = events.any((e) => leads.any((lead) => due(e, lead)));
-      var allowed = true;
+      // A quiet sync only schedules what the device will show.
+      var allowed = requestPermission || await deviceAllows() == true;
       if (requestPermission && hasFuture) {
-        allowed = await _askPermission();
+        // Ask once; after a refusal only the device settings can change it.
+        allowed = await deviceAllows() ?? await _askPermission();
         // A permission dialog can outlive an edit or deletion elsewhere.
         events = await repository.allEvents();
       }
       await _plugin.cancelAllPendingNotifications();
-      if (!allowed) return '알림은 설정에서 허용해 주세요.';
+      if (!allowed) return requestPermission ? '알림은 기기 설정에서 허용해 주세요.' : null;
       for (final e in events) {
         for (final lead in leads) {
           if (!due(e, lead)) continue;

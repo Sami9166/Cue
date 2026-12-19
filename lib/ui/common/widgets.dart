@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
@@ -1182,3 +1183,29 @@ class CueCta extends StatelessWidget {
 /// Korean text that wraps only between words, like CSS `word-break: keep-all`.
 String keepAll(String text) =>
     text.split(' ').map((w) => w.characters.join('⁠')).join(' ');
+
+/// What a list shows before it has data: a small spinner, or the failure with
+/// a retry. Null once there is a value, so a refresh keeps the old list shown.
+Widget? asyncNotice(AsyncValue<Object?> v, VoidCallback retry) {
+  if (v.hasValue) return null;
+  if (v.hasError) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 30),
+      child: Column(children: [
+        Text('불러오지 못했어요.', style: cue(14, color: CueColors.muted)),
+        const SizedBox(height: 12),
+        CueButton('다시 시도', onPressed: retry),
+      ]),
+    );
+  }
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 30),
+    child: Center(
+      child: SizedBox(
+        width: 22,
+        height: 22,
+        child: CircularProgressIndicator(strokeWidth: 2.4, color: CueColors.lime),
+      ),
+    ),
+  );
+}

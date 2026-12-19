@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/cupertino.dart' show CupertinoDatePicker, CupertinoDatePickerMode, CupertinoTextThemeData, CupertinoTheme, CupertinoThemeData;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 
 import '../../app/theme.dart';
 import '../../app/theme_mode.dart';
@@ -18,8 +19,11 @@ class SettingsScreen extends ConsumerStatefulWidget {
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBindingObserver {
   bool? _reminders;
+
+  /// Device notification permission; see [DdayReminders.deviceAllows].
+  bool? _device;
   int _minute = DdayReminders.defaultMinute;
   List<int> _leads = DdayReminders.defaultLeads;
   bool _savingReminders = false;
@@ -31,7 +35,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Back from the system settings: show what the device allows now.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadDevice();
+  }
+
+  Future<void> _loadDevice() async {
+    final device = await ref.read(ddayRemindersProvider).deviceAllows();
+    if (mounted) setState(() => _device = device);
   }
 
   Future<void> _load() async {
@@ -46,13 +68,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _leads = leads;
       });
     }
-    await Future.wait([_loadTakes(), _loadData(), _loadVoice()]);
+    await Future.wait([_loadDevice(), _loadTakes(), _loadData(), _loadVoice()]);
   }
 
   Future<void> _loadTakes() async {
     try {
-      final takes = await ref.read(takeRepositoryProvider).recentTakes(limit: 1 << 30);
-      if (mounted) setState(() => _takes = takes.length);
+      final takes = await ref.read(takeRepositoryProvider).countTakes();
+      if (mounted) setState(() => _takes = takes);
     } catch (_) {
       // The row stays empty if the records can't be read.
     }
@@ -87,10 +109,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final reminders = ref.read(ddayRemindersProvider);
     final warning = await reminders.setEnabled(ref.read(scheduleRepositoryProvider), on);
     final saved = await reminders.isEnabled();
+    final device = await reminders.deviceAllows();
     if (!mounted) return;
     setState(() {
       _savingReminders = false;
       _reminders = saved;
+      _device = device;
     });
     if (warning != null) toast(context, warning);
   }
@@ -218,6 +242,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final voice = _voiceBytes;
+    // On only when Cue wants reminders and the device shows them.
+    final remindersOn = _reminders == true && _device != false && _device != null;
     return Scaffold(
       backgroundColor: CueColors.paper,
       appBar: const CueBar(title: '설정'),
@@ -228,12 +254,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _Row(
             title: '일정 알림',
             trailing: _Toggle(
-              value: _reminders ?? false,
+              value: remindersOn,
               onChanged: _reminders == null || _savingReminders ? null : _setReminders,
             ),
-            onTap: _reminders == null || _savingReminders ? null : () => _setReminders(!_reminders!),
+            onTap: _reminders == null || _savingReminders ? null : () => _setReminders(!remindersOn),
           ),
-          if (_reminders == true) ...[
+          if (_reminders == true && _device == false)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  Expanded(child: Text('기기에서 알림이 꺼져 있어요.', style: cue(13.5, color: CueColors.muted))),
+                  TextButton(
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: CueColors.ink),
+                    onPressed: openAppSettings,
+                    child: Text('설정 열기', style: cue(14, weight: FontWeight.w600)),
+                  ),
+                ],
+              ),
+            ),
+          if (remindersOn) ...[
             _Row(title: '알림 날짜', trailing: _Pick(DdayReminders.leadsLabel(_leads)), onTap: _pickDays),
             _Row(title: '알림 시간', trailing: _Pick(DdayReminders.timeLabel(_minute)), onTap: _pickTime),
           ],

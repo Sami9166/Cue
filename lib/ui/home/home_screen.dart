@@ -118,7 +118,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    final data = ref.watch(_homeProvider).value;
+    final home = ref.watch(_homeProvider);
+    final data = home.value;
     final today = dayKey(ref.watch(homeNowProvider)());
     final upcoming = ref.watch(homeUpcomingProvider(today));
     final todos = ref.watch(todosProvider(today));
@@ -160,7 +161,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
               children: [
                 if (data == null)
-                  const SizedBox.shrink()
+                  asyncNotice(home, () => ref.invalidate(_homeProvider))!
                 else if (!data.hasScripts) ...[
                   const _FirstHero(),
                   const SizedBox(height: 14),

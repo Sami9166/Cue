@@ -155,6 +155,10 @@ Future<bool?> confirmDeleteTake(BuildContext context, String label, int notes) {
 }
 
 Future<void> shareVideo(BuildContext context, WidgetRef ref, String uri) async {
+  if (await videoMissing(ref, uri)) {
+    if (context.mounted) toast(context, '영상 파일이 없어요.');
+    return;
+  }
   try {
     await ref.read(cueMediaProvider).share(uri);
   } on MediaException catch (e) {
@@ -162,11 +166,24 @@ Future<void> shareVideo(BuildContext context, WidgetRef ref, String uri) async {
   }
 }
 
-/// Whether the take's gallery file is still there. Unknown (no channel) counts as present.
-final videoExistsProvider = FutureProvider.autoDispose.family<bool, String>((ref, uri) async {
+/// Whether the take's gallery file is still there; null when it can't be
+/// checked (no permission, no channel), which is not shown as missing.
+final videoExistsProvider = FutureProvider.autoDispose.family<bool?, String>((ref, uri) async {
   try {
     return await ref.watch(cueMediaProvider).exists(uri);
   } catch (_) {
-    return true;
+    return null;
   }
 });
+
+/// A fresh check right before play, share or compare. Updates the lists too.
+Future<bool> videoMissing(WidgetRef ref, String uri) async {
+  bool gone;
+  try {
+    gone = !await ref.read(cueMediaProvider).exists(uri);
+  } catch (_) {
+    gone = false;
+  }
+  if (gone) ref.invalidate(videoExistsProvider(uri));
+  return gone;
+}

@@ -95,14 +95,22 @@ class PluginCueMedia implements CueMedia {
         return SavedVideo(_uriFor(a), title.isEmpty ? name : title.replaceFirst(RegExp(r'\.mp4$', caseSensitive: false), ''));
       });
 
-  /// A file we may not read counts as present.
+  /// Never asks for permission. Throws [MediaException] when the gallery
+  /// can't be read, so unknown is not taken for missing.
   @override
   Future<bool> exists(String uri) => _guard(() async {
-        try {
-          return await _asset(uri) != null;
-        } on MediaException {
-          return true;
+        if (Platform.isAndroid) {
+          await _access();
+          return await AssetEntity.fromId(_id(uri)) != null;
         }
+        final state = await PhotoManager.getPermissionState(
+          requestOption: const PermissionRequestOption(androidPermission: AndroidPermission(type: RequestType.video, mediaLocation: false)),
+        );
+        if (!state.hasAccess) throw const MediaException('갤러리 권한을 허용해 주세요.');
+        if (await AssetEntity.fromId(_id(uri)) != null) return true;
+        // Limited access hides videos the user did not pick.
+        if (state != PermissionState.authorized) throw const MediaException('갤러리 권한을 허용해 주세요.');
+        return false;
       });
 
   @override

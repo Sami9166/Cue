@@ -9,7 +9,7 @@ import '../../shoot/compare_clock.dart' show clockLabel;
 import '../common/marker.dart';
 import '../common/widgets.dart';
 import '../script/script_screen.dart' show two;
-import '../shoot/common.dart' show shareVideo, TakeThumb;
+import '../shoot/common.dart' show shareVideo, TakeThumb, videoExistsProvider, videoMissing;
 
 const _modeKey = 'records.byScript';
 
@@ -21,7 +21,7 @@ class RecordsScreen extends ConsumerStatefulWidget {
   ConsumerState<RecordsScreen> createState() => _RecordsScreenState();
 }
 
-class _RecordsScreenState extends ConsumerState<RecordsScreen> {
+class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindingObserver {
   bool _byScript = false;
   bool _takesTab = false;
   bool _selectingTakes = false;
@@ -64,9 +64,22 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
     setState(() => _pickedTakes..clear()..addAll(ids));
   }
 
+  // The user may have deleted videos in the gallery app meanwhile.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) ref.invalidate(videoExistsProvider);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadMode();
   }
 
@@ -97,9 +110,20 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
         setState(() => _pickedTakes..clear()..addAll(ids));
       }
     });
-    final memos = ref.watch(memoRecordsProvider).value ?? const <MemoRecord>[];
-    final notes = ref.watch(takeNoteRecordsProvider).value ?? const <TakeNoteRecord>[];
-    final takes = ref.watch(takeRecordsProvider).value ?? const <TakeRecord>[];
+    final memoState = ref.watch(memoRecordsProvider);
+    final noteState = ref.watch(takeNoteRecordsProvider);
+    final takeState = ref.watch(takeRecordsProvider);
+    final memos = memoState.value ?? const <MemoRecord>[];
+    final notes = noteState.value ?? const <TakeNoteRecord>[];
+    final takes = takeState.value ?? const <TakeRecord>[];
+    // Each tab only shows the failures of what it lists.
+    final notice = _takesTab
+        ? asyncNotice(takeState, () => ref.invalidate(takeRecordsProvider))
+        : asyncNotice(memoState, () => ref.invalidate(memoRecordsProvider)) ??
+              asyncNotice(noteState, () {
+                ref.invalidate(takeRecordsProvider);
+                ref.invalidate(takeNoteRecordsProvider);
+              });
     final pickedRecords = _selectedRecords(takes);
     final picked = pickedRecords.map((record) => record.take.id).toList();
     final comparisonGroups = <(String?, String?), int>{};
@@ -135,9 +159,18 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
                     '비교하기',
                     kind: CueButtonKind.primary,
                     onPressed: picked.length == 2
-                        ? () {
+                        ? () async {
                             final current = _selectedRecords(ref.read(takeRecordsProvider).value ?? const <TakeRecord>[]);
                             if (current.length != 2) return;
+                            final gone = [
+                              for (final r in current)
+                                if (await videoMissing(ref, r.take.mediaUri)) r.take.id,
+                            ];
+                            if (!context.mounted) return;
+                            if (gone.isNotEmpty) {
+                              setState(() => _pickedTakes.removeWhere(gone.contains));
+                              return toast(context, '영상 파일이 없는 테이크가 있어요.');
+                            }
                             setState(_cancelComparison);
                             context.push('/compare/${Uri.encodeComponent(current[0].take.id)}/${Uri.encodeComponent(current[1].take.id)}');
                           }
@@ -207,7 +240,8 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
                       ],
                     ),
                   ),
-                  if (items.isEmpty)
+                  ?notice,
+                  if (items.isEmpty && notice == null)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 40),
                       child: Text(
@@ -220,7 +254,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
                         style: cue(14, color: CueColors.muted),
                       ),
                     )
-                  else
+                  else if (items.isNotEmpty)
                     for (final (k, g) in groups.values.indexed) ...[
                       Container(
                         margin: EdgeInsets.only(top: k == 0 ? 4 : 16, bottom: 12),
@@ -377,7 +411,10 @@ class _TakeRow extends ConsumerWidget {
   final bool enabled;
   final VoidCallback? onSelect;
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Opacity(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final exists = ref.watch(videoExistsProvider(t.take.mediaUri)).value != false;
+    final enabled = this.enabled && (exists || !selecting);
+    return Opacity(
     opacity: enabled ? 1 : 0.3,
     child: Container(
       padding: const EdgeInsets.symmetric(vertical: 13),
@@ -412,10 +449,10 @@ class _TakeRow extends ConsumerWidget {
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          t.tally.isEmpty ? t.source : '${t.source}, ${t.tally}',
+                          [if (!exists) '영상 파일 없음', t.source, if (t.tally.isNotEmpty) t.tally].join(', '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: cue(13, color: CueColors.muted),
+                          style: cue(13, color: exists ? CueColors.muted : CueColors.error),
                         ),
                       ],
                     ),
@@ -434,9 +471,10 @@ class _TakeRow extends ConsumerWidget {
               semanticLabel: '${t.title} 선택',
             )
           else
-            CueIconButton('share', tooltip: '공유', onPressed: () => shareVideo(context, ref, t.take.mediaUri)),
+            CueIconButton('share', tooltip: '공유', onPressed: exists ? () => shareVideo(context, ref, t.take.mediaUri) : null),
         ],
       ),
     ),
   );
+  }
 }
