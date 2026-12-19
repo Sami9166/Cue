@@ -1188,7 +1188,7 @@ String keepAll(String text) =>
 /// a retry. Null once there is a value, so a refresh keeps the old list shown.
 Widget? asyncNotice(AsyncValue<Object?> v, VoidCallback retry) {
   if (v.hasValue) return null;
-  if (v.hasError) {
+  if (v.hasError && !v.isLoading) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 30),
       child: Column(children: [
