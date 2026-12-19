@@ -10,6 +10,7 @@ import '../../data/queries.dart';
 import '../../domain/annotation.dart';
 import '../../domain/script.dart';
 import '../../parse/script_parser.dart';
+import '../common/coach_marks.dart';
 import '../common/widgets.dart';
 import '../script/script_screen.dart' show two;
 import 'ink_canvas.dart';
@@ -274,6 +275,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
   (int, int)? _range;
   (int, int)? _draftRange;
   final _focusKey = GlobalKey();
+  final _coach = CoachTargets();
   final _keys = <String, GlobalKey>{};
 
   /// Range being dragged in pick mode, shown before it is saved.
@@ -869,6 +871,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
   }
 
   Widget _tools(bool tablet) => ReaderTools(
+    coach: _coach,
     tool: _tool,
     colorIndex: _color,
     penColorIndex: _penColor,
@@ -1020,10 +1023,17 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       },
     );
 
-    return PopScope(
-      canPop: !_picking && !_choosingRange && !_toolsOpen,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
+    final busy = _picking || _choosingRange || _changingScene ||
+        _voice.active || _voiceOpening || _memoOpen;
+    return CoachMarks(
+      targets: _coach,
+      picked: count,
+      guide: busy
+          ? null
+          : _toolsOpen || (tablet && _tool != null)
+          ? CoachGuide.tools
+          : CoachGuide.reading,
+      onBack: !_picking && !_choosingRange && !_toolsOpen ? null : () {
         if (_choosingRange) {
           _cancelRange();
         } else if (_picking) {
@@ -1101,6 +1111,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                 onBack: toScenes,
                 actions: [
                   Tooltip(
+                    key: _coach[CoachPoint.mic],
                     message: _voice.active ? '음성 끄기' : '음성 켜기',
                     child: Material(
                       color: Colors.transparent,
@@ -1125,6 +1136,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                   ),
                   CueIconButton(
                     _lastTool.icon,
+                    key: _coach[CoachPoint.tools],
                     tooltip: _toolsOpen ? '필기 도구 닫기' : '필기 도구',
                     semanticLabel: '필기 도구, ${_lastTool.label}',
                     filled: _tool == ReaderTool.highlight,
@@ -1186,6 +1198,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                     : _bottomActions(
                         CueButton(
                           count == 0 ? '대사 고르기' : '내 대사 $count줄',
+                          key: _coach[CoachPoint.pick],
                           height: 44,
                           fontSize: 14,
                           onPressed: () => _practice(s),

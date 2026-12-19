@@ -8,6 +8,7 @@ import '../../data/queries.dart';
 import '../../data/repositories.dart';
 import '../../domain/script.dart';
 import '../../scenes/boundaries.dart';
+import '../common/coach_marks.dart';
 import '../common/scene_editor.dart';
 import '../common/widgets.dart';
 
@@ -24,6 +25,7 @@ class _ResceneScreenState extends ConsumerState<ResceneScreen> {
   List<Boundary> _initial = const [];
   List<Boundary> _b = const [];
   bool _saving = false;
+  final _coach = CoachTargets();
 
   @override
   void initState() {
@@ -91,13 +93,14 @@ class _ResceneScreenState extends ConsumerState<ResceneScreen> {
   Widget build(BuildContext context) {
     final s = _script;
     if (s == null) return const Scaffold(appBar: CueBar(title: '씬 다시 나누기'), body: SizedBox.shrink());
-    return Scaffold(
+    final screen = Scaffold(
       appBar: const CueBar(title: '씬 다시 나누기'),
-      body: SceneEditor(paragraphs: [for (final p in s.paragraphs) p.text], boundaries: _b, onChanged: (b) => setState(() => _b = b)),
+      body: SceneEditor(coach: _coach, paragraphs: [for (final p in s.paragraphs) p.text], boundaries: _b, onChanged: (b) => setState(() => _b = b)),
       bottomNavigationBar: FootBar(children: [
         CueButton('씬 구분 되돌리기', onPressed: () => setState(() => _b = _initial)),
         CueButton.primary('씬 ${_b.length}개 저장', onPressed: _saving ? null : _save),
       ]),
     );
+    return CoachMarks(targets: _coach, guide: _saving ? null : CoachGuide.scene, child: screen);
   }
 }

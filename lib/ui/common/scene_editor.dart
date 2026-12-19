@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
 import '../../scenes/boundaries.dart';
+import 'coach_marks.dart';
 import 'widgets.dart';
 
 /// Dashed scene boundaries between paragraphs (design 5.3). Used by import and
 /// by "씬 다시 나누기".
 class SceneEditor extends StatelessWidget {
-  const SceneEditor({super.key, required this.paragraphs, required this.boundaries, required this.onChanged, this.header, this.paragraph, this.keys});
+  const SceneEditor({super.key, required this.paragraphs, required this.boundaries, required this.onChanged, this.header, this.paragraph, this.keys, this.coach});
+  final CoachTargets? coach;
   final List<String> paragraphs;
   final List<Boundary> boundaries;
   final ValueChanged<List<Boundary>> onChanged;
@@ -31,6 +33,10 @@ class SceneEditor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final starts = {for (var k = 0; k < boundaries.length; k++) boundaries[k].start: k};
+    var firstGap = 1;
+    while (starts.containsKey(firstGap)) {
+      firstGap++;
+    }
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
       itemCount: paragraphs.length + 1,
@@ -43,8 +49,9 @@ class SceneEditor extends StatelessWidget {
         final i = row - 1;
         final k = starts[i];
         return Column(key: keys?[i], crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (k != null) _boundaryRow(context, k) else if (i > 0) _gap(context, i),
+          if (k != null) _boundaryRow(context, k) else if (i > 0) _gap(context, i, i == firstGap),
           Padding(
+            key: i == 0 && paragraph != null ? (coach?[CoachPoint.edit]) : null,
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: paragraph?.call(i) ?? Text(paragraphs[i], style: textStyle),
           ),
@@ -89,7 +96,7 @@ class SceneEditor extends StatelessWidget {
           if (k > 0) ...[
             CueIconButton('up', tooltip: '경계를 위로', size: 17, extent: 48, onPressed: canUp ? () => _apply(context, BoundaryOps.move(boundaries, k, -1, n)) : null),
             CueIconButton('down', tooltip: '경계를 아래로', size: 17, extent: 48, onPressed: canDown ? () => _apply(context, BoundaryOps.move(boundaries, k, 1, n)) : null),
-            CueIconButton('close', tooltip: '경계 삭제', size: 17, extent: 48, onPressed: () => _apply(context, BoundaryOps.remove(boundaries, k))),
+            CueIconButton('close', key: k == 1 ? (coach?[CoachPoint.merge]) : null, tooltip: '경계 삭제', size: 17, extent: 48, onPressed: () => _apply(context, BoundaryOps.remove(boundaries, k))),
           ],
         ]),
       ]),
@@ -97,7 +104,8 @@ class SceneEditor extends StatelessWidget {
   }
 
   // .gap: tap between paragraphs to start a new scene there.
-  Widget _gap(BuildContext context, int i) => Semantics(
+  Widget _gap(BuildContext context, int i, bool first) => Semantics(
+        key: first ? (coach?[CoachPoint.split]) : null,
         button: true,
         label: '여기서 씬 나누기',
         child: InkWell(

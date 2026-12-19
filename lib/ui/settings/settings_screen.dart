@@ -9,6 +9,7 @@ import '../../app/theme.dart';
 import '../../app/theme_mode.dart';
 import '../../data/providers.dart';
 import '../../schedule/dday_reminders.dart';
+import '../common/coach_marks.dart';
 import '../common/widgets.dart';
 import '../reading/voice_pack.dart';
 
@@ -309,6 +310,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
             title: '오픈소스 라이선스',
             trailing: const CueIcon('arrow', size: 12),
             onTap: () => showLicensePage(context: context, applicationName: 'Cue'),
+          ),
+          _Row(
+            title: '기능 안내 다시 보기',
+            trailing: const CueIcon('arrow', size: 12),
+            onTap: () => CoachMarks.reset(context),
           ),
         ],
       ),

@@ -12,6 +12,7 @@ import '../../app/theme.dart';
 import '../../data/providers.dart';
 import '../../domain/take.dart';
 import '../../shoot/compare_clock.dart';
+import '../common/coach_marks.dart';
 import '../common/widgets.dart';
 import '../script/script_screen.dart' show two;
 import 'common.dart';
@@ -39,6 +40,7 @@ class CompareScreen extends ConsumerStatefulWidget {
 class _CompareScreenState extends ConsumerState<CompareScreen>
     with WidgetsBindingObserver {
   _Side? _a, _b;
+  final _coach = CoachTargets();
   String? _error;
   bool _soundA = true;
   bool _playing = false;
@@ -359,7 +361,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
   @override
   Widget build(BuildContext context) {
     final a = _a, b = _b, p = _pair;
-    return Landscape(
+    final screen = Landscape(
       child: Scaffold(
         backgroundColor: CueColors.dark,
         appBar: CueBar(
@@ -449,6 +451,11 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
         ),
       ),
     );
+    final ready = a != null && b != null && _error == null &&
+        !_playing && !_busy && a.mark == null && b.mark == null &&
+        !a.video.value.isPlaying && !b.video.value.isPlaying &&
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    return CoachMarks(targets: _coach, guide: ready ? CoachGuide.compare : null, child: screen);
   }
 
   // .cpanel
@@ -637,6 +644,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                   onTap: () => _mark(s),
                   child: Center(
                     child: SizedBox(
+                      key: _coach[k == 'A' ? CoachPoint.matchA : CoachPoint.matchB],
                       height: 38,
                       child: Material(
                         color: s.mark == null
@@ -684,6 +692,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
   // .cmp-foot
   Widget _foot(_Side a, _Side b, AlignedPair? p) {
     final sound = _SoundToggle(
+      key: _coach[CoachPoint.sound],
       soundA: _soundA,
       onChanged: (v) {
         setState(() => _soundA = v);
@@ -697,9 +706,13 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
           : '${a.mark == null ? 'A' : 'B'}도 같은 대사에서 ‘여기 맞추기’를 누르세요.';
       children.addAll([
         Expanded(
-          child: Text(
-            hint,
-            style: cue(13, color: CueColors.onDark, height: 1.5),
+          child: SizedBox(
+            key: _coach[CoachPoint.hint],
+            height: 48,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(hint, style: cue(13, color: CueColors.onDark, height: 1.5)),
+            ),
           ),
         ),
         sound,
@@ -821,7 +834,7 @@ class _DarkPill extends StatelessWidget {
 
 /// `.sound`: A / B audio source.
 class _SoundToggle extends StatelessWidget {
-  const _SoundToggle({required this.soundA, required this.onChanged});
+  const _SoundToggle({super.key, required this.soundA, required this.onChanged});
   final bool soundA;
   final ValueChanged<bool> onChanged;
   @override

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
+import '../common/coach_marks.dart';
 import '../common/widgets.dart';
 
 enum ReaderTool {
@@ -40,7 +41,9 @@ class ReaderTools extends StatelessWidget {
     required this.onUndo,
     required this.onRedo,
     this.tablet = false,
+    this.coach,
   });
+  final CoachTargets? coach;
   final ReaderTool? tool;
   final int colorIndex, penColorIndex;
   final double penWidth;
@@ -112,6 +115,11 @@ class ReaderTools extends StatelessWidget {
   }
 
   Widget _button(ReaderTool item) => Builder(
+    key: switch (item) {
+      ReaderTool.highlight => coach?[CoachPoint.highlight],
+      ReaderTool.memo => coach?[CoachPoint.memo],
+      _ => null,
+    },
     builder: (context) {
       final selected = tool == item;
       final label = item.label;

@@ -7,6 +7,7 @@ import '../../data/providers.dart';
 import '../../domain/script.dart';
 import '../script/append_script.dart';
 import '../../scenes/boundaries.dart';
+import '../common/coach_marks.dart';
 import '../common/scene_editor.dart';
 import '../common/widgets.dart';
 
@@ -25,6 +26,7 @@ const _z = '\u200B';
 
 class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
   bool _saving = false;
+  final _coach = CoachTargets();
   bool _busy = false;
   late final TextEditingController _title;
   final _ctrls = <TextEditingController>[];
@@ -215,9 +217,10 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
     }
     final q = ref.read(importQueueProvider.notifier);
     if (_ctrls.length != d.paragraphs.length) _sync(d.paragraphs);
-    return Scaffold(
+    final screen = Scaffold(
       appBar: const CueBar(title: '씬 나누기'),
       body: AbsorbPointer(absorbing: _saving, child: SceneEditor(
+        coach: _coach,
         paragraphs: d.paragraphs,
         boundaries: d.boundaries,
         onChanged: (b) => q.update(widget.itemId, (d) => d.copyWith(boundaries: b)),
@@ -246,6 +249,11 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
           CueButton.primary(item.targetId == null ? '씬 ${d.boundaries.length}개로 저장' : '씬 ${d.boundaries.length}개 추가', onPressed: _saving ? null : () => _save(d)),
         ],
       ),
+    );
+    return CoachMarks(
+      targets: _coach,
+      guide: d.boundaries.isEmpty || _saving ? null : CoachGuide.scene,
+      child: screen,
     );
   }
 }
