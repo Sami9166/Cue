@@ -1,0 +1,85 @@
+name: Cue iOS simulator smoke (one-off)
+on:
+  push:
+    branches: [ci/ios-smoke-8f35d67]
+permissions:
+  contents: read
+
+jobs:
+  simulator-smoke:
+    # The pinned ML Kit pods provide native x86_64 simulator slices.
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Prepare Flutter and select an iPhone simulator
+        run: |
+          git clone --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          rustup target add x86_64-apple-ios
+          xcodebuild -version
+          SIM_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; sets=json.load(sys.stdin)["devices"]; phones=[d for r,ds in sorted(sets.items(),reverse=True) if ".iOS-" in r for d in ds if d["name"].startswith("iPhone")]; assert phones, "No available iOS simulator"; print(phones[0]["udid"])')
+          echo "SIM_ID=$SIM_ID" >> "$GITHUB_ENV"
+      - name: Download Flutter tools and iOS artifacts
+        run: |
+          retry() {
+            local n
+            for n in 1 2 3; do
+              if "$@"; then return 0; fi
+              sleep "$((n * 5))"
+            done
+            return 1
+          }
+          retry flutter --version
+          retry flutter precache --ios
+          retry flutter pub get --enforce-lockfile
+      - name: Generate simulator Pods and schedule Pods-Runner
+        run: |
+          flutter build ios --simulator --debug --no-pub --config-only
+          python3 - <<'PY'
+          import plistlib
+          import subprocess
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          pods = "ios/Pods/Pods.xcodeproj/project.pbxproj"
+          project = plistlib.loads(subprocess.check_output(["plutil", "-convert", "xml1", "-o", "-", pods]))
+          objects = project["objects"]
+          root = objects[project["rootObject"]]
+          matches = [key for key in root["targets"] if objects[key].get("name") == "Pods-Runner"]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one Pods-Runner target; found {len(matches)}")
+          target = objects[matches[0]]
+          product = objects[target["productReference"]]["path"]
+          if product != "Pods_Runner.framework":
+              raise SystemExit(f"Unexpected Pods-Runner product: {product}")
+          print(f"Found Pods-Runner: {target['isa']} {matches[0]} {product}")
+          path = Path("ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme")
+          tree = ET.parse(path)
+          action = tree.getroot().find("BuildAction")
+          action.set("parallelizeBuildables", "NO")
+          entries = action.find("BuildActionEntries")
+          entry = ET.Element("BuildActionEntry", {f"buildFor{task}": "YES" for task in ("Testing", "Running", "Profiling", "Archiving", "Analyzing")})
+          ET.SubElement(entry, "BuildableReference", BuildableIdentifier="primary", BlueprintIdentifier=matches[0], BuildableName=product, BlueprintName="Pods-Runner", ReferencedContainer="container:Pods/Pods.xcodeproj")
+          entries.insert(0, entry)
+          tree.write(path, encoding="UTF-8", xml_declaration=True)
+          print("Scheduled Pods-Runner explicitly before Runner.")
+          PY
+      - name: Build Cue for simulator
+        run: |
+          echo "Runner architecture: $(uname -m)"
+          time flutter build ios --simulator --debug --no-pub
+          test -f build/ios/Debug-iphonesimulator/Pods_Runner.framework/Pods_Runner
+          test -x build/ios/iphonesimulator/Runner.app/Runner
+          lipo -archs build/ios/iphonesimulator/Runner.app/Runner
+      - name: Boot simulator and install Cue
+        run: |
+          xcrun simctl boot "$SIM_ID"
+          xcrun simctl bootstatus "$SIM_ID" -b
+          xcrun simctl install "$SIM_ID" build/ios/iphonesimulator/Runner.app
+      - name: Launch Cue
+        run: |
+          xcrun simctl launch "$SIM_ID" com.cue.cue
+          xcrun simctl terminate "$SIM_ID" com.cue.cue
