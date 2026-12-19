@@ -85,6 +85,14 @@ abstract interface class TakeRepository {
   /// Highest takeNo in the scene + 1 (1 for an empty scene); null counts free takes.
   Future<int> nextTakeNo(String? sceneId);
 
+  Future<int> countTakes();
+
+  /// Free takes created at or after [from] and before [to].
+  Future<int> countFreeTakes(DateTime from, DateTime to);
+
+  /// Note count per take id; takes without notes are absent.
+  Future<Map<String, int>> noteCounts();
+
   Future<Take> addTake({
     String? scriptId,
     String? sceneId,

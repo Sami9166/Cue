@@ -34,13 +34,19 @@ class SaveScreen extends ConsumerStatefulWidget {
   ConsumerState<SaveScreen> createState() => _SaveScreenState();
 }
 
+enum _Prep { loading, ready, failed }
+
 class _SaveScreenState extends ConsumerState<SaveScreen> {
   final _name = TextEditingController();
   final _description = TextEditingController();
   VideoPlayerController? _video;
+  bool _previewFailed = false;
   Script? _script;
   int _takeNo = 1;
-  bool _ready = false;
+  _Prep _prep = _Prep.loading;
+
+  /// The last name this screen filled in; a different one was typed by the user.
+  String _autoName = '';
   String? _error;
   bool _saving = false;
   SavedVideo? _alreadySaved;
@@ -63,7 +69,9 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
               .then((_) {
                 if (mounted) setState(() {});
               })
-              .catchError((Object _) {})
+              .catchError((Object _) {
+                if (mounted) setState(() => _previewFailed = true);
+              })
           ..addListener(() {
             if (mounted) setState(() {});
           });
@@ -77,34 +85,91 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
     super.dispose();
   }
 
+  /// Fills the name unless the user already typed their own.
+  void _suggest(String name) {
+    if (_name.text.trim().isEmpty || _name.text == _autoName) {
+      _name.text = name;
+      _autoName = name;
+    }
+  }
+
+  /// Reads what the take record needs. On failure the video can still go to
+  /// the gallery under a name that needs no database.
   Future<void> _load() async {
+    if (_prep != _Prep.loading) setState(() => _prep = _Prep.loading);
     final takes = ref.read(takeRepositoryProvider);
-    if (_free) {
-      final now = DateTime.now();
-      final today = (await takes.recentTakes(limit: 1 << 30))
-          .where((t) => t.isFree && DateUtils.isSameDay(t.createdAt, now))
-          .length;
-      _takeNo = await takes.nextTakeNo(null);
+    try {
+      if (_free) {
+        final now = DateTime.now();
+        final day = DateTime(now.year, now.month, now.day);
+        final today = await takes.countFreeTakes(
+          day,
+          DateTime(day.year, day.month, day.day + 1),
+        );
+        final no = await takes.nextTakeNo(null);
+        if (!mounted) return;
+        return setState(() {
+          _takeNo = no;
+          _suggest(freeTakeName(now, today + 1));
+          _prep = _Prep.ready;
+        });
+      }
+      final s = await ref
+          .read(scriptRepositoryProvider)
+          .getScript(widget.scriptId!);
+      if (s == null || s.scenes.isEmpty) throw StateError('no scene');
+      _script = s;
+      final no = await takes.nextTakeNo(_scene!.id);
       if (!mounted) return;
-      return setState(() {
-        _name.text = freeTakeName(now, today + 1);
-        _ready = true;
+      setState(() {
+        _takeNo = no;
+        _suggest(defaultTakeName(s.title, _scene!.name, no));
+        _prep = _Prep.ready;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      final t = DateTime.now();
+      String two(int n) => n.toString().padLeft(2, '0');
+      setState(() {
+        _script = null;
+        _suggest(
+          'Cue_${t.year}${two(t.month)}${two(t.day)}_${two(t.hour)}${two(t.minute)}${two(t.second)}',
+        );
+        _prep = _Prep.failed;
       });
     }
-    final s = await ref
-        .read(scriptRepositoryProvider)
-        .getScript(widget.scriptId!);
-    if (s == null || !mounted) return;
-    _script = s;
-    _takeNo = await takes.nextTakeNo(_scene!.id);
-    if (!mounted) return;
+  }
+
+  /// Gallery only: no Cue record, used when the take info could not be read.
+  Future<void> _saveToGallery() async {
+    if (_saving) return;
+    final name = _name.text.trim();
+    final err = takeNameError(name);
+    if (err != null) return setState(() => _error = err);
     setState(() {
-      _name.text = defaultTakeName(s.title, _scene!.name, _takeNo);
-      _ready = true;
+      _error = null;
+      _saving = true;
     });
+    try {
+      if (_alreadySaved == null) {
+        await ref.read(cueMediaProvider).saveVideo(widget.clip.path, name);
+      }
+      if (!mounted) return;
+      _discardTemp();
+      toast(context, '갤러리에 저장했어요. Cue 기록은 만들지 않았어요.');
+      context.pop();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error =
+            '${e is MediaException ? e.message : '갤러리에 저장하지 못했어요.'} 다시 시도해 주세요.';
+      });
+    }
   }
 
   Future<void> _save({bool share = false}) async {
+    if (_saving) return;
     final name = _name.text.trim();
     final err = takeNameError(name);
     if (err != null) return setState(() => _error = err);
@@ -171,9 +236,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
   Future<bool> _confirmLeave() => confirmSheet(
     context,
     title: _alreadySaved != null ? '테이크를 저장하지 않고 나갈까요?' : '저장하지 않고 나갈까요?',
-    body: _alreadySaved != null
-        ? '지금 나가면 영상은 갤러리에만 남아요.'
-        : '방금 촬영한 영상이 사라져요.',
+    body: _alreadySaved != null ? '지금 나가면 영상은 갤러리에만 남아요.' : '방금 촬영한 영상이 사라져요.',
     confirm: '나가기',
     danger: true,
   );
@@ -258,11 +321,26 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                                     child: VideoPlayer(v),
                                   ),
                                 ),
-                              Center(
-                                child: PlayDisc(
-                                  playing: ready && v.value.isPlaying,
+                              if (_previewFailed)
+                                Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Text(
+                                      '미리보기를 열지 못했어요. 저장은 할 수 있어요.',
+                                      textAlign: TextAlign.center,
+                                      style: cue(
+                                        14,
+                                        color: const Color(0xFFA8B19F),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                Center(
+                                  child: PlayDisc(
+                                    playing: ready && v.value.isPlaying,
+                                  ),
                                 ),
-                              ),
                               Positioned(
                                 left: 12,
                                 bottom: 10,
@@ -296,6 +374,18 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (_prep == _Prep.failed) ...[
+                                Text(
+                                  '촬영 정보를 불러오지 못했어요.',
+                                  style: cue(14, weight: FontWeight.w600),
+                                ),
+                                if (File(widget.clip.path).existsSync())
+                                  Text(
+                                    '영상은 임시로 보관 중이에요.',
+                                    style: cue(13, color: CueColors.muted),
+                                  ),
+                                const SizedBox(height: 14),
+                              ],
                               Text(
                                 '파일 이름 *',
                                 style: cue(13, color: CueColors.muted),
@@ -331,41 +421,68 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                                 minLines: 2,
                                 maxLines: 4,
                                 style: cue(15, height: 1.6),
-                                decoration: cueInput(hint: '예) 마지막 대사 전에 한 박자 쉬기'),
+                                decoration: cueInput(
+                                  hint: '예) 마지막 대사 전에 한 박자 쉬기',
+                                ),
                               ),
                             ],
                           ),
                         ),
                       ),
                       const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: CueButton(
-                              '다시 촬영',
-                              height: 44,
-                              fontSize: 14,
-                              onPressed: _saving || _alreadySaved != null
-                                  ? null
-                                  : _retake,
+                      if (_prep == _Prep.failed)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: CueButton(
+                                '갤러리에만 저장',
+                                height: 44,
+                                fontSize: 14,
+                                onPressed: _saving ? null : _saveToGallery,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: CueButton.primary(
-                              _saving
-                                  ? '저장 중'
-                                  : _alreadySaved != null
-                                  ? '테이크 다시 저장'
-                                  : '저장',
-                              height: 44,
-                              fontSize: 14,
-                              onPressed: _saving || !_ready ? null : _save,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: CueButton.primary(
+                                _saving ? '저장 중' : '다시 시도',
+                                height: 44,
+                                fontSize: 14,
+                                onPressed: _saving ? null : _load,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      if (_free) ...[
+                          ],
+                        )
+                      else
+                        Row(
+                          children: [
+                            Expanded(
+                              child: CueButton(
+                                '다시 촬영',
+                                height: 44,
+                                fontSize: 14,
+                                onPressed: _saving || _alreadySaved != null
+                                    ? null
+                                    : _retake,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: CueButton.primary(
+                                _saving
+                                    ? '저장 중'
+                                    : _alreadySaved != null
+                                    ? '테이크 다시 저장'
+                                    : '저장',
+                                height: 44,
+                                fontSize: 14,
+                                onPressed: _saving || _prep != _Prep.ready
+                                    ? null
+                                    : _save,
+                              ),
+                            ),
+                          ],
+                        ),
+                      if (_free && _prep != _Prep.failed) ...[
                         const SizedBox(height: 8),
                         CueButton(
                           '저장하고 보내기',
@@ -373,7 +490,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                           height: 44,
                           fontSize: 14,
                           kind: CueButtonKind.dark,
-                          onPressed: _saving || !_ready
+                          onPressed: _saving || _prep != _Prep.ready
                               ? null
                               : () => _save(share: true),
                         ),

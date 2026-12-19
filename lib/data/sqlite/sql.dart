@@ -541,6 +541,37 @@ const selectTakeLines = '''
         ORDER BY seq
     ''';
 
+/// Params: take_id × n   (n = [placeholders] count)
+/// Columns: take_id, paragraph_id   — each take's lines ordered by seq
+String selectTakeLinesFor(int n) =>
+    '''
+        SELECT take_id, paragraph_id
+        FROM take_lines
+        WHERE take_id IN (${List.filled(n, '?').join(', ')})
+        ORDER BY take_id, seq
+    ''';
+
+/// Columns: n
+const countTakes = '''
+        SELECT COUNT(*) AS n
+        FROM takes
+    ''';
+
+/// Params: from_ms, to_ms   — free takes created in [from, to)
+/// Columns: n
+const countFreeTakesBetween = '''
+        SELECT COUNT(*) AS n
+        FROM takes
+        WHERE script_id IS NULL AND created_at >= ? AND created_at < ?
+    ''';
+
+/// Columns: take_id, n   — takes without notes are left out
+const selectNoteCounts = '''
+        SELECT take_id, COUNT(*) AS n
+        FROM take_notes
+        GROUP BY take_id
+    ''';
+
 /// Params: is_best, id
 const updateTakeBest = '''
         UPDATE takes

@@ -74,22 +74,20 @@ class TakeNoteRecord {
   final TakeRecord take;
 }
 
-Future<TakeRecord?> _takeRecord(Ref ref, Take t, Future<Script?> Function(String) script) async {
-  final s = t.scriptId == null ? null : await script(t.scriptId!);
-  if (s == null && !t.isFree) return null;
-  final notes = await ref.read(takeRepositoryProvider).notesFor(t.id);
-  return TakeRecord(t, s, s?.scenes.indexWhere((x) => x.id == t.sceneId) ?? -1, notes.length);
+Future<List<TakeRecord>> _takeRecords(Ref ref, List<Take> takes) async {
+  final script = _scriptCache(ref);
+  final notes = takes.isEmpty ? const <String, int>{} : await ref.read(takeRepositoryProvider).noteCounts();
+  return [
+    for (final t in takes)
+      if (t.scriptId == null ? null : await script(t.scriptId!) case final s when s != null || t.isFree)
+        TakeRecord(t, s, s?.scenes.indexWhere((x) => x.id == t.sceneId) ?? -1, notes[t.id] ?? 0),
+  ];
 }
 
 /// All takes, newest first.
-final takeRecordsProvider = FutureProvider.autoDispose<List<TakeRecord>>((ref) async {
-  final takes = await ref.watch(takeRepositoryProvider).recentTakes(limit: 1 << 30);
-  final script = _scriptCache(ref);
-  return [
-    for (final t in takes)
-      if (await _takeRecord(ref, t, script) case final r?) r,
-  ];
-});
+final takeRecordsProvider = FutureProvider.autoDispose<List<TakeRecord>>(
+  (ref) async => _takeRecords(ref, await ref.watch(takeRepositoryProvider).recentTakes(limit: 1 << 30)),
+);
 
 /// All time notes, newest first.
 final takeNoteRecordsProvider = FutureProvider.autoDispose<List<TakeNoteRecord>>((ref) async {
@@ -103,14 +101,9 @@ final takeNoteRecordsProvider = FutureProvider.autoDispose<List<TakeNoteRecord>>
 });
 
 /// Takes of one scene, takeNo ascending.
-final sceneTakesProvider = FutureProvider.autoDispose.family<List<TakeRecord>, String>((ref, sceneId) async {
-  final takes = await ref.watch(takeRepositoryProvider).takesForScene(sceneId);
-  final script = _scriptCache(ref);
-  return [
-    for (final t in takes)
-      if (await _takeRecord(ref, t, script) case final r?) r,
-  ];
-});
+final sceneTakesProvider = FutureProvider.autoDispose.family<List<TakeRecord>, String>(
+  (ref, sceneId) async => _takeRecords(ref, await ref.watch(takeRepositoryProvider).takesForScene(sceneId)),
+);
 
 /// Takes of one script (for scene rows and delete counts).
 final scriptTakesProvider = FutureProvider.autoDispose.family<List<Take>, String>((ref, scriptId) => ref.watch(takeRepositoryProvider).takesForScript(scriptId));

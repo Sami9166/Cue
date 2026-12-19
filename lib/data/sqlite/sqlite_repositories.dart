@@ -637,8 +637,18 @@ class SqliteTakeRepository implements TakeRepository {
     List<Object?> args,
   ) async {
     final db = await _db;
+    final rows = await db.rawQuery(_q(statement, name), args);
+    // All lines in a few queries instead of one per take.
+    final lines = <String, List<String>>{};
+    const chunk = 500; // under SQLite's 999 bound parameters
+    for (var i = 0; i < rows.length; i += chunk) {
+      final ids = [for (final r in rows.skip(i).take(chunk)) r['id'] as String];
+      for (final l in await db.rawQuery(sql.selectTakeLinesFor(ids.length), ids)) {
+        (lines[l['take_id'] as String] ??= []).add(l['paragraph_id'] as String);
+      }
+    }
     return [
-      for (final r in await db.rawQuery(_q(statement, name), args))
+      for (final r in rows)
         Take(
           id: r['id'] as String,
           scriptId: r['script_id'] as String?,
@@ -649,13 +659,7 @@ class SqliteTakeRepository implements TakeRepository {
           mediaUri: r['media_uri'] as String,
           durationMs: _int(r['duration_ms']),
           isBest: _bool(r['is_best']),
-          lineIds: [
-            for (final l in await db.rawQuery(
-              _q(sql.selectTakeLines, 'selectTakeLines'),
-              [r['id']],
-            ))
-              l['paragraph_id'] as String,
-          ],
+          lineIds: lines[r['id']] ?? const [],
           createdAt: _time(r['created_at']),
         ),
     ];
@@ -686,6 +690,24 @@ class SqliteTakeRepository implements TakeRepository {
     final max = rows.isEmpty ? null : rows.first['max_no'];
     return (max == null ? 0 : _int(max)) + 1;
   }
+
+  @override
+  Future<int> countTakes() async =>
+      _int((await (await _db).rawQuery(_q(sql.countTakes, 'countTakes'))).first['n']);
+
+  @override
+  Future<int> countFreeTakes(DateTime from, DateTime to) async => _int(
+    (await (await _db).rawQuery(
+      _q(sql.countFreeTakesBetween, 'countFreeTakesBetween'),
+      [_ms(from), _ms(to)],
+    )).first['n'],
+  );
+
+  @override
+  Future<Map<String, int>> noteCounts() async => {
+    for (final r in await (await _db).rawQuery(_q(sql.selectNoteCounts, 'selectNoteCounts')))
+      r['take_id'] as String: _int(r['n']),
+  };
 
   @override
   Future<Take> addTake({
