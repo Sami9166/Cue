@@ -46,6 +46,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     for (final id in _pickedTakes) {
       final record = byId[id];
       if (record == null || _comparisonGroup(record) == null) continue;
+      if (ref.read(videoExistsProvider(record.take.mediaUri)).value == false) continue;
       if (selected.isNotEmpty && _comparisonGroup(record) != _comparisonGroup(selected.first)) continue;
       selected.add(record);
       if (selected.length == 2) break;
@@ -127,7 +128,9 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     final pickedRecords = _selectedRecords(takes);
     final picked = pickedRecords.map((record) => record.take.id).toList();
     final comparisonGroups = <(String?, String?), int>{};
+    // Takes whose video is gone don't count toward a comparison.
     for (final record in takes) {
+      if (ref.watch(videoExistsProvider(record.take.mediaUri)).value == false) continue;
       final group = _comparisonGroup(record);
       if (group != null) comparisonGroups.update(group, (count) => count + 1, ifAbsent: () => 1);
     }

@@ -90,6 +90,17 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
     final scene = script.scenes[i];
     final takeState = ref.watch(sceneTakesProvider(scene.id));
     final takes = takeState.value ?? const <TakeRecord>[];
+    // A video deleted meanwhile leaves the comparison.
+    final gone = {
+      for (final r in takes)
+        if (ref.watch(videoExistsProvider(r.take.mediaUri)).value == false)
+          r.take.id,
+    };
+    if (_picked.any(gone.contains)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _picked.removeWhere(gone.contains));
+      });
+    }
     final notice = asyncNotice(
       takeState,
       () => ref.invalidate(sceneTakesProvider(scene.id)),
@@ -126,7 +137,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
                       '${_picked.length}개 선택',
                       style: cue(13.5, color: CueColors.muted),
                     ),
-                  if (!_selecting && takes.length >= 2)
+                  if (!_selecting && takes.length - gone.length >= 2)
                     BarTextButton(
                       '비교하기',
                       onPressed: () => setState(() => _selecting = true),

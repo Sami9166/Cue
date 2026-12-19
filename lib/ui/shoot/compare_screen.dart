@@ -364,9 +364,6 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
         backgroundColor: CueColors.dark,
         appBar: CueBar(
           title: '테이크 비교',
-          sub: _error == null && a != null && b != null && p == null
-              ? '맞출 지점 찾기'
-              : null,
           dark: true,
           height: 52,
         ),
@@ -592,7 +589,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                 Expanded(
                   child: s.notes.isEmpty
                       ? Text(
-                          '시점 메모 없음',
+                          '메모 없음',
                           style: cue(12, color: const Color(0xFF7D8676)),
                         )
                       : ListView(
