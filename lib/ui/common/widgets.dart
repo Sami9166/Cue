@@ -1202,8 +1202,8 @@ Widget? asyncNotice(AsyncValue<Object?> v, VoidCallback retry) {
     padding: const EdgeInsets.symmetric(vertical: 30),
     child: Center(
       child: SizedBox(
-        width: 22,
-        height: 22,
+        width: 24,
+        height: 24,
         child: CircularProgressIndicator(strokeWidth: 2.4, color: CueColors.lime),
       ),
     ),
