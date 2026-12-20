@@ -20,24 +20,49 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
   bool _saving = false;
   bool _unassigned = false;
 
-  Future<void> _edit(ReadingState state, Paragraph p) async {
+  Script? _cachedScript;
+  final _names = <String, String>{};
+
+  // Resolve each scene just like the reader, even for script-wide edits.
+  void _loadCast(Script script) {
+    if (identical(_cachedScript, script)) return;
+    final starts = {for (final scene in script.scenes) scene.startParagraphId};
+    final lines = script.paragraphs;
+    _names.clear();
+    var start = 0;
+    for (var i = 1; i <= lines.length; i++) {
+      if (i == lines.length || starts.contains(lines[i].id)) {
+        _names.addAll(resolvedSpeakers(lines.sublist(start, i)));
+        start = i;
+      }
+    }
+    _cachedScript = script;
+  }
+
+  Future<void> _edit(
+    ReadingState state,
+    Paragraph p,
+    Map<String, String> sceneNames,
+  ) async {
     if (_saving) return;
-    final names = scriptSpeakers(state.script);
-    final name = names[p.id];
+    _loadCast(state.script);
+    final name = sceneNames[p.id];
     final same = <String>{
       p.id,
       if (name != null)
         for (final other in state.script.paragraphs)
-          if (other.speakerOverride == null && names[other.id] == name)
+          if (other.speakerOverride == null && _names[other.id] == name)
             other.id,
     };
+    final choices = sceneNames.values.toSet();
     final change = await showCueSheet<({String? role, bool all})>(
       context,
       (_) => _RoleSheet(
         line: p,
         name: name,
         count: same.length,
-        choices: names.values.toSet().toList(),
+        choices: choices.toList(),
+        otherRoles: _names.values.toSet().difference(choices),
       ),
     );
     if (!mounted || change == null) return;
@@ -49,9 +74,9 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
           .setSpeaker(ids, change.role);
       if (!mounted) return;
       refreshData(ref);
-      if (change.all) toast(context, '${ids.length}줄의 배역을 수정했어요.');
+      if (change.all) toast(context, '대사 ${ids.length}줄의 배역을 바꿨어요.');
     } catch (_) {
-      if (mounted) toast(context, '배역을 저장하지 못했어요. 다시 시도해 주세요.');
+      if (mounted) toast(context, '배역을 저장하지 못했어요.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -79,34 +104,27 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
-              child: Row(
-                children: [
-                  for (final flag in [false, true])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(flag ? '미지정 ${missing.length}' : '전체'),
-                        selected: flag == _unassigned,
-                        selectedColor: CueColors.green,
-                        showCheckmark: false,
-                        onSelected: (_) => setState(() => _unassigned = flag),
-                      ),
+            Row(
+              children: [
+                for (final flag in [false, true])
+                  Expanded(
+                    child: CueTab(
+                      flag ? '배역 없음 ${missing.length}' : '전체',
+                      selected: flag == _unassigned,
+                      onTap: () => setState(() => _unassigned = flag),
                     ),
-                  if (_saving)
-                    const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                ],
-              ),
+                  ),
+              ],
             ),
+            if (_saving)
+              LinearProgressIndicator(minHeight: 2, color: CueColors.deepGreen)
+            else
+              Divider(height: 2, color: CueColors.line),
             Expanded(
               child: lines.isEmpty
                   ? Center(
                       child: Text(
-                        '배역을 정하지 않은 대사가 없어요.',
+                        _unassigned ? '배역을 모두 정했어요.' : '이 씬에는 대사가 없어요.',
                         style: cue(14, color: CueColors.muted),
                       ),
                     )
@@ -118,13 +136,15 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
                           Divider(height: 1, color: CueColors.line),
                       itemBuilder: (_, i) {
                         final p = lines[i];
+                        final role = names[p.id];
+                        final start = role == null ? 0 : p.spokenFrom(role);
                         final label =
-                            names[p.id] ??
+                            role ??
                             (p.isDirection
                                 ? '지문'
                                 : p.isSpeakerLabel
-                                ? '이름 표기'
-                                : '미지정');
+                                ? '배역 이름'
+                                : '배역 없음');
                         return ListTile(
                           contentPadding: const EdgeInsets.symmetric(
                             vertical: 4,
@@ -134,18 +154,24 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
                             style: cue(
                               13,
                               weight: FontWeight.w600,
-                              color: p.speakerOverride == null
+                              color: role == null
                                   ? CueColors.muted
                                   : CueColors.deepGreen,
                             ),
                           ),
-                          subtitle: Text(p.text, style: cue(15, height: 1.5)),
+                          subtitle: Text(
+                            (start > 0 && start < p.text.length
+                                    ? p.text.substring(start)
+                                    : p.text)
+                                .trim(),
+                            style: cue(15, height: 1.5),
+                          ),
                           trailing: CueIcon(
                             'edit',
                             size: 17,
                             color: CueColors.muted,
                           ),
-                          onTap: _saving ? null : () => _edit(state, p),
+                          onTap: _saving ? null : () => _edit(state, p, names),
                         );
                       },
                     ),
@@ -162,20 +188,47 @@ class _RoleSheet extends StatefulWidget {
     required this.line,
     required this.name,
     required this.choices,
+    required this.otherRoles,
     required this.count,
   });
   final Paragraph line;
   final String? name;
   final List<String> choices;
+  final Set<String> otherRoles;
   final int count;
   @override
   State<_RoleSheet> createState() => _RoleSheetState();
 }
 
 class _RoleSheetState extends State<_RoleSheet> {
-  late final _input = TextEditingController(text: widget.name);
+  final _input = TextEditingController();
+  late String? _selected = widget.name ?? (widget.line.isDirection ? '' : null);
+  bool get _direction => !_typing && _selected == '';
   bool _all = false;
-  bool _direction = false;
+  bool _typing = false;
+
+  void _closeInput() {
+    _select(_selected);
+  }
+
+  void _select(String? role) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _selected = role;
+      _all = _typing = false;
+    });
+  }
+
+  Widget _chip(String label, bool selected, VoidCallback onTap) => ChoiceChip(
+    label: Text(label, style: cue(14)),
+    selected: selected,
+    showCheckmark: false,
+    selectedColor: CueColors.limeSoft,
+    backgroundColor: CueColors.surface,
+    side: BorderSide(color: CueColors.border),
+    shape: const StadiumBorder(),
+    onSelected: (_) => onTap(),
+  );
 
   @override
   void dispose() {
@@ -186,72 +239,123 @@ class _RoleSheetState extends State<_RoleSheet> {
   @override
   Widget build(BuildContext context) {
     final p = widget.line;
-    final name = _input.text.trim();
-    final canApply =
-        _direction || name.isNotEmpty && (name != widget.name || _all);
+    final name = _typing ? _input.text.trim() : (_selected ?? '');
+    final changed = name.isNotEmpty && name != widget.name;
+    final canApply = _direction
+        ? widget.name != null || !p.isDirection
+        : changed;
+    final canGroup = !_direction && changed && widget.count > 1;
+    final choices = ['', ...widget.choices];
+    final matches = _typing && name.isNotEmpty
+        ? widget.otherRoles
+              .where((role) => role.startsWith(name) && role != name)
+              .toList()
+        : const <String>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SheetTitle('배역 수정'),
+        const SheetTitle('배역 선택'),
         Text(
-          p.text,
+          p.text.trim(),
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
-          style: cue(14, color: CueColors.muted),
+          style: cue(15, height: 1.5),
         ),
-        const SizedBox(height: 12),
-        if (!_direction) ...[
-          TextField(
-            controller: _input,
-            decoration: cueInput(hint: '배역 이름'),
-            style: cue(16),
-            onChanged: (_) => setState(() {}),
-          ),
-          if (widget.choices.isNotEmpty)
-            SizedBox(
-              height: 54,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: widget.choices.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) {
-                  final role = widget.choices[i];
-                  return ChoiceChip(
-                    label: Text(role),
-                    selected: name == role,
-                    selectedColor: CueColors.green,
-                    onSelected: (_) => setState(() => _input.text = role),
-                  );
-                },
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 52,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: choices.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) {
+                    final role = choices[i];
+                    return _chip(
+                      role.isEmpty ? '지문' : role,
+                      !_typing && _selected == role,
+                      () => _select(role),
+                    );
+                  },
+                ),
               ),
             ),
-          if (widget.count > 1)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(
-                '대본 전체에서 ‘${widget.name}’ ${widget.count}줄 함께 수정',
-                style: cue(14),
+            const SizedBox(width: 8),
+            _chip('＋ 직접 입력', _typing, () {
+              if (_typing) {
+                _closeInput();
+                return;
+              }
+              setState(() {
+                _typing = true;
+                _all = false;
+                _input.clear();
+              });
+            }),
+          ],
+        ),
+        if (_typing) ...[
+          const SizedBox(height: 6),
+          TextField(
+            autofocus: true,
+            controller: _input,
+            decoration: cueInput(hint: '배역 이름').copyWith(
+              suffixIcon: IconButton(
+                tooltip: '직접 입력 닫기',
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: _closeInput,
               ),
-              value: _all,
-              onChanged: (v) => setState(() => _all = v!),
+            ),
+            style: cue(16),
+            onChanged: (_) => setState(() => _all = false),
+          ),
+          if (matches.isNotEmpty)
+            Row(
+              children: [
+                Text('다른 씬', style: cue(13, color: CueColors.muted)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        for (final role in matches)
+                          _chip(role, false, () {
+                            FocusScope.of(context).unfocus();
+                            setState(() {
+                              _input.text = role;
+                              _all = false;
+                            });
+                          }),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
         ],
-        if (!p.isDirection)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text('이 줄을 지문으로 처리', style: cue(14)),
-            value: _direction,
-            onChanged: (v) => setState(() {
-              _direction = v;
-              _all = false;
-            }),
+        if (canGroup)
+          CueCheck(
+            label: '대본 전체에서 ‘${widget.name}’ 대사 ${widget.count}줄 변경',
+            value: _all,
+            onChanged: (v) => setState(() => _all = v),
+          ),
+        if (_direction && p.picked)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              '지문으로 바꾸면 내 대사에서 빠져요.',
+              style: cue(13, color: CueColors.muted),
+            ),
           ),
         if (p.speakerOverride != null)
           TextButton(
             onPressed: () => Navigator.pop(context, (role: null, all: false)),
-            child: const Text('이 줄 자동 인식으로 되돌리기'),
+            child: const Text('자동 인식으로 되돌리기'),
           ),
         const SizedBox(height: 12),
         Row(
@@ -262,7 +366,7 @@ class _RoleSheetState extends State<_RoleSheet> {
             const SizedBox(width: 8),
             Expanded(
               child: CueButton.primary(
-                _all ? '${widget.count}줄 저장' : '저장',
+                _all ? '${widget.count}줄 변경' : '저장',
                 onPressed: !canApply
                     ? null
                     : () => Navigator.pop(context, (
