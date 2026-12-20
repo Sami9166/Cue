@@ -18,13 +18,20 @@ typedef Turn = ({String id, String name, String text, bool mine});
 List<Turn> rehearsalTurns(List<Paragraph> paragraphs, (int, int)? range) {
   final turns = <Turn>[];
   final speakers = resolvedSpeakers(paragraphs);
+  // Once lines carry names, an unnamed line is narration unless it is mine.
+  final named = speakers.length >= 2;
   for (var i = 0; i < paragraphs.length; i++) {
     final p = paragraphs[i];
-    if (p.isSpeakerLabel || p.isDirection) continue;
-    final name = speakers[p.id] ?? '상대역';
+    final speaker = speakers[p.id];
+    if (speaker == null &&
+        (p.isSpeakerLabel || p.isDirection || (named && !p.picked))) {
+      continue;
+    }
+    final name = speaker ?? '상대역';
     if (range != null && (i < range.$1 || i > range.$2)) continue;
+    // A line that only looks like a name ("종현아") is said in full.
     final text = p.text
-        .substring(p.dialogueStart)
+        .substring(p.isSpeakerLabel ? 0 : p.dialogueStart)
         .replaceAll(RegExp(r'\([^()]*\)'), ' ')
         .trim();
     if (text.isNotEmpty) {

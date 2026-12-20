@@ -1,8 +1,10 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:pdfrx/pdfrx.dart';
 
 import 'extractor.dart';
+import 'layout.dart';
 import 'paragraphs.dart';
 
 const maxPdfPages = 1000;
@@ -36,14 +38,67 @@ class PdfExtractor implements TextExtractor {
     }
     try {
       if (doc.pages.length > maxPdfPages) throw const ExtractionException(ExtractionFailure.tooLarge);
-      final pages = <String>[];
+      final pages = <List<Row>>[];
       for (final page in doc.pages) {
-        pages.add(await page.loadSearchText(ensureLoaded: true) ?? '');
+        final raw = await (page.isLoaded ? page : await page.ensureLoaded()).loadText();
+        if (looksScanned(raw?.fullText ?? '')) throw const ExtractionException(ExtractionFailure.scannedPdf);
+        pages.add(pdfRows(raw!, page.width, page.height));
       }
-      if (pages.any(looksScanned)) throw const ExtractionException(ExtractionFailure.scannedPdf);
-      return split == null ? splitParagraphs(pages) : await split!(pages);
+      final text = laidOutPages(pages);
+      return split == null ? splitParagraphs(text) : await split!(text);
     } finally {
       await doc.dispose();
     }
   }
+}
+
+/// The rows of a page's text layer, read from each character's box: a new
+/// row starts where the baseline moves or the pen jumps back.
+List<Row> pdfRows(PdfPageRawText raw, double width, double height) {
+  final t = raw.fullText;
+  final rows = <Row>[];
+  var runs = <Run>[];
+  var text = StringBuffer();
+  var runLeft = 0.0, top = 0.0, tall = 0.0;
+  PdfRect? prev;
+  var prevAt = -1;
+  void endRun() {
+    runs.add((text: text.toString(), left: runLeft / width, right: prev!.right / width));
+    text = StringBuffer();
+  }
+
+  for (var j = 0; j < t.length; j++) {
+    if (t[j].trim().isEmpty) continue;
+    final c = raw.charRects[j];
+    final p = prev;
+    if (p == null) {
+      runLeft = c.left;
+      top = c.top;
+    } else {
+      final between = t.substring(prevAt + 1, j);
+      final h = math.max(p.height, c.height);
+      if ((c.bottom - p.bottom).abs() >= h * .5 || c.left <= p.left - h) {
+        endRun();
+        rows.add(Row(sortedRuns(runs), (height - top) / width, tall / width, spaceAfter: between.contains(' ')));
+        runs = [];
+        tall = 0;
+        runLeft = c.left;
+        top = c.top;
+      } else if (c.left - p.right > h * 1.5) {
+        endRun();
+        runLeft = c.left;
+      } else if (between.isNotEmpty) {
+        text.write(' ');
+      }
+    }
+    text.write(t[j]);
+    tall = math.max(tall, c.height);
+    prev = c;
+    prevAt = j;
+  }
+  if (prev != null) {
+    endRun();
+    rows.add(Row(sortedRuns(runs), (height - top) / width, tall / width));
+  }
+  return sortedRows(rows);
 }

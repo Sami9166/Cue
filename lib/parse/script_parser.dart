@@ -44,24 +44,26 @@ class ParseResult {
   final Set<int> noise; // paragraph indexes to drop
 }
 
-const _name = r"(?:[가-힣]{1,5}[0-9A-Z]{0,2}(?: [가-힣A-Z0-9]{1,3})?|[A-Z][A-Z0-9.'\-]*(?: [A-Z][A-Z0-9.'\-]*){0,2})";
+const _name = r"(?:(?:[A-Z]{1,4})?[가-힣]{1,5}[0-9A-Z]{0,2}(?: [가-힣A-Z0-9]{1,3})?|[A-Z][A-Z0-9.'\-]*(?: [A-Z][A-Z0-9.'\-]*){0,2})";
 const _mod = r'(?:\s*\([^)]{1,12}\))?';
 
 final _colon = RegExp('^($_name)($_mod)\\s*[:：]');
 final _bracket = RegExp('^[\\[【「]\\s*($_name)\\s*[\\]】」]');
-final _tab = RegExp('^($_name)($_mod)\\t');
+final _tab = RegExp('^($_name)($_mod) *\\t');
 final _markSpace = RegExp('^($_name)(\\s*\\((?:E|F|N|Na|NA|V\\.?O\\.?|O\\.?S\\.?|O\\.?C\\.?|INS|속으로|전화|소리|목소리|화면)\\))\\s+\\S');
 final _spaces = RegExp('^($_name)($_mod) {2,}\\S');
 final _alone = RegExp('^($_name)($_mod)\$');
 final _weak = RegExp(r'^([가-힣]{2,4}) \S');
+// "CUT TO" as a scan reads it: "CUT T0", "CUT TQ".
+final _transition = RegExp(r'^(?:CUT|FADE|DISSOLVE) ');
 
 final _castHeading = RegExp(r'^(등장\s*인물|인물|CAST|Cast|등장인물\s*:)$');
 
 const _stop = {
-  '지문', '씬', '신', '인서트', 'INS', '몽타주', '회상', '플래시백', '플래시컷', '사이', '침묵', '암전', '무대', '효과', '음악',
+  '지문', '씬', '신', '프롤로그', '에필로그', '인서트', 'INS', '몽타주', '회상', '플래시백', '플래시컷', '사이', '침묵', '암전', '무대', '효과', '음악',
   '자막', '소리', '전화', '문자', '화면', '컷', '장소', '시간', '배경', '등장인물', '인물', '나레이션', '계속', '끝', '일동',
   '그리고', '그때', '그러자', '다시', '갑자기', '잠시', '한편', '이윽고', '순간', '모두', '같은', '다음',
-  'CUT', 'CUT TO', 'FADE', 'FADE IN', 'FADE OUT', 'DISSOLVE', 'IN', 'OUT', 'NA', 'NAR', 'E', 'F', 'N', 'END', 'THE END',
+  'CUT', 'CUT TO', 'CUT IN', 'CUT BACK', 'INSERT', 'MONTAGE', 'FADE', 'FADE IN', 'FADE OUT', 'DISSOLVE', 'IN', 'OUT', 'NA', 'NAR', 'E', 'F', 'N', 'END', 'THE END',
   'CONTINUOUS', 'TITLE', 'SUPER', 'INT', 'EXT', 'V.O.', 'O.S.',
 };
 // "이름 대사" with one space is weak; skip words that end like Korean verbs or particles.
@@ -82,39 +84,84 @@ final _styles = [
   _Style('씬', RegExp(r'^(?:씬|신|[Ss]cene)\s*\d+(?:-\d+)?\s*[.):/]?\s*(.*)$')),
   _Style('막장', RegExp(r'^((?:제\s*)?\d+\s*(?:막|장)(?:\s*(?:제\s*)?\d+\s*장)?)\s*$')),
   _Style('INT', RegExp(r'^(?:INT|EXT|INT\./EXT|I/E)\.?\s+(.*)$')),
-  _Style('1.', RegExp(r'^\d+(?:-\d+)?\s*[.)]\s+(.+)$'), numbered: true),
-  // No number at all (bold headings lose their style as text): "거실 (밤)", "카페 - 낮".
-  _Style('장소(시간)', RegExp(r'^([^:：\[\]()]{1,20}?\s*(?:\((?:낮|밤|아침|저녁|새벽|오전|오후|D|N)\)|[-–]\s*(?:낮|밤|아침|저녁|새벽|오전|오후|DAY|NIGHT)))$')),
+  _Style('1.', RegExp(r'^\d+(?:-\d+)?\s*[.)]\s*(.+)$'), numbered: true),
+  // No number at all (bold headings lose their style as text): "거실 (밤)",
+  // "카페 - 낮", "놀이터  [낮]", "편의점, 내부- 실내/밤".
+  _Style('장소(시간)', RegExp(r'^([^:：\[\]()]{1,30}?\s*(?:\((?:낮|밤|아침|저녁|새벽|오전|오후|D|N)\)|\[(?:낮|밤|아침|저녁|새벽|오전|오후)\]|[-–]\s*(?:(?:실내외|실내|실외)\s*/\s*)?(?:낮|밤|아침|저녁|새벽|오전|오후|DAY|NIGHT)))$')),
 ];
 
-final _placeTime = RegExp(r'(/|\s-\s|\((?:낮|밤|아침|저녁|새벽|오전|오후|D|N|실내|실외)\)|\b(?:낮|밤|아침|저녁|새벽|오전|오후)\b|DAY|NIGHT)');
+// Korean has no \b word boundary in Dart, so a lone time word is matched between separators.
+final _placeTime = RegExp(r'(/|\s-\s|\((?:낮|밤|아침|저녁|새벽|오전|오후|D|N|실내|실외)\)|(?:^|[\s.,])(?:낮|밤|아침|저녁|새벽|오전|오후|실내|실외)(?:$|[\s.,])|DAY|NIGHT)');
 
 String _sceneName(String rest, String whole) {
-  final n = rest.replaceAll(RegExp(r'\s*/\s*'), ', ').replaceAll(RegExp(r'\.$'), '').trim();
+  final n = rest
+      .replaceFirst(RegExp(r'^(?:INT|EXT|INT\./EXT|I/E)\.\s*'), '')
+      .replaceAll(RegExp(r'\s*/\s*'), ', ')
+      .replaceAll(RegExp(r'\.$'), '')
+      .trim();
   return n.isEmpty ? whole.trim() : n;
 }
 
+final _numbered = RegExp(r'^(\d+)(?:-\d+)?\s*[.)]\s*(.*)$');
+
+// A numbered heading without a place or time ("47. 몽타주", "114.에필로그")
+// still counts when its number is the one missing from the sequence.
+List<SceneCandidate> _fillNumberGaps(List<String> t, Set<int> skip, List<SceneCandidate> found) {
+  int no(int i) => int.parse(_numbered.firstMatch(t[i])!.group(1)!);
+  final out = <SceneCandidate>[];
+  var k = 0;
+  int? prev;
+  for (var i = 0; i < t.length; i++) {
+    if (k < found.length && found[k].index == i) {
+      out.add(found[k++]);
+      prev = no(i);
+      continue;
+    }
+    if (skip.contains(i) || t[i].length > 40 || t[i].trimRight().endsWith('다.')) continue;
+    final m = _numbered.firstMatch(t[i]);
+    if (m == null) continue;
+    final n = int.parse(m.group(1)!);
+    final next = k < found.length ? no(found[k].index) : null;
+    if (n <= (prev ?? 0) || (next == null ? n > (prev ?? 0) + 2 : n >= next)) continue;
+    out.add(SceneCandidate(i, _sceneName(m.group(2)!, t[i]), found.first.style));
+    prev = n;
+  }
+  return out;
+}
+
 List<SceneCandidate> _scenes(List<String> t, Set<int> skip) {
-  for (final style in _styles) {
+  List<SceneCandidate>? match(_Style style) {
     final found = <SceneCandidate>[];
     var lastNo = -1;
-    var increasing = true;
+    var drops = 0;
     for (var i = 0; i < t.length; i++) {
       if (skip.contains(i)) continue;
       final m = style.re.firstMatch(t[i]);
       if (m == null) continue;
       if (style.numbered) {
-        // "1. 장소 / 낮": short, names a place or time, numbers go up.
+        // "1. 장소 / 낮": short, names a place or time, numbers go up
+        // (an epilogue may start again from 1).
         if (t[i].length > 40 || !_placeTime.hasMatch(t[i])) continue;
         final no = int.parse(RegExp(r'^\d+').firstMatch(t[i])!.group(0)!);
-        if (no <= lastNo) increasing = false;
+        if (no <= lastNo) drops++;
         lastNo = no;
       }
       found.add(SceneCandidate(i, _sceneName(m.group(1) ?? '', t[i]), style.id));
     }
-    if (found.isEmpty) continue;
-    if (style.numbered && (found.length < 2 || !increasing)) continue;
-    return found;
+    if (found.isEmpty) return null;
+    if (style.numbered && (found.length < 2 || drops * 10 > found.length)) return null;
+    return style.numbered ? _fillNumberGaps(t, skip, found) : found;
+  }
+
+  for (final style in _styles) {
+    final found = match(style);
+    if (found == null) continue;
+    if (!style.numbered) return found;
+    // HWP auto-numbering drops out of the text, so numbered headings can be
+    // followed by plain "장소- 실내/밤" ones in the same script.
+    final seen = {for (final s in found) s.index};
+    return [...found, ...?match(_styles.last)?.where((s) => !seen.contains(s.index))]
+      ..sort((a, b) => a.index.compareTo(b.index));
   }
   return const [];
 }
@@ -130,8 +177,12 @@ Set<int> _noise(List<String> t) {
     if (t[i].length <= 30) (seen[t[i]] ??= []).add(i);
   }
   // A short line repeated three times or more with nothing like a speaker mark is a running header.
+  // A place the story comes back to repeats its heading too.
   for (final e in seen.entries) {
-    if (e.value.length >= 3 && !_colon.hasMatch(e.key) && !_alone.hasMatch(e.key) && !_bracket.hasMatch(e.key)) out.addAll(e.value);
+    if (e.value.length >= 3 && !_colon.hasMatch(e.key) && !_alone.hasMatch(e.key) && !_bracket.hasMatch(e.key) &&
+        !_styles.any((s) => !s.numbered && s.re.hasMatch(e.key))) {
+      out.addAll(e.value);
+    }
   }
   return out;
 }
@@ -231,23 +282,33 @@ ParseResult parseScript(List<String> paragraphs) {
 /// "수아(F)", or a name alone on its line. [end] is where the speech starts
 /// (the whole length for a name alone).
 class SpeakerMark {
-  const SpeakerMark(this.name, this.end);
+  const SpeakerMark(this.name, this.end, this.kind);
   final String name;
   final int end;
+  final MarkKind kind;
 }
+
+/// How a name is set off: `민호:` or `[민호]`, `민호<tab>`, `민호  대사`, or alone.
+enum MarkKind { colon, tab, spaces, alone }
 
 SpeakerMark? speakerMark(String text) {
   final lead = text.length - text.trimLeft().length;
   final t = text.trimLeft();
   int skip(int at) => at + (t.length - at - t.substring(at).trimLeft().length);
   RegExpMatch? m;
-  if ((m = _colon.firstMatch(t)) != null || (m = _bracket.firstMatch(t)) != null || (m = _tab.firstMatch(t)) != null) {
-    return SpeakerMark(m!.group(1)!, lead + skip(m.end));
+  if ((m = _colon.firstMatch(t)) != null || (m = _bracket.firstMatch(t)) != null) {
+    return SpeakerMark(m!.group(1)!, lead + skip(m.end), MarkKind.colon);
   }
+  if ((m = _tab.firstMatch(t)) != null) return SpeakerMark(m!.group(1)!, lead + skip(m.end), MarkKind.tab);
   if ((m = _markSpace.firstMatch(t)) != null || (m = _spaces.firstMatch(t)) != null) {
-    return SpeakerMark(m!.group(1)!, lead + skip(m.end - 1));
+    return SpeakerMark(m!.group(1)!, lead + skip(m.end - 1), MarkKind.spaces);
   }
-  if ((m = _alone.firstMatch(t.trimRight())) != null && t.length <= 16 && !_stop.contains(m!.group(1))) return SpeakerMark(m.group(1)!, text.length);
+  if ((m = _alone.firstMatch(t.trimRight())) != null &&
+      t.length <= 16 &&
+      !_stop.contains(m!.group(1)!.replaceAll(RegExp(r'\.$'), '')) &&
+      !_transition.hasMatch(m.group(1)!)) {
+    return SpeakerMark(m.group(1)!, text.length, MarkKind.alone);
+  }
   return null;
 }
 
@@ -256,7 +317,8 @@ bool readsAsDirection(String text) {
   final t = text.trim();
   if (t.startsWith('(') && t.endsWith(')')) return true;
   if (_styles.any((s) => !s.numbered && s.re.hasMatch(t))) return true;
-  return speakerMark(text) == null && RegExp(r'다\.?$').hasMatch(t);
+  // A tab-led line sits in the dialogue column (extract/layout.dart).
+  return speakerMark(text) == null && !text.startsWith('\t') && RegExp(r'다\.?$').hasMatch(t);
 }
 
 /// Indexes of [name]'s lines: paragraphs marked with the name ("지아:",

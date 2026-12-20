@@ -24,8 +24,10 @@ import 'reading_controller.dart';
 import 'sheets.dart';
 import 'speaker_editor.dart';
 
-bool _canPick(Paragraph p) =>
-    !p.isDirection && !p.isSpeakerLabel;
+// [spoken] is the scene's resolved speakers: wrapped dialogue can read like
+// narration.
+bool _canPick(Paragraph p, Map<String, String> spoken) =>
+    spoken.containsKey(p.id) || (!p.isSpeakerLabel && !p.isDirection);
 
 /// Reading a scene, with manual own-line picks and temporary focused practice.
 class ReadingScreen extends ConsumerStatefulWidget {
@@ -405,9 +407,21 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
 
   bool _picked(Paragraph p) => _preview[p.id] ?? p.picked;
 
+  (Script, String)? _spokenKey;
+  Map<String, String> _spoken = const {};
+  Map<String, String> _speakers(ReadingState s) {
+    final key = (s.script, s.scene.id);
+    if (key != _spokenKey) {
+      _spokenKey = key;
+      _spoken = resolvedSpeakers(s.paragraphs);
+    }
+    return _spoken;
+  }
+
   int? _indexAt(List<Paragraph> paras, Offset global) {
+    final spoken = resolvedSpeakers(paras);
     for (var k = 0; k < paras.length; k++) {
-      if (!_canPick(paras[k])) continue;
+      if (!_canPick(paras[k], spoken)) continue;
       final box =
           _keys[paras[k].id]?.currentContext?.findRenderObject() as RenderBox?;
       if (box == null || !box.hasSize) continue;
@@ -422,10 +436,11 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
     final to = _indexAt(paras, global);
     if (from == null || to == null) return;
     final (a, b) = from <= to ? (from, to) : (to, from);
+    final spoken = resolvedSpeakers(paras);
     setState(
       () => _preview = {
         for (var k = a; k <= b; k++)
-          if (_canPick(paras[k])) paras[k].id: _dragValue,
+          if (_canPick(paras[k], spoken)) paras[k].id: _dragValue,
       },
     );
   }
@@ -548,7 +563,10 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
 
   Future<void> _practice(ReadingState s) async {
     _stopVoice();
-    final count = s.paragraphs.where((p) => p.picked && _canPick(p)).length;
+    final spoken = _speakers(s);
+    final count = s.paragraphs
+        .where((p) => p.picked && _canPick(p, spoken))
+        .length;
     if (count == 0) return _beginPick();
     await showCueSheet<void>(
       context,
@@ -765,6 +783,8 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       key: _keys.putIfAbsent(p.id, GlobalKey.new),
       paragraph: p,
       state: markedState,
+      spoken: _canPick(p, _speakers(s)) || p.isSpeakerLabel,
+      label: p.isSpeakerLabel && !_speakers(s).containsKey(p.id),
       picked: _picked(p),
       picking: _picking,
       choosingRange: _choosingRange,
@@ -936,18 +956,19 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
     final tablet = MediaQuery.sizeOf(context).width >= 700;
     final i = s.sceneIndex;
     final paras = s.paragraphs;
-    final pickable = paras.where(_canPick).toList();
+    final spoken = _speakers(s);
+    final pickable = paras.where((p) => _canPick(p, spoken)).toList();
     final count = pickable.where(_picked).length;
     final allPicked = pickable.isNotEmpty && pickable.every(_picked);
     final texts = [for (final p in paras) p.text];
     final groups = <(String, List<Paragraph>)>[];
     if (_picking) {
-      final roles = resolvedSpeakers(paras);
+      final roles = Map.of(spoken);
       // Keep the existing plain-space heuristic for unassigned lines.
       for (final name in speakerNames(texts)) {
         for (final k in linesOf(texts, name)) {
           final p = paras[k];
-          if (_canPick(p)) roles.putIfAbsent(p.id, () => name);
+          if (_canPick(p, spoken)) roles.putIfAbsent(p.id, () => name);
         }
       }
       final byName = <String, List<Paragraph>>{};
@@ -1366,6 +1387,8 @@ class _Para extends StatelessWidget {
     super.key,
     required this.paragraph,
     required this.state,
+    required this.spoken,
+    required this.label,
     required this.picked,
     required this.picking,
     required this.choosingRange,
@@ -1382,7 +1405,8 @@ class _Para extends StatelessWidget {
   });
   final Paragraph paragraph;
   final ReadingState state;
-  final bool picked, picking, choosingRange, rangeSelected;
+  // [label]: a name over dialogue. A line that only looks like one is spoken.
+  final bool spoken, label, picked, picking, choosingRange, rangeSelected;
   final ReaderTool? tool;
   final double fontSize, lineSpacing;
   final VoidCallback onRangePick, onPick, onReveal;
@@ -1393,8 +1417,8 @@ class _Para extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = paragraph;
     final s = state;
-    final direction = p.isDirection;
-    final split = p.dialogueStart;
+    final direction = !spoken;
+    final split = p.isSpeakerLabel && !label ? 0 : p.dialogueStart;
     final base = cue(
       direction ? fontSize - 1.5 : fontSize,
       color: direction ? CueColors.muted : CueColors.ink,
@@ -1413,7 +1437,7 @@ class _Para extends StatelessWidget {
     Widget text;
     if (picking || choosingRange) {
       text = Text.rich(span);
-      if (_canPick(p)) {
+      if (spoken && !label) {
         text = GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: choosingRange ? onRangePick : onPick,
