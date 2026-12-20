@@ -292,14 +292,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
             trailing: voice == null
                 ? const _Value('')
                 : voice == 0
-          _Row(
-            title: '휴지통',
-            trailing: const CueIcon('arrow', size: 12),
-            onTap: () async {
-              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TrashScreen()));
-              if (mounted) _load();
-            },
-          ),
                 ? const _Value('받지 않음')
                 : Row(
                     mainAxisSize: MainAxisSize.min,
@@ -314,6 +306,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                   ),
           ),
           _Row(title: '대본과 메모', trailing: _Value(_dataBytes == null ? '' : _size(_dataBytes!))),
+          _Row(
+            title: '휴지통',
+            trailing: const CueIcon('arrow', size: 12),
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TrashScreen()));
+              if (mounted) _load();
+            },
+          ),
           const _Section('앱 정보'),
           _Row(
             title: '오픈소스 라이선스',

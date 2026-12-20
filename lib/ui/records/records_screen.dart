@@ -156,6 +156,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     return PopScope(
       canPop: !_selectingTakes && !deleting,
       onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && deleting) cancelDelete();
         if (!didPop && _selectingTakes) setState(_cancelComparison);
       },
       child: Scaffold(
@@ -168,7 +169,6 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                     kind: CueButtonKind.primary,
                     onPressed: picked.length == 2
                         ? () async {
-        if (!didPop && deleting) cancelDelete();
                             final current = _selectedRecords(ref.read(takeRecordsProvider).value ?? const <TakeRecord>[]);
                             if (current.length != 2) return;
                             final gone = [
@@ -420,6 +420,7 @@ class _VideoNoteRow extends StatelessWidget {
 class _TakeRow extends ConsumerWidget {
   const _TakeRow(this.t, {required this.deleting, this.selecting = false, this.selected = false, this.enabled = true, this.onSelect, this.onLongPress});
   final TakeRecord t;
+  final bool deleting;
   final bool selecting;
   final bool selected;
   final bool enabled;
@@ -434,7 +435,6 @@ class _TakeRow extends ConsumerWidget {
     child: Container(
       padding: const EdgeInsets.symmetric(vertical: 13),
       decoration: BoxDecoration(
-  final bool deleting;
         border: Border(bottom: BorderSide(color: CueColors.line)),
       ),
       child: Row(
