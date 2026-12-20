@@ -19,7 +19,7 @@ enum DialogueDisplay {
 }
 
 class Paragraph {
-  const Paragraph({required this.id, required this.seq, required this.text, this.picked = false});
+  const Paragraph({required this.id, required this.seq, required this.text, this.picked = false, this.speakerOverride});
 
   final String id;
   final int seq;
@@ -27,11 +27,14 @@ class Paragraph {
   /// Original text, never edited after import.
   final String text;
 
+  /// null uses detection, an empty string marks a direction, otherwise a role.
+  final String? speakerOverride;
+
   /// Picked as a line to practice in its scene: underlined while reading,
   /// hidden by "대사 가리기", and the default lines of the next take.
   final bool picked;
 
-  Paragraph copyWith({bool? picked}) => Paragraph(id: id, seq: seq, text: text, picked: picked ?? this.picked);
+  Paragraph copyWith({bool? picked}) => Paragraph(id: id, seq: seq, text: text, picked: picked ?? this.picked, speakerOverride: speakerOverride);
 }
 
 class Scene {

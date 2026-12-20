@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/theme.dart';
 import '../../domain/script.dart';
-import '../../parse/script_parser.dart';
+import '../../parse/roles.dart';
 import '../common/widgets.dart';
 import 'voice_pack.dart';
 
@@ -17,20 +17,14 @@ typedef Turn = ({String id, String name, String text, bool mine});
 
 List<Turn> rehearsalTurns(List<Paragraph> paragraphs, (int, int)? range) {
   final turns = <Turn>[];
-  String? pendingName;
+  final speakers = resolvedSpeakers(paragraphs);
   for (var i = 0; i < paragraphs.length; i++) {
     final p = paragraphs[i];
-    final mark = speakerMark(p.text);
-    if (mark != null && mark.end == p.text.length) {
-      pendingName = mark.name;
-      continue;
-    }
-    if (readsAsDirection(p.text)) continue;
-    final name = mark?.name ?? pendingName ?? '상대역';
-    pendingName = null;
+    if (p.isSpeakerLabel || p.isDirection) continue;
+    final name = speakers[p.id] ?? '상대역';
     if (range != null && (i < range.$1 || i > range.$2)) continue;
     final text = p.text
-        .substring(mark?.end ?? 0)
+        .substring(p.dialogueStart)
         .replaceAll(RegExp(r'\([^()]*\)'), ' ')
         .trim();
     if (text.isNotEmpty) {

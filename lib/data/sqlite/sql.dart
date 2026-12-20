@@ -40,7 +40,7 @@
 // ── Schema ──────────────────────────────────────────────────────────────────
 
 /// Bump this when tables change, and add the steps to [migrations].
-const schemaVersion = 7;
+const schemaVersion = 8;
 
 /// Run in order on a brand-new database (CREATE TABLE, CREATE INDEX, ...).
 const createTables = <String>[
@@ -65,7 +65,8 @@ const createTables = <String>[
         script_id TEXT NOT NULL REFERENCES scripts(id) ON DELETE CASCADE,
         seq INTEGER NOT NULL,
         text TEXT NOT NULL,
-        picked INTEGER NOT NULL DEFAULT 0
+        picked INTEGER NOT NULL DEFAULT 0,
+        speaker_override TEXT
     )
     ''',
   '''
@@ -245,6 +246,7 @@ const migrations = <int, List<String>>{
     // Old IDs don't distinguish Cue copies from phone originals.
     'DELETE FROM pending_phone_deletes',
   ],
+  7: ['ALTER TABLE paragraphs ADD COLUMN speaker_override TEXT'],
 };
 
 // ── Scripts ─────────────────────────────────────────────────────────────────
@@ -311,9 +313,9 @@ const selectScript = '''
     ''';
 
 /// Params: script_id
-/// Columns: id, seq, text, picked   — ordered by seq
+/// Columns: id, seq, text, picked, speaker_override   — ordered by seq
 const selectParagraphs = '''
-        SELECT id, seq, text, picked
+        SELECT id, seq, text, picked, speaker_override
         FROM paragraphs
         WHERE script_id = ?
         ORDER BY seq

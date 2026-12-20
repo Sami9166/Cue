@@ -10,8 +10,7 @@
 //     once, or only as "이름 대사" with a plain space → possible (left
 //     unticked for the person to decide).
 //   • Noise: page numbers and running headers from PDFs.
-// Who says each line is decided later by assignSpeakers, using only the names
-// the person ticked.
+// roles.dart resolves speakers and applies the reader's corrections.
 
 class SceneCandidate {
   const SceneCandidate(this.index, this.name, this.style);
@@ -226,7 +225,7 @@ ParseResult parseScript(List<String> paragraphs) {
   return ParseResult(scenes: scenes, cast: _cast(t, skip, front), noise: noise);
 }
 
-// ── Reading helpers (no stored roles: everything comes from the line itself) ─
+// ── Speaker marks in the original text ─
 
 /// A speaker mark at the start of a paragraph: "민호:", "[유나]", "지훈<tab>",
 /// "수아(F)", or a name alone on its line. [end] is where the speech starts

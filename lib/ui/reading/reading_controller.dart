@@ -4,7 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../data/providers.dart';
 import '../../domain/annotation.dart';
 import '../../domain/script.dart';
-import '../../parse/script_parser.dart';
+import '../../parse/roles.dart';
 
 class ReadingState {
   const ReadingState({
@@ -36,9 +36,9 @@ class ReadingState {
     if (!p.picked ||
         revealed.contains(p.id) ||
         displayMode == DialogueDisplay.visible ||
-        readsAsDirection(text))
+        p.isDirection)
       return text.length;
-    final split = speakerMark(text)?.end ?? 0;
+    final split = p.dialogueStart;
     if (split == text.length || displayMode == DialogueDisplay.hidden)
       return split;
     final firstWord = RegExp(r'\S+').firstMatch(text.substring(split));
@@ -181,6 +181,12 @@ class ReadingController extends AsyncNotifier<ReadingState> {
     final script = await _reload();
     _emit(_s.copyWith(script: script));
   }
+
+  Future<void> setSpeaker(Set<String> ids, String? speaker) => _mutate(() async {
+    await ref.read(scriptRepositoryProvider).setSpeaker(scriptId, ids, speaker);
+    final script = await _reload();
+    _emit(_s.copyWith(script: script, revealed: _s.revealed.difference(ids)));
+  }, history: false);
 
   /// Paragraph id → picked. Unchanged entries are skipped.
   Future<void> setPicked(Map<String, bool> changes) async {

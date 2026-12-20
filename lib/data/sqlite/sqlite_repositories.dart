@@ -81,6 +81,7 @@ class SqliteScriptRepository implements ScriptRepository {
             seq: _int(r['seq']),
             text: r['text'] as String,
             picked: _bool(r['picked']),
+            speakerOverride: r['speaker_override'] as String?,
           ),
       ],
       scenes: [
@@ -310,6 +311,26 @@ class SqliteScriptRepository implements ScriptRepository {
         ]),
       );
       await batch.commit(noResult: true);
+    });
+  }
+
+  @override
+  Future<void> setSpeaker(String scriptId, Set<String> ids, String? speaker) async {
+    if (ids.isEmpty) return;
+    await (await _db).transaction((txn) async {
+      final batch = txn.batch();
+      for (final id in ids) {
+        batch.update(
+          'paragraphs',
+          {'speaker_override': speaker, if (speaker == '') 'picked': 0},
+          where: 'script_id = ? AND id = ?',
+          whereArgs: [scriptId, id],
+        );
+      }
+      final counts = await batch.commit();
+      if (counts.any((count) => count != 1)) {
+        throw const RepositoryException('수정할 대사를 찾을 수 없어요.');
+      }
     });
   }
 

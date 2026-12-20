@@ -23,7 +23,7 @@ class MemoRecord {
   /// The speaker mark of the memo's paragraph ("지아"), or ''.
   String get speakerName {
     final p = script.paragraphs.where((p) => p.id == memo.paragraphId).firstOrNull;
-    return p == null ? '' : speakerMark(p.text)?.name ?? '';
+    return p == null ? '' : p.speakerOverride ?? speakerMark(p.text)?.name ?? '';
   }
 }
 

@@ -9,6 +9,7 @@ import '../../app/theme.dart';
 import '../../data/queries.dart';
 import '../../domain/annotation.dart';
 import '../../domain/script.dart';
+import '../../parse/roles.dart';
 import '../../parse/script_parser.dart';
 import '../common/coach_marks.dart';
 import '../common/widgets.dart';
@@ -21,9 +22,10 @@ import 'voice_pack.dart';
 import 'paragraph_spans.dart';
 import 'reading_controller.dart';
 import 'sheets.dart';
+import 'speaker_editor.dart';
 
 bool _canPick(Paragraph p) =>
-    !readsAsDirection(p.text) && speakerMark(p.text)?.end != p.text.length;
+    !p.isDirection && !p.isSpeakerLabel;
 
 /// Reading a scene, with manual own-line picks and temporary focused practice.
 class ReadingScreen extends ConsumerStatefulWidget {
@@ -621,6 +623,17 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           },
         ),
         SheetOption(
+          '배역 수정',
+          icon: 'edit',
+          onTap: () {
+            Navigator.pop(c);
+            _stopVoice();
+            Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => SpeakerEditor(scriptId: widget.scriptId),
+            ));
+          },
+        ),
+        SheetOption(
           '음성 설정',
           icon: 'microphone',
           last: true,
@@ -781,6 +794,21 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       onErase: (ink) => _save(() => _ctrl.deleteInk(ink.id)),
       child: child,
     );
+    if (p.speakerOverride case final String role) {
+      child = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              role.isEmpty ? '지문' : '배역  $role',
+              style: cue(12, color: CueColors.deepGreen, weight: FontWeight.w600),
+            ),
+          ),
+          child,
+        ],
+      );
+    }
     child = ColoredBox(
       color: _voice.current == p.id ? CueColors.green : Colors.transparent,
       child: child,
@@ -907,16 +935,26 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
     final count = pickable.where(_picked).length;
     final allPicked = pickable.isNotEmpty && pickable.every(_picked);
     final texts = [for (final p in paras) p.text];
-    final groups = <(String, List<Paragraph>)>[
-      for (final name in _picking ? speakerNames(texts) : const <String>[])
-        (
-          name,
-          [
-            for (final k in linesOf(texts, name))
-              if (_canPick(paras[k])) paras[k],
-          ],
-        ),
-    ]..removeWhere((group) => group.$2.length < 2);
+    final groups = <(String, List<Paragraph>)>[];
+    if (_picking) {
+      final roles = resolvedSpeakers(paras);
+      // Keep the existing plain-space heuristic for unassigned lines.
+      for (final name in speakerNames(texts)) {
+        for (final k in linesOf(texts, name)) {
+          final p = paras[k];
+          if (_canPick(p)) roles.putIfAbsent(p.id, () => name);
+        }
+      }
+      final byName = <String, List<Paragraph>>{};
+      for (final p in paras) {
+        final name = roles[p.id];
+        if (name != null) (byName[name] ??= []).add(p);
+      }
+      for (final e in byName.entries) {
+        if (e.value.length >= 2) groups.add((e.key, e.value));
+      }
+      groups.sort((a, b) => b.$2.length.compareTo(a.$2.length));
+    }
     void toScenes() => context.canPop()
         ? context.pop()
         : context.go('/script/${widget.scriptId}');
@@ -1350,8 +1388,8 @@ class _Para extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = paragraph;
     final s = state;
-    final direction = readsAsDirection(p.text);
-    final split = speakerMark(p.text)?.end ?? 0;
+    final direction = p.isDirection;
+    final split = p.dialogueStart;
     final base = cue(
       direction ? fontSize - 1.5 : fontSize,
       color: direction ? CueColors.muted : CueColors.ink,

@@ -60,6 +60,9 @@ abstract interface class ScriptRepository {
   /// Picks or unpicks paragraphs as lines to practice: paragraph id → picked.
   Future<void> setPicked(String scriptId, Map<String, bool> changes);
 
+  /// Apply a role to the selected paragraphs, or null to restore detection.
+  Future<void> setSpeaker(String scriptId, Set<String> ids, String? speaker);
+
   Future<void> setToggles(
     String scriptId, {
     DialogueDisplay? display,
