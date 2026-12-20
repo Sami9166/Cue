@@ -63,6 +63,14 @@ abstract interface class ScriptRepository {
   /// Apply a role to the selected paragraphs, or null to restore detection.
   Future<void> setSpeaker(String scriptId, Set<String> ids, String? speaker);
 
+  /// Updates existing paragraphs and their annotation ranges atomically.
+  /// Throws if any expected text no longer matches or any edit is invalid.
+  /// Returns the IDs of the changed paragraphs.
+  Future<Set<String>> editParagraphTexts(
+    String scriptId,
+    Map<String, ({String expectedText, String text})> changes,
+  );
+
   Future<void> setToggles(
     String scriptId, {
     DialogueDisplay? display,

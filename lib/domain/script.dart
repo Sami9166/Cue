@@ -24,7 +24,7 @@ class Paragraph {
   final String id;
   final int seq;
 
-  /// Original text, never edited after import.
+  /// Current script text, initially populated from the imported source.
   final String text;
 
   /// null uses detection, an empty string marks a direction, otherwise a role.

@@ -189,6 +189,28 @@ class ReadingController extends AsyncNotifier<ReadingState> {
     _emit(_s.copyWith(script: script, revealed: _s.revealed.difference(ids)));
   }, history: false);
 
+  Future<void> editParagraphTexts(
+    Map<String, ({String expectedText, String text})> changes,
+  ) => _mutate(() async {
+    final edited = await ref.read(scriptRepositoryProvider).editParagraphTexts(
+      scriptId,
+      changes,
+    );
+    if (edited.isEmpty) return;
+    _undo.clear();
+    _redo.clear();
+    final ann = ref.read(annotationRepositoryProvider);
+    final script = await _reload();
+    final highlights = await ann.highlightsFor(scriptId);
+    final memos = await ann.memosFor(scriptId);
+    _emit(_s.copyWith(
+      script: script,
+      highlights: highlights,
+      memos: memos,
+      revealed: _s.revealed.difference(edited),
+    ));
+  }, history: false);
+
   /// Paragraph id → picked. Unchanged entries are skipped.
   Future<void> setPicked(Map<String, bool> changes) async {
     final real = {

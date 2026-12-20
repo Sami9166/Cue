@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/annotation.dart';
 import '../../domain/new_script.dart';
+import '../../domain/paragraph_edit.dart';
 import '../../domain/schedule.dart';
 import '../../domain/script.dart';
 import '../../domain/take.dart';
@@ -331,6 +332,67 @@ class SqliteScriptRepository implements ScriptRepository {
       if (counts.any((count) => count != 1)) {
         throw const RepositoryException('수정할 대사를 찾을 수 없어요.');
       }
+    });
+  }
+
+  @override
+  Future<Set<String>> editParagraphTexts(
+    String scriptId,
+    Map<String, ({String expectedText, String text})> changes,
+  ) async {
+    if (changes.isEmpty) return {};
+    return (await _db).transaction((txn) async {
+      final edited = <String>{};
+      for (final MapEntry(key: paragraphId, value: (:expectedText, :text))
+          in changes.entries) {
+        final rows = await txn.query(
+          'paragraphs',
+          columns: ['text'],
+          where: 'script_id = ? AND id = ?',
+          whereArgs: [scriptId, paragraphId],
+        );
+        if (rows.isEmpty) {
+          throw const RepositoryException('수정할 문단을 찾을 수 없어요.');
+        }
+        if (rows.single['text'] != expectedText) {
+          throw const RepositoryException('본문이 이미 바뀌었어요. 입력을 복사한 뒤 다시 열어 주세요.');
+        }
+        if (text == expectedText) continue;
+        if (text.trim().isEmpty || text.contains(RegExp(r'[\r\n]'))) {
+          throw const RepositoryException('한 문단의 본문을 한 줄로 입력해 주세요.');
+        }
+        final edit = ParagraphEdit(expectedText, text);
+        for (final table in ['highlights', 'memos']) {
+          final marks = await txn.query(
+            table,
+            columns: ['id', 'start', 'end'],
+            where: 'script_id = ? AND paragraph_id = ?',
+            whereArgs: [scriptId, paragraphId],
+          );
+          final batch = txn.batch();
+          for (final mark in marks) {
+            final start = _int(mark['start']);
+            final end = _int(mark['end']);
+            final moved = edit.moveRange(start, end);
+            if (moved.start == start && moved.end == end) continue;
+            batch.update(
+              table,
+              {'start': moved.start, 'end': moved.end},
+              where: 'id = ?',
+              whereArgs: [mark['id']],
+            );
+          }
+          await batch.commit(noResult: true);
+        }
+        await txn.update(
+          'paragraphs',
+          {'text': text},
+          where: 'script_id = ? AND id = ?',
+          whereArgs: [scriptId, paragraphId],
+        );
+        edited.add(paragraphId);
+      }
+      return edited;
     });
   }
 

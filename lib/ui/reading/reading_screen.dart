@@ -21,6 +21,7 @@ import 'voice_download_dialog.dart';
 import 'voice_pack.dart';
 import 'paragraph_spans.dart';
 import 'reading_controller.dart';
+import 'script_text_editor.dart';
 import 'sheets.dart';
 import 'speaker_editor.dart';
 
@@ -653,6 +654,17 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
             _stopVoice();
             Navigator.of(context).push(MaterialPageRoute<void>(
               builder: (_) => SpeakerEditor(scriptId: widget.scriptId),
+            ));
+          },
+        ),
+        SheetOption(
+          '대본 수정',
+          icon: 'edit',
+          onTap: () {
+            Navigator.pop(c);
+            _stopVoice();
+            Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => ScriptTextEditor(scriptId: widget.scriptId),
             ));
           },
         ),
