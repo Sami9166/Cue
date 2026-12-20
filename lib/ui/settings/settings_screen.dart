@@ -10,6 +10,7 @@ import '../../app/theme_mode.dart';
 import '../../data/providers.dart';
 import '../../schedule/dday_reminders.dart';
 import '../common/coach_marks.dart';
+import '../common/trash_screen.dart';
 import '../common/widgets.dart';
 import '../reading/voice_pack.dart';
 
@@ -291,6 +292,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
             trailing: voice == null
                 ? const _Value('')
                 : voice == 0
+          _Row(
+            title: '휴지통',
+            trailing: const CueIcon('arrow', size: 12),
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TrashScreen()));
+              if (mounted) _load();
+            },
+          ),
                 ? const _Value('받지 않음')
                 : Row(
                     mainAxisSize: MainAxisSize.min,

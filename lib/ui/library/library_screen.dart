@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../data/queries.dart';
+import '../../data/trash.dart';
 import '../../domain/script.dart';
 import '../../import/import_queue.dart';
 import '../common/widgets.dart';
@@ -16,7 +17,7 @@ class LibraryScreen extends ConsumerStatefulWidget {
   ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+class _LibraryScreenState extends ConsumerState<LibraryScreen> with DeleteSelection<LibraryScreen> {
   String _query = '';
   final _search = TextEditingController();
 
@@ -35,86 +36,101 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final q = _query.trim();
     final shown = q.isEmpty ? all : all.where((s) => s.title.contains(q)).toList();
     final details = _sameTitleDetails(all);
-    return Scaffold(
-      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        AppHead(
-          title: '대본',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const TrashButton(),
-              InkWell(
-                borderRadius: BorderRadius.circular(CueRadius.sm),
-                onTap: () => context.push('/import'),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const CueIcon('plus', size: 18),
-                      const SizedBox(width: 4),
-                      Text('가져오기', style: cue(14)),
-                    ]),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.fromLTRB(22, 0, 22, 24), children: [
-            if (ref.watch(importWarningProvider))
-              const Text('가져오기 기록을 저장하거나 불러오지 못했어요.'),
-            if (pending > 0)
-              CueButton('가져오기 계속하기 ($pending개)', onPressed: () => context.push('/import/queue')),
-            Container(
-              height: 46,
-              margin: const EdgeInsets.only(top: 4, bottom: 12),
-              padding: const EdgeInsets.only(left: 2),
-              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.ink, width: 1.2))),
-              child: Row(children: [
-                const CueIcon('search', size: 19),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _search,
-                    onChanged: (v) => setState(() => _query = v),
-                    style: cue(14),
-                    decoration: InputDecoration(
-                      border: InputBorder.none,
-                      isDense: true,
-                      hintText: '대본 제목 검색',
-                      hintStyle: cue(14, color: CueColors.flip(const Color(0xFF9A9E96))),
+    final takeCount = deleting
+        ? shown.where((s) => markedForDelete(TrashKind.script, s.id)).fold<int>(0, (count, s) => count + s.takeCount)
+        : 0;
+    return PopScope(
+      canPop: !deleting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) cancelDelete();
+      },
+      child: Scaffold(
+        bottomNavigationBar: deleting
+            ? deleteBar('대본', details: takeCount == 0
+                ? '대본에 쓴 메모도 함께 옮겨요.'
+                : '메모와 테이크 $takeCount개도 함께 옮겨요.\n영상은 갤러리에 남아요.')
+            : null,
+        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AppHead(
+            title: deleting ? '대본 선택' : '대본',
+            trailing: deleting ? null : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (shown.isNotEmpty) deleteButton('대본'),
+                InkWell(
+                  borderRadius: BorderRadius.circular(CueRadius.sm),
+                  onTap: () => context.push('/import'),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const CueIcon('plus', size: 18),
+                        const SizedBox(width: 4),
+                        Text('가져오기', style: cue(14)),
+                      ]),
                     ),
                   ),
                 ),
-                if (_query.isNotEmpty)
-                  CueIconButton('close', tooltip: '검색어 지우기', size: 18, onPressed: () {
-                    _search.clear();
-                    setState(() => _query = '');
-                  }),
-              ]),
+              ],
             ),
-            if (notice != null)
-              notice
-            else if (all.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 30),
-                child: Column(children: [
-                  Text('아직 대본이 없어요.', style: cue(14, color: CueColors.muted)),
-                  const SizedBox(height: 14),
-                  CueButton.primary('새 대본 가져오기', icon: 'plus', onPressed: () => context.push('/import')),
+          ),
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(22, 0, 22, 24), children: [
+              if (ref.watch(importWarningProvider))
+                const Text('가져오기 기록을 저장하거나 불러오지 못했어요.'),
+              if (!deleting && pending > 0)
+                CueButton('가져오기 계속하기 ($pending개)', onPressed: () => context.push('/import/queue')),
+              Container(
+                height: 46,
+                margin: const EdgeInsets.only(top: 4, bottom: 12),
+                padding: const EdgeInsets.only(left: 2),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.ink, width: 1.2))),
+                child: Row(children: [
+                  const CueIcon('search', size: 19),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _search,
+                      readOnly: deleting,
+                      onChanged: (v) => setState(() => _query = v),
+                      style: cue(14),
+                      decoration: InputDecoration(
+                        border: InputBorder.none,
+                        isDense: true,
+                        hintText: '대본 제목 검색',
+                        hintStyle: cue(14, color: CueColors.flip(const Color(0xFF9A9E96))),
+                      ),
+                    ),
+                  ),
+                  if (!deleting && _query.isNotEmpty)
+                    CueIconButton('close', tooltip: '검색어 지우기', size: 18, onPressed: () {
+                      _search.clear();
+                      setState(() => _query = '');
+                    }),
                 ]),
-              )
-            else if (shown.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 30),
-                child: Text('해당 제목의 대본이 없어요.', textAlign: TextAlign.center, style: cue(14, color: CueColors.muted)),
               ),
-            for (final s in shown) _ScriptRow(s, detail: details[s.id]),
-          ]),
-        ),
-      ]),
+              if (notice != null)
+                notice
+              else if (all.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 30),
+                  child: Column(children: [
+                    Text('아직 대본이 없어요.', style: cue(14, color: CueColors.muted)),
+                    const SizedBox(height: 14),
+                    CueButton.primary('새 대본 가져오기', icon: 'plus', onPressed: () => context.push('/import')),
+                  ]),
+                )
+              else if (shown.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 30),
+                  child: Text('해당 제목의 대본이 없어요.', textAlign: TextAlign.center, style: cue(14, color: CueColors.muted)),
+                ),
+              for (final s in shown) deleteRow(TrashKind.script, s.id, _ScriptRow(s, detail: details[s.id])),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 }

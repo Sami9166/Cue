@@ -492,7 +492,6 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const TrashButton(),
                 Material(
                   color: CueColors.ink,
                   shape: const StadiumBorder(),

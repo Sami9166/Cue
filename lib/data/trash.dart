@@ -15,6 +15,8 @@ enum TrashKind {
   final String label;
 }
 
+typedef TrashTarget = (TrashKind, String);
+
 typedef TrashEntry = ({
   TrashKind kind,
   String id,
@@ -61,13 +63,20 @@ class Trash {
     ];
   }
 
-  Future<void> move(TrashKind kind, String id) async {
-    await (await _db).update(
-      kind.table,
-      {'trashed_at': DateTime.now().millisecondsSinceEpoch},
-      where: sql.activeTrashId,
-      whereArgs: [id],
-    );
+  Future<void> move(TrashKind kind, String id) => moveAll({(kind, id)});
+
+  Future<void> moveAll(Set<TrashTarget> targets) async {
+    final batch = (await _db).batch();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final (kind, id) in targets) {
+      batch.update(
+        kind.table,
+        {'trashed_at': now},
+        where: sql.activeTrashId,
+        whereArgs: [id],
+      );
+    }
+    await batch.commit(noResult: true);
   }
 
   Future<bool> restore(TrashEntry entry) async {

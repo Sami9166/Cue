@@ -24,7 +24,7 @@ class TakesScreen extends ConsumerStatefulWidget {
 }
 
 class _TakesScreenState extends ConsumerState<TakesScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, DeleteSelection<TakesScreen> {
   @override
   void initState() {
     super.initState();
@@ -107,16 +107,20 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
       () => ref.invalidate(sceneTakesProvider(scene.id)),
     );
     return PopScope(
-      canPop: !_selecting,
+      canPop: !_selecting && !deleting,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _cancelSelection();
+        if (!didPop) deleting ? cancelDelete() : _cancelSelection();
       },
       child: Scaffold(
-        appBar: CueBar(title: '씬 ${two(i + 1)} ${scene.name}'),
+        appBar: CueBar(
+          title: deleting ? '테이크 선택' : '씬 ${two(i + 1)} ${scene.name}',
+          onBack: deleting ? cancelDelete : _selecting ? _cancelSelection : null,
+          actions: [if (!deleting && !_selecting && takes.isNotEmpty) deleteButton('테이크')],
+        ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
           children: [
-            CueButton.primary(
+            if (!deleting) CueButton.primary(
               '새 테이크 촬영',
               icon: 'camera',
               onPressed: () =>
@@ -138,7 +142,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
                       '${_picked.length}개 선택',
                       style: cue(13.5, color: CueColors.muted),
                     ),
-                  if (!_selecting && takes.length - gone.length >= 2)
+                  if (!deleting && !_selecting && takes.length - gone.length >= 2)
                     BarTextButton(
                       '비교하기',
                       onPressed: () => setState(() => _selecting = true),
@@ -164,10 +168,10 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
                   style: cue(13.5, color: CueColors.muted),
                 ),
               ),
-            for (final t in takes) _row(t),
+            for (final t in takes) deleteRow(TrashKind.take, t.take.id, _row(t)),
           ],
         ),
-        bottomNavigationBar: _selecting
+        bottomNavigationBar: deleting ? deleteBar('테이크') : _selecting
             ? FootBar(
                 children: [
                   Row(
@@ -277,16 +281,12 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
               ),
             ),
           ),
-          if (!_selecting && exists)
+          if (!deleting && !_selecting && exists)
             CueIconButton(
               'share',
               tooltip: '$label 공유',
               onPressed: () => shareVideo(context, ref, t.mediaUri),
             ),
-          if (!_selecting)
-            CueIconButton('trash', tooltip: '테이크 삭제', onPressed: () => moveToTrash(
-              context, ref, TrashKind.take, t.id,
-            )),
         ],
       ),
     );

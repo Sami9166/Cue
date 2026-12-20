@@ -26,9 +26,7 @@ Future<bool> confirmTrashMove(
     title: '$object 휴지통으로 옮길까요?',
     body:
         details ??
-        (kind == TrashKind.take
-            ? '영상 메모도 함께 옮겨요.\n영상은 갤러리에 남아요.'
-            : ''),
+        (kind == TrashKind.take ? '영상 메모도 함께 옮겨요.\n영상은 갤러리에 남아요.' : ''),
     confirm: '옮기기',
     danger: true,
   );
@@ -57,27 +55,108 @@ Future<bool> moveToTrash(
   }
 }
 
-class TrashButton extends StatelessWidget {
-  const TrashButton({super.key});
+mixin DeleteSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
+  final _targets = <TrashTarget>{};
+  bool _deleting = false;
+  bool _busy = false;
+  bool get deleting => _deleting;
+  bool markedForDelete(TrashKind kind, String id) =>
+      _targets.contains((kind, id));
 
-  @override
-  Widget build(BuildContext context) => CueIconButton(
+  void cancelDelete() {
+    if (!_busy) setState(_clearSelection);
+  }
+
+  void _clearSelection() {
+    _targets.clear();
+    _deleting = false;
+  }
+
+  Widget deleteButton(String label) => CueIconButton(
     'trash',
-    tooltip: '휴지통',
-    onPressed: () =>
-        Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const _TrashScreen())),
+    tooltip: '$label 삭제',
+    onPressed: () {
+      FocusScope.of(context).unfocus();
+      setState(() => _deleting = true);
+    },
   );
+
+  Widget deleteRow(TrashKind kind, String id, Widget child) {
+    if (!deleting) return child;
+    final key = (kind, id);
+    void toggle() => setState(() {
+      if (!_targets.remove(key)) _targets.add(key);
+    });
+    return MergeSemantics(
+      child: InkWell(
+        onTap: _busy ? null : toggle,
+        child: Row(
+          children: [
+            Expanded(child: IgnorePointer(child: child)),
+            Checkbox(
+              value: _targets.contains(key),
+              onChanged: _busy ? null : (_) => toggle(),
+              activeColor: CueColors.ink,
+              checkColor: CueColors.lime,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget deleteBar(String label, {String? details}) => FootBar(
+    children: [
+      CueButton('취소', onPressed: _busy ? null : cancelDelete),
+      CueButton(
+        '삭제',
+        kind: CueButtonKind.destructive,
+        onPressed: _busy || _targets.isEmpty
+            ? null
+            : () => _move(label, details),
+      ),
+    ],
+  );
+
+  Future<void> _move(String label, String? details) async {
+    final targets = Set.of(_targets);
+    if (!await confirmSheet(
+          context,
+          title: '$label ${targets.length}개를 휴지통으로 옮길까요?',
+          body:
+              details ??
+              (targets.first.$1 == TrashKind.take
+                  ? '영상 메모도 함께 옮겨요.\n영상은 갤러리에 남아요.'
+                  : ''),
+          confirm: '옮기기',
+          danger: true,
+        ) ||
+        !mounted) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await ref.read(trashProvider).moveAll(targets);
+      if (!mounted) return;
+      refreshData(ref);
+      setState(_clearSelection);
+      toast(context, '휴지통으로 옮겼어요.');
+    } catch (_) {
+      if (mounted) toast(context, '휴지통으로 옮기지 못했어요.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 }
 
-class _TrashScreen extends ConsumerStatefulWidget {
-  const _TrashScreen();
+class TrashScreen extends ConsumerStatefulWidget {
+  const TrashScreen({super.key});
 
   @override
-  ConsumerState<_TrashScreen> createState() => _TrashScreenState();
+  ConsumerState<TrashScreen> createState() => _TrashScreenState();
 }
 
-class _TrashScreenState extends ConsumerState<_TrashScreen> {
+class _TrashScreenState extends ConsumerState<TrashScreen> {
   late Future<List<TrashEntry>> _entries = ref.read(trashProvider).list();
   bool _busy = false;
 
@@ -135,10 +214,7 @@ class _TrashScreenState extends ConsumerState<_TrashScreen> {
         !mounted) {
       return;
     }
-    await _change(
-      ref.read(trashProvider).empty,
-      failure: '휴지통을 비우지 못했어요.',
-    );
+    await _change(ref.read(trashProvider).empty, failure: '휴지통을 비우지 못했어요.');
   }
 
   @override

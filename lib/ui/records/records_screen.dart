@@ -23,7 +23,7 @@ class RecordsScreen extends ConsumerStatefulWidget {
   ConsumerState<RecordsScreen> createState() => _RecordsScreenState();
 }
 
-class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindingObserver {
+class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindingObserver, DeleteSelection<RecordsScreen> {
   bool _byScript = false;
   bool _takesTab = false;
   bool _selectingTakes = false;
@@ -142,11 +142,11 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
         (picked.length < 2 || picked.contains(record.take.id));
     // Script memos and video time notes share the memo tab (design 5.7).
     final items = _takesTab
-        ? [for (final t in takes) _Item(t.groupId, t.source, t.take.createdAt, _TakeRow(t, selecting: _selectingTakes, selected: picked.contains(t.take.id), enabled: !_selectingTakes || canSelect(t), onSelect: _selectingTakes ? () => _toggleTake(t, takes) : null, onLongPress: _selectingTakes ? null : () {
+        ? [for (final t in takes) _Item(t.groupId, t.source, t.take.createdAt, deleteRow(TrashKind.take, t.take.id, _TakeRow(t, deleting: deleting, selecting: _selectingTakes, selected: picked.contains(t.take.id), enabled: !_selectingTakes || canSelect(t), onSelect: _selectingTakes ? () => _toggleTake(t, takes) : null, onLongPress: _selectingTakes ? null : () {
           setState(() => _selectingTakes = true);
           if (canSelect(t) && ref.read(videoExistsProvider(t.take.mediaUri)).value != false) _toggleTake(t, takes);
-        }))]
-        : ([for (final m in memos) _Item(m.script.id, m.script.title, m.memo.updatedAt, _MemoWithTrash(kind: TrashKind.memo, id: m.memo.id, child: _MemoCard(m))), for (final n in notes) _Item(n.take.groupId, n.take.source, n.note.createdAt, _MemoWithTrash(kind: TrashKind.takeNote, id: n.note.id, child: _VideoNoteRow(n)))]
+        })))]
+        : ([for (final m in memos) _Item(m.script.id, m.script.title, m.memo.updatedAt, deleteRow(TrashKind.memo, m.memo.id, _MemoCard(m))), for (final n in notes) _Item(n.take.groupId, n.take.source, n.note.createdAt, deleteRow(TrashKind.takeNote, n.note.id, _VideoNoteRow(n)))]
             ..sort((a, b) => b.date.compareTo(a.date)));
     final groups = <String, List<_Item>>{};
     for (final i in items) {
@@ -154,12 +154,12 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     }
     final now = DateTime.now();
     return PopScope(
-      canPop: !_selectingTakes,
+      canPop: !_selectingTakes && !deleting,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _selectingTakes) setState(_cancelComparison);
       },
       child: Scaffold(
-        bottomNavigationBar: _selectingTakes
+        bottomNavigationBar: deleting ? deleteBar(_takesTab ? '테이크' : '메모') : _selectingTakes
             ? FootBar(
                 children: [
                   CueButton('취소', onPressed: () => setState(_cancelComparison)),
@@ -168,6 +168,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                     kind: CueButtonKind.primary,
                     onPressed: picked.length == 2
                         ? () async {
+        if (!didPop && deleting) cancelDelete();
                             final current = _selectedRecords(ref.read(takeRecordsProvider).value ?? const <TakeRecord>[]);
                             if (current.length != 2) return;
                             final gone = [
@@ -191,8 +192,8 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AppHead(
-              title: _selectingTakes ? '테이크 선택' : '노트',
-              trailing: _selectingTakes ? null : Row(
+              title: deleting ? (_takesTab ? '테이크 선택' : '메모 선택') : _selectingTakes ? '테이크 선택' : '노트',
+              trailing: deleting || _selectingTakes ? null : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (_takesTab && canCompare)
@@ -201,11 +202,11 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                       onPressed: () => setState(() => _selectingTakes = true),
                       child: Text('비교하기', style: cue(14, weight: FontWeight.w600)),
                     ),
-                  const TrashButton(),
+                  if (items.isNotEmpty) deleteButton(_takesTab ? '테이크' : '메모'),
                 ],
               ),
             ),
-            if (!_selectingTakes)
+            if (!_selectingTakes && !deleting)
               Container(
                 height: 44,
                 padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -321,21 +322,6 @@ class _Item {
   final Widget child;
 }
 
-class _MemoWithTrash extends ConsumerWidget {
-  const _MemoWithTrash({required this.kind, required this.id, required this.child});
-  final TrashKind kind;
-  final String id;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Row(
-    children: [
-      Expanded(child: child),
-      CueIconButton('trash', tooltip: '메모 삭제', onPressed: () => moveToTrash(context, ref, kind, id)),
-    ],
-  );
-}
-
 /// `.memo-card`: a slip of note paper with the quoted line marked.
 class _MemoCard extends StatelessWidget {
   const _MemoCard(this.r);
@@ -432,7 +418,7 @@ class _VideoNoteRow extends StatelessWidget {
 
 /// `.take-item` in the 테이크 tab.
 class _TakeRow extends ConsumerWidget {
-  const _TakeRow(this.t, {this.selecting = false, this.selected = false, this.enabled = true, this.onSelect, this.onLongPress});
+  const _TakeRow(this.t, {required this.deleting, this.selecting = false, this.selected = false, this.enabled = true, this.onSelect, this.onLongPress});
   final TakeRecord t;
   final bool selecting;
   final bool selected;
@@ -448,6 +434,7 @@ class _TakeRow extends ConsumerWidget {
     child: Container(
       padding: const EdgeInsets.symmetric(vertical: 13),
       decoration: BoxDecoration(
+  final bool deleting;
         border: Border(bottom: BorderSide(color: CueColors.line)),
       ),
       child: Row(
@@ -500,12 +487,8 @@ class _TakeRow extends ConsumerWidget {
               side: BorderSide(color: CueColors.border, width: 1.5),
               semanticLabel: '${t.title} 선택',
             )
-          else ...[
-            if (exists) CueIconButton('share', tooltip: '공유', onPressed: () => shareVideo(context, ref, t.take.mediaUri)),
-            CueIconButton('trash', tooltip: '테이크 삭제', onPressed: () => moveToTrash(
-              context, ref, TrashKind.take, t.take.id,
-            )),
-          ],
+          else if (!deleting && exists)
+            CueIconButton('share', tooltip: '공유', onPressed: () => shareVideo(context, ref, t.take.mediaUri)),
         ],
       ),
     ),
