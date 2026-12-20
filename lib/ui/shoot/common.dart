@@ -124,36 +124,6 @@ class TimeLine extends StatelessWidget {
   }
 }
 
-/// Asks to delete one take; returns null when cancelled, else whether to delete the gallery video too.
-Future<bool?> confirmDeleteTake(BuildContext context, String label, int notes) {
-  var videos = false;
-  return showCueSheet<bool>(
-    context,
-    (c) => StatefulBuilder(
-      builder: (c, set) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SheetTitle('$label 삭제'),
-          Text('테이크와 메모 $notes개가 지워져요.', style: cue(14, color: CueColors.muted, height: 1.7)),
-          const SizedBox(height: 4),
-          CueCheck(label: '갤러리 영상도 지우기', value: videos, onChanged: (v) => set(() => videos = v)),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(child: CueButton('취소', onPressed: () => Navigator.pop(c))),
-              const SizedBox(width: 8),
-              Expanded(
-                child: CueButton('삭제', kind: CueButtonKind.dark, onPressed: () => Navigator.pop(c, videos)),
-              ),
-            ],
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 Future<void> shareVideo(BuildContext context, WidgetRef ref, String uri) async {
   if (await videoMissing(ref, uri)) {
     if (context.mounted) toast(context, '영상 파일이 없어요.');

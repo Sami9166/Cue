@@ -6,12 +6,14 @@ import 'package:video_player/video_player.dart';
 import '../../app/theme.dart';
 import '../../data/providers.dart';
 import '../../data/queries.dart';
+import '../../data/trash.dart';
 import '../../domain/script.dart';
 import '../../domain/take.dart';
 import '../../media/cue_media.dart';
 import '../../shoot/compare_clock.dart';
 import '../common/line_text.dart';
 import '../common/widgets.dart';
+import '../common/trash_screen.dart';
 import '../script/script_screen.dart' show two;
 import 'common.dart';
 import 'description_sheet.dart';
@@ -150,8 +152,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   }
 
   Future<void> _deleteNote(TakeNote n) async {
-    await ref.read(takeRepositoryProvider).deleteNote(n.id);
-    await _reloadNotes();
+    if (await moveToTrash(context, ref, TrashKind.takeNote, n.id) && mounted) await _reloadNotes();
   }
 
   Future<void> _toggleBest() async {
@@ -184,22 +185,9 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
   Future<void> _delete() async {
     final t = _take!;
-    final videos = await confirmDeleteTake(context, _title(t), _notes.length);
-    if (videos == null) return;
-    var kept = false;
-    if (videos && !_missing) {
-      await _video?.pause();
-      try {
-        kept = !await ref.read(cueMediaProvider).delete([t.mediaUri]);
-      } on MediaException {
-        kept = true;
-      }
+    if (await moveToTrash(context, ref, TrashKind.take, t.id) && mounted) {
+      context.pop();
     }
-    await ref.read(takeRepositoryProvider).deleteTake(t.id);
-    refreshData(ref);
-    if (!mounted) return;
-    if (kept) toast(context, '테이크를 지웠어요. 영상은 갤러리에 남아 있어요.');
-    context.pop();
   }
 
   @override
@@ -495,7 +483,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                                 ),
                                 CueIconButton(
                                   'close',
-                                  tooltip: '표시 삭제',
+                                  tooltip: '영상 메모 삭제',
                                   size: 14,
                                   extent: 32,
                                   color: CueColors.muted,

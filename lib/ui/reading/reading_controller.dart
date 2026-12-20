@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/providers.dart';
+import '../../data/trash.dart';
 import '../../domain/annotation.dart';
 import '../../domain/script.dart';
 import '../../parse/roles.dart';
@@ -319,7 +320,7 @@ class ReadingController extends AsyncNotifier<ReadingState> {
   }
 
   Future<void> deleteMemo(String id) async {
-    await ref.read(annotationRepositoryProvider).deleteMemo(id);
+    await ref.read(trashProvider).move(TrashKind.memo, id);
     _emit(
       _s.copyWith(
         memos: [

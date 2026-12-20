@@ -322,7 +322,7 @@ class AppHead extends StatelessWidget {
   );
 }
 
-enum CueButtonKind { normal, primary, dark }
+enum CueButtonKind { normal, primary, dark, destructive }
 
 /// `.btn` / `.btn.primary` / `.btn.dark`: 48px, radius 12, full width.
 class CueButton extends StatelessWidget {
@@ -357,6 +357,7 @@ class CueButton extends StatelessWidget {
       CueButtonKind.normal => (CueColors.surface, CueColors.border, CueColors.ink),
       CueButtonKind.primary => (CueColors.lime, CueColors.lime, CueColors.onLime),
       CueButtonKind.dark => (CueColors.ink, CueColors.ink, CueColors.onInk),
+      CueButtonKind.destructive => (CueColors.surface, CueColors.error, CueColors.error),
     };
     final r = BorderRadius.circular(CueRadius.md);
     return Semantics(
@@ -904,7 +905,6 @@ Future<bool> confirmSheet(
   required String body,
   required String confirm,
   bool danger = false,
-  Widget? extra,
 }) async =>
     await showCueSheet<bool>(
       context,
@@ -915,7 +915,6 @@ Future<bool> confirmSheet(
           SheetTitle(title),
           if (body.isNotEmpty)
             Text(body, style: cue(14, color: CueColors.muted, height: 1.7)),
-          ?extra,
           const SizedBox(height: 16),
           Row(
             children: [
@@ -929,7 +928,7 @@ Future<bool> confirmSheet(
               Expanded(
                 child: CueButton(
                   confirm,
-                  kind: danger ? CueButtonKind.dark : CueButtonKind.primary,
+                  kind: danger ? CueButtonKind.destructive : CueButtonKind.primary,
                   onPressed: () => Navigator.pop(c, true),
                 ),
               ),

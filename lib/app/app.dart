@@ -9,6 +9,7 @@ import 'router.dart';
 import 'theme.dart';
 import 'theme_mode.dart';
 import '../data/providers.dart';
+import '../data/trash.dart';
 import '../import/import_queue.dart';
 import '../schedule/dday_reminders.dart';
 import '../ui/common/launch_reveal.dart';
@@ -44,6 +45,12 @@ class _CueAppState extends ConsumerState<CueApp> with WidgetsBindingObserver {
 
   Future<void> _resume() async {
     await _openReminder();
+    if (!mounted) return;
+    try {
+      await Trash.purgeExpired(await ref.read(databaseProvider));
+    } catch (error) {
+      debugPrint('Cue trash cleanup: $error');
+    }
     if (mounted) await _reminders.sync(ref.read(scheduleRepositoryProvider));
   }
 

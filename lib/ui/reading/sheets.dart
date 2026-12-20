@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
+import '../../data/trash.dart';
+import '../common/trash_screen.dart';
 import '../common/widgets.dart';
 
 class MemoInput {
@@ -60,7 +62,17 @@ Future<MemoSheetResult?> showMemoSheet(BuildContext context, {required String qu
           Row(
             children: [
               Expanded(
-                child: existing ? CueButton('삭제', icon: 'trash', onPressed: () => Navigator.pop(c, const MemoDeleted())) : CueButton('닫기', onPressed: () => Navigator.pop(c)),
+                child: existing
+                    ? CueButton(
+                        '삭제',
+                        icon: 'trash',
+                        onPressed: () async {
+                          if (await confirmTrashMove(c, TrashKind.memo) && c.mounted) {
+                            Navigator.pop(c, const MemoDeleted());
+                          }
+                        },
+                      )
+                    : CueButton('닫기', onPressed: () => Navigator.pop(c)),
               ),
               const SizedBox(width: 8),
               Expanded(child: CueButton.primary('저장', onPressed: () => Navigator.pop(c, MemoSaved(MemoInput(ctrl.text.trim(), r))))),

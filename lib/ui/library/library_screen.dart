@@ -7,6 +7,7 @@ import '../../data/queries.dart';
 import '../../domain/script.dart';
 import '../../import/import_queue.dart';
 import '../common/widgets.dart';
+import '../common/trash_screen.dart';
 
 /// 대본 보관함 (prototype `library()`).
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -38,20 +39,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppHead(
           title: '대본',
-          trailing: InkWell(
-            borderRadius: BorderRadius.circular(CueRadius.sm),
-            onTap: () => context.push('/import'),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const CueIcon('plus', size: 18),
-                  const SizedBox(width: 4),
-                  Text('가져오기', style: cue(14)),
-                ]),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const TrashButton(),
+              InkWell(
+                borderRadius: BorderRadius.circular(CueRadius.sm),
+                onTap: () => context.push('/import'),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const CueIcon('plus', size: 18),
+                      const SizedBox(width: 4),
+                      Text('가져오기', style: cue(14)),
+                    ]),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ),
         Expanded(

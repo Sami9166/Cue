@@ -22,34 +22,3 @@ Future<ScriptAction?> showScriptMenu(BuildContext context, Script script) => sho
         ]);
       },
     );
-
-class DeleteChoice {
-  const DeleteChoice({required this.deleteVideos});
-  final bool deleteVideos;
-}
-
-/// Delete confirmation with what goes with the script (design 5.8). Gallery
-/// videos are deleted only when the user ticks the box (off by default).
-Future<DeleteChoice?> confirmDelete(BuildContext context, {required int takes}) {
-  var videos = false;
-  return showCueSheet<DeleteChoice>(
-    context,
-    (c) => StatefulBuilder(
-      builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        const SheetTitle('대본을 삭제할까요?'),
-        if (takes > 0) ...[
-          Text('테이크 $takes개도 함께 삭제돼요.', style: cue(14, color: CueColors.muted)),
-          const SizedBox(height: 4),
-          CueCheck(label: '갤러리 영상도 삭제', value: videos, onChanged: (v) => set(() => videos = v)),
-        ],
-        const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: CueButton('취소', onPressed: () => Navigator.pop(c))),
-          const SizedBox(width: 8),
-          Expanded(child: CueButton('삭제', kind: CueButtonKind.dark, onPressed: () => Navigator.pop(c, DeleteChoice(deleteVideos: videos)))),
-        ]),
-      ]),
-    ),
-  );
-}
-

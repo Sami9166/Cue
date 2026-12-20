@@ -40,7 +40,7 @@
 // ── Schema ──────────────────────────────────────────────────────────────────
 
 /// Bump this when tables change, and add the steps to [migrations].
-const schemaVersion = 8;
+const schemaVersion = 9;
 
 /// Run in order on a brand-new database (CREATE TABLE, CREATE INDEX, ...).
 const createTables = <String>[
@@ -56,7 +56,8 @@ const createTables = <String>[
         last_opened_at INTEGER,
         last_scene_id TEXT,
         display_mode INTEGER NOT NULL DEFAULT 0, -- 0 visible, 1 hidden, 2 first word only
-        hide_notes INTEGER NOT NULL DEFAULT 0
+        hide_notes INTEGER NOT NULL DEFAULT 0,
+        trashed_at INTEGER
     )
     ''',
   '''
@@ -101,7 +102,8 @@ const createTables = <String>[
         body TEXT NOT NULL,
         remind_before_shoot INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        trashed_at INTEGER
     )
     ''',
   '''
@@ -115,7 +117,8 @@ const createTables = <String>[
         duration_ms INTEGER NOT NULL,
         is_best INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
-        description TEXT NOT NULL DEFAULT ''
+        description TEXT NOT NULL DEFAULT '',
+        trashed_at INTEGER
     )
     ''',
   '''
@@ -132,7 +135,8 @@ const createTables = <String>[
         take_id TEXT NOT NULL REFERENCES takes(id) ON DELETE CASCADE,
         position_ms INTEGER NOT NULL,
         body TEXT NOT NULL,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        trashed_at INTEGER
     )
     ''',
   '''
@@ -148,7 +152,8 @@ const createTables = <String>[
         owns_phone_event INTEGER NOT NULL DEFAULT 0,
         sent_at INTEGER,
         created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        trashed_at INTEGER
     )
     ''',
   '''
@@ -158,7 +163,8 @@ const createTables = <String>[
         text TEXT NOT NULL,
         done INTEGER NOT NULL DEFAULT 0,
         seq INTEGER NOT NULL,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        trashed_at INTEGER
     )
     ''',
   '''
@@ -247,6 +253,14 @@ const migrations = <int, List<String>>{
     'DELETE FROM pending_phone_deletes',
   ],
   7: ['ALTER TABLE paragraphs ADD COLUMN speaker_override TEXT'],
+  8: [
+    'ALTER TABLE scripts ADD COLUMN trashed_at INTEGER',
+    'ALTER TABLE takes ADD COLUMN trashed_at INTEGER',
+    'ALTER TABLE memos ADD COLUMN trashed_at INTEGER',
+    'ALTER TABLE take_notes ADD COLUMN trashed_at INTEGER',
+    'ALTER TABLE events ADD COLUMN trashed_at INTEGER',
+    'ALTER TABLE todos ADD COLUMN trashed_at INTEGER',
+  ],
 };
 
 // ── Scripts ─────────────────────────────────────────────────────────────────
@@ -297,9 +311,10 @@ const insertScene = '''
 const selectScriptList = '''
         SELECT id, title, source_name, source_format, created_at, last_opened_at, last_scene_id, display_mode, hide_notes,
         (SELECT COUNT(*) FROM scenes sc WHERE scr.id = sc.script_id) AS scene_count,
-        (SELECT COUNT(*) FROM memos m WHERE scr.id = m.script_id) AS memo_count,
-        (SELECT COUNT(*) FROM takes t WHERE scr.id = t.script_id) AS take_count
+        (SELECT COUNT(*) FROM memos m WHERE scr.id = m.script_id AND m.trashed_at IS NULL) AS memo_count,
+        (SELECT COUNT(*) FROM takes t WHERE scr.id = t.script_id AND t.trashed_at IS NULL) AS take_count
         FROM scripts scr
+        WHERE scr.trashed_at IS NULL
         ORDER BY last_opened_at DESC, created_at DESC
     ''';
 
@@ -309,7 +324,7 @@ const selectScriptList = '''
 const selectScript = '''
         SELECT id, title, source_name, source_format, missed_pages, append_warnings, created_at, last_opened_at, last_scene_id, display_mode, hide_notes
         FROM scripts
-        WHERE id = ?
+        WHERE trashed_at IS NULL AND id = ?
     ''';
 
 /// Params: script_id
@@ -419,7 +434,7 @@ const deleteInk = 'DELETE FROM ink_strokes WHERE id = ?';
 const selectMemos = '''
         SELECT id, script_id, paragraph_id, start, end, quote, body, remind_before_shoot, created_at, updated_at
         FROM memos
-        WHERE script_id = ?
+        WHERE trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM scripts s WHERE s.id = memos.script_id AND s.trashed_at IS NOT NULL) AND script_id = ?
     ''';
 
 /// Params: limit
@@ -427,6 +442,7 @@ const selectMemos = '''
 const selectRecentMemos = '''
         SELECT id, script_id, paragraph_id, start, end, quote, body, remind_before_shoot, created_at, updated_at
         FROM memos
+        WHERE trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM scripts s WHERE s.id = memos.script_id AND s.trashed_at IS NOT NULL)
         ORDER BY updated_at DESC, created_at DESC
         LIMIT ?
     ''';
@@ -469,7 +485,7 @@ const deleteMemo = '''
 const selectTake = '''
         SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at, description
         FROM takes
-        WHERE id = ?
+        WHERE trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM scripts s WHERE s.id = takes.script_id AND s.trashed_at IS NOT NULL) AND id = ?
     ''';
 
 /// Params: scene_id
@@ -477,7 +493,7 @@ const selectTake = '''
 const selectTakesForScene = '''
         SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at, description
         FROM takes
-        WHERE scene_id = ?
+        WHERE trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM scripts s WHERE s.id = takes.script_id AND s.trashed_at IS NOT NULL) AND scene_id = ?
         ORDER BY take_no ASC
     ''';
 
@@ -486,7 +502,7 @@ const selectTakesForScene = '''
 const selectTakesForScript = '''
         SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at, description
         FROM takes
-        WHERE script_id = ?
+        WHERE trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM scripts s WHERE s.id = takes.script_id AND s.trashed_at IS NOT NULL) AND script_id = ?
     ''';
 
 /// Params: limit
@@ -494,6 +510,7 @@ const selectTakesForScript = '''
 const selectRecentTakes = '''
         SELECT id, script_id, scene_id, take_no, file_name, media_uri, duration_ms, is_best, created_at, description
         FROM takes
+        WHERE trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM scripts s WHERE s.id = takes.script_id AND s.trashed_at IS NOT NULL)
         ORDER BY created_at DESC
         LIMIT ?
     ''';
@@ -557,6 +574,7 @@ String selectTakeLinesFor(int n) =>
 const countTakes = '''
         SELECT COUNT(*) AS n
         FROM takes
+        WHERE trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM scripts s WHERE s.id = takes.script_id AND s.trashed_at IS NOT NULL)
     ''';
 
 /// Params: from_ms, to_ms   — free takes created in [from, to)
@@ -564,13 +582,14 @@ const countTakes = '''
 const countFreeTakesBetween = '''
         SELECT COUNT(*) AS n
         FROM takes
-        WHERE script_id IS NULL AND created_at >= ? AND created_at < ?
+        WHERE trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM scripts s WHERE s.id = takes.script_id AND s.trashed_at IS NOT NULL) AND script_id IS NULL AND created_at >= ? AND created_at < ?
     ''';
 
 /// Columns: take_id, n   — takes without notes are left out
 const selectNoteCounts = '''
         SELECT take_id, COUNT(*) AS n
         FROM take_notes
+        WHERE trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM takes t LEFT JOIN scripts s ON t.script_id = s.id WHERE t.id = take_notes.take_id AND (t.trashed_at IS NOT NULL OR s.trashed_at IS NOT NULL))
         GROUP BY take_id
     ''';
 
@@ -607,7 +626,7 @@ const updateTakeSceneAndNumber = '''
 const selectNotes = '''
         SELECT id, take_id, position_ms, body, created_at
         FROM take_notes
-        WHERE take_id = ?
+        WHERE trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM takes t LEFT JOIN scripts s ON t.script_id = s.id WHERE t.id = take_notes.take_id AND (t.trashed_at IS NOT NULL OR s.trashed_at IS NOT NULL)) AND take_id = ?
         ORDER BY position_ms ASC
     ''';
 
@@ -616,6 +635,7 @@ const selectNotes = '''
 const selectRecentNotes = '''
         SELECT id, take_id, position_ms, body, created_at
         FROM take_notes
+        WHERE trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM takes t LEFT JOIN scripts s ON t.script_id = s.id WHERE t.id = take_notes.take_id AND (t.trashed_at IS NOT NULL OR s.trashed_at IS NOT NULL))
         ORDER BY created_at DESC
         LIMIT ?
     ''';
@@ -655,7 +675,7 @@ const deleteNote = '''
 const selectEventsBetween = '''
         SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, owns_phone_event, sent_at, created_at, updated_at
         FROM events
-        WHERE day BETWEEN ? AND ?
+        WHERE trashed_at IS NULL AND day BETWEEN ? AND ?
         ORDER BY day ASC, start_minute ASC
     ''';
 
@@ -664,6 +684,7 @@ const selectEventsBetween = '''
 const selectAllEvents = '''
         SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, owns_phone_event, sent_at, created_at, updated_at
         FROM events
+        WHERE trashed_at IS NULL
         ORDER BY day ASC, start_minute ASC
     ''';
 
@@ -672,7 +693,7 @@ const selectAllEvents = '''
 const selectEvent = '''
         SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, owns_phone_event, sent_at, created_at, updated_at
         FROM events
-        WHERE id = ?
+        WHERE trashed_at IS NULL AND id = ?
         ORDER BY day ASC, start_minute ASC
     ''';
 
@@ -681,7 +702,7 @@ const selectEvent = '''
 const selectNextEvent = '''
         SELECT id, title, day, start_minute, place, script_id, scene_id, phone_event_id, owns_phone_event, sent_at, created_at, updated_at
         FROM events
-        WHERE day >= ?
+        WHERE trashed_at IS NULL AND day >= ?
         ORDER BY day ASC, start_minute ASC
         LIMIT 1
     ''';
@@ -773,7 +794,7 @@ const insertPhoneEvent = '''
 const selectTodos = '''
         SELECT id, day, text, done, seq, created_at
         FROM todos
-        WHERE day = ?
+        WHERE trashed_at IS NULL AND day = ?
         ORDER BY seq
     ''';
 
@@ -818,3 +839,29 @@ const deleteTodo = '''
     ''';
 
 const updateTakeDescription = "UPDATE takes SET description = ? WHERE id = ?";
+
+// Trash stores only timestamps on existing records. Phone/gallery assets
+// never participate in expiration or emptying.
+const onlyTrash = 'trashed_at IS NOT NULL';
+const expiredTrash = 'trashed_at <= ?';
+const activeTrashId = 'id = ? AND trashed_at IS NULL';
+const restoreTrashId = 'id = ? AND trashed_at > ?';
+
+const selectTrash = '''
+  SELECT 'script' AS kind, id, title, trashed_at FROM scripts
+    WHERE trashed_at IS NOT NULL
+  UNION ALL SELECT 'take', t.id, t.file_name, t.trashed_at FROM takes t
+    LEFT JOIN scripts s ON s.id = t.script_id
+    WHERE t.trashed_at IS NOT NULL AND s.trashed_at IS NULL
+  UNION ALL SELECT 'memo', m.id, COALESCE(NULLIF(m.body, ''), m.quote), m.trashed_at FROM memos m
+    JOIN scripts s ON s.id = m.script_id
+    WHERE m.trashed_at IS NOT NULL AND s.trashed_at IS NULL
+  UNION ALL SELECT 'takeNote', n.id, COALESCE(NULLIF(n.body, ''), '시점 표시'), n.trashed_at FROM take_notes n
+    JOIN takes t ON t.id = n.take_id LEFT JOIN scripts s ON s.id = t.script_id
+    WHERE n.trashed_at IS NOT NULL AND t.trashed_at IS NULL AND s.trashed_at IS NULL
+  UNION ALL SELECT 'event', id, title, trashed_at FROM events
+    WHERE trashed_at IS NOT NULL
+  UNION ALL SELECT 'todo', id, text, trashed_at FROM todos
+    WHERE trashed_at IS NOT NULL
+  ORDER BY trashed_at DESC
+''';

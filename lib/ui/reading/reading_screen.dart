@@ -484,8 +484,13 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           ),
         );
       case MemoDeleted():
-        await _ctrl.deleteMemo(m.id);
-        if (mounted) toast(context, '메모를 지웠어요.');
+        try {
+          await _ctrl.deleteMemo(m.id);
+          if (mounted) toast(context, '휴지통으로 옮겼어요.');
+        } catch (_) {
+          if (mounted) toast(context, '메모를 휴지통으로 옮기지 못했어요.');
+          return;
+        }
       case null:
         return;
     }

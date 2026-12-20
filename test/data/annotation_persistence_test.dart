@@ -231,4 +231,6 @@ const legacySchema = [
   'CREATE TABLE memos (id TEXT PRIMARY KEY, script_id TEXT, paragraph_id TEXT, start INTEGER, end INTEGER, quote TEXT, body TEXT, remind_before_shoot INTEGER, created_at INTEGER, updated_at INTEGER)',
   'CREATE TABLE takes (id TEXT PRIMARY KEY, script_id TEXT, scene_id TEXT, take_no INTEGER, file_name TEXT, media_uri TEXT, duration_ms INTEGER, is_best INTEGER, created_at INTEGER)',
   'CREATE TABLE take_lines (take_id TEXT, seq INTEGER, paragraph_id TEXT)',
+  'CREATE TABLE take_notes (id TEXT PRIMARY KEY, take_id TEXT REFERENCES takes(id) ON DELETE CASCADE, position_ms INTEGER, body TEXT, created_at INTEGER)',
+  'CREATE TABLE todos (id TEXT PRIMARY KEY, day TEXT, text TEXT, done INTEGER, seq INTEGER, created_at INTEGER)',
 ];

@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme.dart';
 import '../../data/providers.dart';
+import '../../data/trash.dart';
 import '../../data/repositories.dart';
 import '../../domain/schedule.dart';
 import '../../schedule/dday_reminders.dart';
+import '../common/trash_screen.dart';
 import '../common/widgets.dart';
 import 'cue_date_time_picker.dart';
 
@@ -190,26 +192,38 @@ Future<EventSheetResult?> showEventSheet(
                           onPressed: saving
                               ? null
                               : () async {
+                                  final confirmed = event.hasProtectedPhoneEvent
+                                      ? await confirmSheet(
+                                          c,
+                                          title: '캘린더와의 연결을 끊을까요?',
+                                          body: '이 일정을 Cue 휴지통으로 옮겨요.\n기기 캘린더에는 그대로 남아요.',
+                                          confirm: '연결 해제',
+                                          danger: true,
+                                        )
+                                      : await confirmTrashMove(c, TrashKind.event);
+                                  if (!confirmed || !c.mounted) return;
                                   set(() => saving = true);
                                   try {
-                                    await repo.deleteEvent(event.id);
+                                    await ref.read(trashProvider).move(TrashKind.event, event.id);
                                     final warning = await reminders.sync(repo);
                                     if (c.mounted)
                                       Navigator.pop(
                                         c,
                                         EventSheetResult(
                                           actionMessage: event.hasProtectedPhoneEvent
-                                              ? '기기 캘린더 원본은 그대로 두고 연결을 해제했어요.'
-                                              : '일정을 지웠어요.',
+                                              ? '일정 연결을 해제했어요.'
+                                              : '휴지통으로 옮겼어요.',
                                           reminderWarning: warning == null
                                               ? null
-                                              : '삭제한 일정의 알림이 울릴 수 있어요.',
+                                              : '이 일정의 알림이 울릴 수 있어요.',
                                         ),
                                       );
-                                  } on RepositoryException catch (e) {
+                                  } catch (_) {
                                     if (c.mounted) {
                                       set(() {
-                                        error = e.message;
+                                        error = event.hasProtectedPhoneEvent
+                                            ? '연결을 해제하지 못했어요.'
+                                            : '일정을 삭제하지 못했어요.';
                                         saving = false;
                                       });
                                     }

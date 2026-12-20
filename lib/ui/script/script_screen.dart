@@ -8,7 +8,8 @@ import '../../data/queries.dart';
 import '../../data/repositories.dart';
 import '../../domain/script.dart';
 import '../../domain/take.dart';
-import '../../media/cue_media.dart';
+import '../../data/trash.dart';
+import '../common/trash_screen.dart';
 import '../common/widgets.dart';
 import 'append_script.dart';
 import 'export_txt.dart';
@@ -61,23 +62,18 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
           if (mounted) toast(context, '내보내지 못했어요. 다시 시도해 주세요.');
         }
       case ScriptAction.delete:
-        final takes = await ref.read(takeRepositoryProvider).takesForScript(s.id);
-        if (!mounted) return;
-        final choice = await confirmDelete(context, takes: takes.length);
-        if (choice == null) return;
-        var keptVideos = false;
-        if (choice.deleteVideos) {
-          try {
-            keptVideos = !await ref.read(cueMediaProvider).delete([for (final t in takes) t.mediaUri]);
-          } on MediaException {
-            keptVideos = true;
-          }
+        final takeCount = ref.read(scriptTakesProvider(s.id)).value?.length;
+        final details = switch (takeCount) {
+          0 => '대본에 쓴 메모도 함께 옮겨요.',
+          null => '메모와 테이크도 함께 옮겨요.\n영상은 갤러리에 남아요.',
+          _ => '메모와 테이크 $takeCount개도 함께 옮겨요.\n영상은 갤러리에 남아요.',
+        };
+        if (await moveToTrash(
+          context, ref, TrashKind.script, s.id,
+          details: details,
+        ) && mounted) {
+          context.go('/library');
         }
-        await repo.deleteScript(s.id);
-        refreshData(ref);
-        if (!mounted) return;
-        if (keptVideos) toast(context, '대본은 지웠어요. 갤러리 영상은 그대로 있어요.');
-        context.go('/library');
     }
   }
 

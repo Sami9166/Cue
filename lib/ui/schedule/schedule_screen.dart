@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../data/providers.dart';
+import '../../data/trash.dart';
 import '../../data/queries.dart';
 import '../../data/repositories.dart';
 import '../../data/schedule_queries.dart';
@@ -15,6 +16,7 @@ import '../../schedule/calendar_sync.dart';
 import '../../schedule/phone_calendar.dart';
 import '../common/marker.dart';
 import '../common/widgets.dart';
+import '../common/trash_screen.dart';
 import 'event_sheet.dart';
 
 const _row = 50.0;
@@ -448,7 +450,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     );
     if (!mounted || pick == null) return;
     if (pick == 1) {
-      await repo.deleteTodo(t.id);
+      await moveToTrash(context, ref, TrashKind.todo, t.id);
+      return;
     } else {
       final v = await promptText(context, title: '할 일', initial: t.text);
       if (v == null) return;
@@ -489,6 +492,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const TrashButton(),
                 Material(
                   color: CueColors.ink,
                   shape: const StadiumBorder(),

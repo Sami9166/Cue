@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../data/queries.dart';
+import '../../data/trash.dart';
 import '../common/widgets.dart';
+import '../common/trash_screen.dart';
 import '../script/script_screen.dart' show two;
 import 'common.dart';
 
@@ -281,6 +283,10 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
               tooltip: '$label 공유',
               onPressed: () => shareVideo(context, ref, t.mediaUri),
             ),
+          if (!_selecting)
+            CueIconButton('trash', tooltip: '테이크 삭제', onPressed: () => moveToTrash(
+              context, ref, TrashKind.take, t.id,
+            )),
         ],
       ),
     );

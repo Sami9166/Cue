@@ -5,9 +5,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/theme.dart';
 import '../../data/queries.dart';
+import '../../data/trash.dart';
 import '../../shoot/compare_clock.dart' show clockLabel;
 import '../common/marker.dart';
 import '../common/widgets.dart';
+import '../common/trash_screen.dart';
 import '../script/script_screen.dart' show two;
 import '../shoot/common.dart' show shareVideo, TakeThumb, videoExistsProvider, videoMissing;
 
@@ -144,7 +146,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
           setState(() => _selectingTakes = true);
           if (canSelect(t) && ref.read(videoExistsProvider(t.take.mediaUri)).value != false) _toggleTake(t, takes);
         }))]
-        : ([for (final m in memos) _Item(m.script.id, m.script.title, m.memo.updatedAt, _MemoCard(m)), for (final n in notes) _Item(n.take.groupId, n.take.source, n.note.createdAt, _VideoNoteRow(n))]
+        : ([for (final m in memos) _Item(m.script.id, m.script.title, m.memo.updatedAt, _MemoWithTrash(kind: TrashKind.memo, id: m.memo.id, child: _MemoCard(m))), for (final n in notes) _Item(n.take.groupId, n.take.source, n.note.createdAt, _MemoWithTrash(kind: TrashKind.takeNote, id: n.note.id, child: _VideoNoteRow(n)))]
             ..sort((a, b) => b.date.compareTo(a.date)));
     final groups = <String, List<_Item>>{};
     for (final i in items) {
@@ -190,13 +192,18 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
           children: [
             AppHead(
               title: _selectingTakes ? '테이크 선택' : '노트',
-              trailing: _takesTab && !_selectingTakes && canCompare
-                  ? TextButton(
+              trailing: _selectingTakes ? null : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_takesTab && canCompare)
+                    TextButton(
                       style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: CueColors.ink),
                       onPressed: () => setState(() => _selectingTakes = true),
                       child: Text('비교하기', style: cue(14, weight: FontWeight.w600)),
-                    )
-                  : null,
+                    ),
+                  const TrashButton(),
+                ],
+              ),
             ),
             if (!_selectingTakes)
               Container(
@@ -312,6 +319,21 @@ class _Item {
   final String title;
   final DateTime date;
   final Widget child;
+}
+
+class _MemoWithTrash extends ConsumerWidget {
+  const _MemoWithTrash({required this.kind, required this.id, required this.child});
+  final TrashKind kind;
+  final String id;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Row(
+    children: [
+      Expanded(child: child),
+      CueIconButton('trash', tooltip: '메모 삭제', onPressed: () => moveToTrash(context, ref, kind, id)),
+    ],
+  );
 }
 
 /// `.memo-card`: a slip of note paper with the quoted line marked.
@@ -478,8 +500,12 @@ class _TakeRow extends ConsumerWidget {
               side: BorderSide(color: CueColors.border, width: 1.5),
               semanticLabel: '${t.title} 선택',
             )
-          else
-            CueIconButton('share', tooltip: '공유', onPressed: exists ? () => shareVideo(context, ref, t.take.mediaUri) : null),
+          else ...[
+            if (exists) CueIconButton('share', tooltip: '공유', onPressed: () => shareVideo(context, ref, t.take.mediaUri)),
+            CueIconButton('trash', tooltip: '테이크 삭제', onPressed: () => moveToTrash(
+              context, ref, TrashKind.take, t.take.id,
+            )),
+          ],
         ],
       ),
     ),

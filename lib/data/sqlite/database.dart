@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../trash.dart';
 import 'sql.dart' as sql;
 
 /// Opens (and on first run creates) the app's database, using only the
@@ -21,6 +22,7 @@ Future<Database> openCueDatabase({
           await db.execute(s);
         }
       },
+      onOpen: (db) => Trash.purgeExpired(db),
       onUpgrade: (db, from, to) async {
         for (var v = from; v < to; v++) {
           final steps =
