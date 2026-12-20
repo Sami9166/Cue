@@ -1,5 +1,6 @@
 import '../domain/script.dart';
 import 'script_parser.dart';
+import 'speaker_guess.dart';
 
 extension RoleLine on Paragraph {
   bool get isDirection => speakerOverride == null
@@ -14,6 +15,16 @@ extension RoleLine on Paragraph {
   int get dialogueStart {
     final end = speakerMark(text)?.end ?? 0;
     return end == text.length && speakerOverride != null ? 0 : end;
+  }
+
+  /// Where what [speaker] says starts. A line with no mark the rules know
+  /// starts after the name it opens with ("지아 - 정말?", speaker_guess.dart).
+  int spokenFrom(String? speaker) {
+    if (speaker == null || speakerOverride != null || speakerMark(text) != null) return dialogueStart;
+    for (final c in candidates(text)) {
+      if (c.name.replaceAll(' ', '') == speaker.replaceAll(' ', '')) return c.start;
+    }
+    return 0;
   }
 }
 
@@ -64,6 +75,25 @@ Map<String, String> resolvedSpeakers(
     return m.kind == MarkKind.alone ||
         (kinds[m.kind] ?? 0) * 10 >= main || (local[(scene[i], m.kind)] ?? 0) >= 3 || (regulars[m.name] ?? 0) >= 2;
   }
+  // A scene set out in no format the rules know ("지아 정말?") is read by the
+  // model trained on such scenes (speaker_guess.dart).
+  final guessed = <int, String>{};
+  final read = <int>{};
+  final byScene = <int, List<int>>{};
+  for (var i = 0; i < paragraphs.length; i++) {
+    (byScene[scene[i]] ??= []).add(i);
+  }
+  for (final ids in byScene.values) {
+    if (ids.where((i) => found[i] != null).length >= 2) continue;
+    final asked = [
+      for (final i in ids)
+        found[i] == null && paragraphs[i].speakerOverride == null ? paragraphs[i].text : null,
+    ];
+    for (final e in guessedSpeakers(asked).entries) {
+      guessed[ids[e.key]] = e.value.name;
+      read.add(scene[ids.first]);
+    }
+  }
   final cast = [
     for (final e in marks.entries)
       if (e.value >= 3) RegExp.escape(e.key),
@@ -106,16 +136,18 @@ Map<String, String> resolvedSpeakers(
     final narrates = narration?.hasMatch(t) ?? false;
     // Wrapped dialogue can end like narration ("…않습니다.").
     final wrapped = open && last != null && !narrates && _endsLikeNarration.hasMatch(t);
-    if (p.isDirection && (p.speakerOverride != null || !wrapped)) {
+    if (p.isDirection && !guessed.containsKey(i) && (p.speakerOverride != null || !wrapped)) {
       if (p.speakerOverride != null && !readsAsDirection(p.text))
         pending = null;
       last = null;
       continue;
     }
     final tabbed = p.text.startsWith('\t');
-    final continues = last != null && ((open && !narrates) || tabbed);
+    // Whole paragraphs in the model's scenes: nothing wraps into the next.
+    final continues = last != null && !read.contains(scene[i]) && ((open && !narrates) || tabbed);
     final name = p.speakerOverride ??
         mark?.name ??
+        guessed[i] ??
         pending ??
         (continues ? last : null) ??
         (tabbed ? voice : null);

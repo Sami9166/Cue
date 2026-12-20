@@ -31,7 +31,7 @@ List<Turn> rehearsalTurns(List<Paragraph> paragraphs, (int, int)? range) {
     if (range != null && (i < range.$1 || i > range.$2)) continue;
     // A line that only looks like a name ("종현아") is said in full.
     final text = p.text
-        .substring(p.isSpeakerLabel ? 0 : p.dialogueStart)
+        .substring(p.isSpeakerLabel ? 0 : p.spokenFrom(speaker))
         .replaceAll(RegExp(r'\([^()]*\)'), ' ')
         .trim();
     if (text.isNotEmpty) {

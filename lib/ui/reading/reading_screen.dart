@@ -785,6 +785,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       state: markedState,
       spoken: _canPick(p, _speakers(s)) || p.isSpeakerLabel,
       label: p.isSpeakerLabel && !_speakers(s).containsKey(p.id),
+      split: p.isSpeakerLabel && _speakers(s).containsKey(p.id) ? 0 : p.spokenFrom(_speakers(s)[p.id]),
       picked: _picked(p),
       picking: _picking,
       choosingRange: _choosingRange,
@@ -1389,6 +1390,7 @@ class _Para extends StatelessWidget {
     required this.state,
     required this.spoken,
     required this.label,
+    required this.split,
     required this.picked,
     required this.picking,
     required this.choosingRange,
@@ -1407,6 +1409,8 @@ class _Para extends StatelessWidget {
   final ReadingState state;
   // [label]: a name over dialogue. A line that only looks like one is spoken.
   final bool spoken, label, picked, picking, choosingRange, rangeSelected;
+  // Where what is said starts, after the name.
+  final int split;
   final ReaderTool? tool;
   final double fontSize, lineSpacing;
   final VoidCallback onRangePick, onPick, onReveal;
@@ -1418,7 +1422,6 @@ class _Para extends StatelessWidget {
     final p = paragraph;
     final s = state;
     final direction = !spoken;
-    final split = p.isSpeakerLabel && !label ? 0 : p.dialogueStart;
     final base = cue(
       direction ? fontSize - 1.5 : fontSize,
       color: direction ? CueColors.muted : CueColors.ink,
