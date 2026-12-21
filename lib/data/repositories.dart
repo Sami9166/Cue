@@ -117,6 +117,9 @@ abstract interface class TakeRepository {
 
   Future<void> updateDescription(String takeId, String description);
 
+  /// Move an imported gallery take to a scene, or unlink it from its script.
+  Future<void> setImportedTakeScene(String takeId, {String? scriptId, String? sceneId});
+
   Future<void> setBest(String takeId, bool best);
 
   /// Deletes the record and its notes. The video file is handled by the caller.

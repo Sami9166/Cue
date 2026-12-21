@@ -840,6 +840,27 @@ class SqliteTakeRepository implements TakeRepository {
   }
 
   @override
+  Future<void> setImportedTakeScene(String takeId, {String? scriptId, String? sceneId}) async {
+    if ((scriptId == null) != (sceneId == null)) {
+      throw const RepositoryException('대본과 씬을 함께 선택해 주세요.');
+    }
+    await (await _db).transaction((txn) async {
+      final takes = await txn.rawQuery('SELECT media_uri, script_id, scene_id FROM takes WHERE id = ? AND trashed_at IS NULL', [takeId]);
+      if (takes.isEmpty || !(takes.first['media_uri'] as String).startsWith('cue-gallery:')) {
+        throw const RepositoryException('가져온 영상을 찾을 수 없어요.');
+      }
+      if (takes.first['script_id'] == scriptId && takes.first['scene_id'] == sceneId) return;
+      if (sceneId != null) {
+        final scenes = await txn.rawQuery('SELECT scenes.id FROM scenes JOIN scripts ON scripts.id = scenes.script_id WHERE scenes.id = ? AND scenes.script_id = ? AND scripts.trashed_at IS NULL', [sceneId, scriptId]);
+        if (scenes.isEmpty) throw const RepositoryException('선택한 씬을 찾을 수 없어요.');
+      }
+      final rows = await txn.rawQuery(sql.selectMaxTakeNo, [sceneId]);
+      final number = (rows.first['max_no'] == null ? 0 : _int(rows.first['max_no'])) + 1;
+      await txn.rawUpdate('UPDATE takes SET script_id = ?, scene_id = ?, take_no = ? WHERE id = ?', [scriptId, sceneId, number, takeId]);
+    });
+  }
+
+  @override
   Future<void> updateDescription(String takeId, String description) async {
     final n = await (await _db).rawUpdate(sql.updateTakeDescription, [
       description.trim(),

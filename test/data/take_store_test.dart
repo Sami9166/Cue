@@ -30,6 +30,22 @@ Future<void> add(TestStore store, Script s, int scene) async => store.takes.addT
 );
 
 void main() {
+  test('imported video can link, move and unlink without losing notes', () async {
+    final (store, s) = await seed();
+    await add(store, s, 0);
+    final t = await store.takes.addTake(takeNo: 1, fileName: 'video', mediaUri: 'cue-gallery:video', durationMs: 1000);
+    await store.takes.addNote(t.id, 10, body: '메모');
+    await store.takes.setImportedTakeScene(t.id, scriptId: s.id, sceneId: s.scenes[0].id);
+    var current = (await store.takes.getTake(t.id))!;
+    expect((current.scriptId, current.sceneId, current.takeNo), (s.id, s.scenes[0].id, 2));
+    await store.takes.setImportedTakeScene(t.id, scriptId: s.id, sceneId: s.scenes[1].id);
+    current = (await store.takes.getTake(t.id))!;
+    expect((current.sceneId, current.takeNo), (s.scenes[1].id, 1));
+    await store.takes.setImportedTakeScene(t.id);
+    current = (await store.takes.getTake(t.id))!;
+    expect((current.scriptId, current.sceneId, current.mediaUri), (null, null, 'cue-gallery:video'));
+    expect((await store.takes.notesFor(t.id)).single.body, '메모');
+  });
   test('merging scenes preserves the best take; deleting its script removes take data', () async {
     final (store, s) = await seed();
     await add(store, s, 1);
