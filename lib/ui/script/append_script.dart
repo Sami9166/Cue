@@ -70,6 +70,6 @@ Future<void> chooseAppendSource(BuildContext context, WidgetRef ref, Script targ
   } on RepositoryException catch (e) {
     if (context.mounted) toast(context, e.message);
   } catch (_) {
-    if (context.mounted) toast(context, '대본을 이어 붙이지 못했어요. 다시 시도해 주세요.');
+    if (context.mounted) toast(context, '대본을 이어 붙이지 못했어요.');
   }
 }

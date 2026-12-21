@@ -118,6 +118,7 @@ class ReaderTools extends StatelessWidget {
     key: switch (item) {
       ReaderTool.highlight => coach?[CoachPoint.highlight],
       ReaderTool.memo => coach?[CoachPoint.memo],
+      ReaderTool.pen => coach?[CoachPoint.ink],
       _ => null,
     },
     builder: (context) {

@@ -13,16 +13,16 @@ import '../../import/import_queue.dart';
 import '../common/widgets.dart';
 
 String failureText(ExtractionFailure f, String ext) => switch (f) {
-      ExtractionFailure.missingSource => '원본 파일을 찾을 수 없어요. 목록에서 빼고 파일을 다시 선택해 주세요.',
+      ExtractionFailure.missingSource => '원본이 없어요. 목록에서 뺀 뒤 다시 고르세요.',
       ExtractionFailure.tooLarge => '파일은 최대 20MB, PDF는 1,000쪽까지 가져올 수 있어요.',
       ExtractionFailure.corrupt => ext == 'hwp'
           ? 'HWP 파일을 열 수 없어요. 한글에서 HWPX로 다시 저장해 주세요.'
           : '파일을 읽을 수 없어요. 파일이 손상됐는지 확인해 주세요.',
-      ExtractionFailure.empty => '본문을 찾을 수 없어요. 다른 파일을 선택하거나 대본을 붙여넣어 주세요.',
+      ExtractionFailure.empty => '본문이 없어요. 다른 파일을 고르거나 대본을 붙여넣으세요.',
       ExtractionFailure.recognitionFailed => '글자를 읽지 못했어요. 파일을 다시 선택해 주세요.',
-      ExtractionFailure.scannedPdf => 'PDF에서 글자를 찾을 수 없어요. 다른 파일을 선택하거나 대본을 붙여넣어 주세요.',
-      ExtractionFailure.notUtf8 => '텍스트 파일을 열 수 없어요. UTF-8 형식으로 저장한 뒤 다시 선택해 주세요.',
-      ExtractionFailure.encrypted => '암호가 걸린 파일은 가져올 수 없어요. 암호를 해제한 뒤 다시 선택해 주세요.',
+      ExtractionFailure.scannedPdf => 'PDF에서 글자를 읽지 못했어요. 다른 파일을 고르거나 대본을 붙여넣으세요.',
+      ExtractionFailure.notUtf8 => '텍스트 파일을 UTF-8로 저장한 뒤 다시 고르세요.',
+      ExtractionFailure.encrypted => '파일 암호를 해제한 뒤 다시 가져오세요.',
       ExtractionFailure.unsupported => ext == 'hwp'
           ? 'HWP 파일을 열 수 없어요. 한글에서 HWPX로 다시 저장해 주세요.'
           : '지원하지 않는 파일 형식이에요.',
@@ -165,7 +165,7 @@ class _BatchState extends ConsumerState<_Batch> {
             down: i == sorted.length - 1 ? null : () => move(i, i + 1)),
       if (together) ...[
         CueButton.primary(ready ? '씬 나누기' :
-            sorted.any((x) => x.status == QueueStatus.failed) ? '실패한 파일을 확인해 주세요' : '파일 처리 중',
+            sorted.any((x) => x.status == QueueStatus.failed) ? '가져오지 못한 파일이 있어요' : '대본 가져오는 중',
             onPressed: !ready ? null : () {
               final id = ref.read(importQueueProvider.notifier).combine(sorted.map((x) => x.id).toList());
               context.push('/import/$id/scenes');

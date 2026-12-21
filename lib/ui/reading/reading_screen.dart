@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -145,7 +146,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
     } catch (_) {
       if (mounted && request == _voiceContext) {
         _stopVoice();
-        toast(context, '상대역 음성을 불러오지 못했어요. 다시 시도해 주세요.');
+        toast(context, '상대역 음성을 불러오지 못했어요.');
       }
     }
   }
@@ -215,7 +216,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       unawaited(_startVoice(prepared.pack, s, turns, options, request));
     } catch (_) {
       if (mounted && _voiceRequestCurrent(request)) {
-        toast(context, '상대역 음성을 불러오지 못했어요. 다시 시도해 주세요.');
+        toast(context, '상대역 음성을 불러오지 못했어요.');
       }
     } finally {
       if (wasActive &&
@@ -275,6 +276,8 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
   final _transform = TransformationController();
   late bool _picking = widget.pick;
   final _scroll = ScrollController();
+  final _touchCount = ValueNotifier<int>(0);
+  final _touchPointers = <int>{};
   bool _choosingRange = false;
   bool _awaitingSecond = false;
   (int, int)? _range;
@@ -304,7 +307,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         if (c != null && c.mounted) Scrollable.ensureVisible(c, alignment: 0.3);
       });
     } catch (_) {
-      if (mounted) toast(context, '씬을 열지 못했어요. 다시 시도해 주세요.');
+      if (mounted) toast(context, '씬을 열지 못했어요.');
     } finally {
       if (mounted) setState(() => _changingScene = false);
     }
@@ -328,7 +331,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       _transform.value = Matrix4.identity();
       _scrollToTop();
     } catch (_) {
-      if (mounted) toast(context, '씬을 열지 못했어요. 다시 시도해 주세요.');
+      if (mounted) toast(context, '씬을 열지 못했어요.');
     } finally {
       if (mounted) setState(() => _changingScene = false);
     }
@@ -339,6 +342,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
     WidgetsBinding.instance.removeObserver(this);
     _voice.dispose();
     _scroll.dispose();
+    _touchCount.dispose();
     _transform.dispose();
     super.dispose();
   }
@@ -469,14 +473,16 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
 
   Future<void> _newMemo(Paragraph p, TextSelection sel) async {
     if (!_ctrl.canMark(p.id, sel.start, sel.end))
-      return toast(context, '메모하려면 먼저 가린 대사를 열어 주세요.');
+      return toast(context, '가린 대사를 먼저 열어 주세요.');
     final r = await _duringMemo(
       () => showMemoSheet(context, quote: p.text.substring(sel.start, sel.end)),
     );
     if (r case MemoSaved(:final input)) {
       await _ctrl.addMemo(p.id, sel.start, sel.end, input.body, input.remind);
+      if (ref.read(readingProvider(widget.scriptId)).value?.script.hideNotes == true) {
+        await _ctrl.toggleHideNotes();
+      }
       refreshData(ref);
-      if (mounted) toast(context, '메모를 남겼어요.');
     }
   }
 
@@ -530,7 +536,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
     try {
       await action();
     } catch (_) {
-      if (mounted) toast(context, '저장하지 못했어요. 다시 시도해 주세요.');
+      if (mounted) toast(context, '수정한 내용을 저장하지 못했어요.');
     }
   }
 
@@ -819,6 +825,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           ? const []
           : s.inks.where((ink) => ink.paragraphId == p.id).toList(),
       canvasWidth: canvasWidth,
+      touchCount: _touchCount,
       enabled:
           !_picking &&
           !_choosingRange &&
@@ -894,7 +901,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           ),
           child: Padding(
             padding: EdgeInsets.all(4),
-            child: CueIcon('comment', size: 14),
+            child: CueIcon('comment', size: 18),
           ),
         ),
       ),
@@ -1041,6 +1048,10 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         }
         Widget scroll = SingleChildScrollView(
           controller: _scroll,
+          physics: !_picking && !_choosingRange &&
+                  (_tool == ReaderTool.pen || _tool == ReaderTool.eraser)
+              ? const NeverScrollableScrollPhysics()
+              : null,
           child: Align(
             alignment: Alignment.topCenter,
             child: SizedBox(
@@ -1058,6 +1069,10 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           // the right edge without reflowing text underneath existing ink.
           scroll = SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            physics: !_picking && !_choosingRange &&
+                    (_tool == ReaderTool.pen || _tool == ReaderTool.eraser)
+                ? const NeverScrollableScrollPhysics()
+                : null,
             child: SizedBox(
               width: displayWidth
                   .clamp(constraints.maxWidth, double.infinity)
@@ -1096,6 +1111,31 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
             child: scroll,
           );
         }
+        if (!_picking && !_choosingRange &&
+            (_tool == ReaderTool.pen || _tool == ReaderTool.eraser)) {
+          scroll = Listener(
+            onPointerDown: (event) {
+              if (event.kind == PointerDeviceKind.touch) {
+                _touchPointers.add(event.pointer);
+                _touchCount.value = _touchPointers.length;
+              }
+            },
+            onPointerMove: (event) {
+              if (_touchPointers.length < 2 || !_touchPointers.contains(event.pointer) || !_scroll.hasClients) return;
+              final position = _scroll.position;
+              _scroll.jumpTo((position.pixels - event.delta.dy / 2).clamp(position.minScrollExtent, position.maxScrollExtent));
+            },
+            onPointerUp: (event) {
+              _touchPointers.remove(event.pointer);
+              _touchCount.value = _touchPointers.length;
+            },
+            onPointerCancel: (event) {
+              _touchPointers.remove(event.pointer);
+              _touchCount.value = _touchPointers.length;
+            },
+            child: scroll,
+          );
+        }
         return scroll;
       },
     );
@@ -1107,6 +1147,8 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       picked: count,
       guide: busy
           ? null
+          : _tool == ReaderTool.pen && (_toolsOpen || tablet)
+          ? CoachGuide.ink
           : _toolsOpen || (tablet && _tool != null)
           ? CoachGuide.tools
           : CoachGuide.reading,
@@ -1295,7 +1337,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                               if (context.mounted && request == _voiceContext) {
                                 toast(
                                   context,
-                                  '상대역 음성을 불러오지 못했어요. 다시 시도해 주세요.',
+                                  '상대역 음성을 불러오지 못했어요.',
                                 );
                               }
                               return;

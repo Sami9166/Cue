@@ -117,7 +117,6 @@ class _VoiceDownloadDialogState extends State<_VoiceDownloadDialog> {
               const SizedBox(height: 16),
               LinearProgressIndicator(value: _progress),
               const SizedBox(height: 6),
-              Text('음성 모델을 받고 있어요.', style: cue(13)),
               Text('${(_progress * 100).floor()}%', style: cue(13)),
             ],
             if (_failed) ...[

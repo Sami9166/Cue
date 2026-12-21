@@ -408,7 +408,7 @@ class Rehearsal extends ChangeNotifier {
     while (ticket == _ticket && active && !paused) {
       if (_index >= _turns.length) {
         if (_turns.isEmpty || _recording || !options.loop) {
-          _finish('연습을 마쳤어요.');
+          _finish('재생이 끝났어요.');
           return;
         }
         _index = 0;
@@ -893,7 +893,7 @@ Future<bool?> voiceSheet(
                 toggle('대사 자동 넘기기', automatic, (v) => set(() => automatic = v)),
               if (recording || automatic)
                 row(
-                  '내 대사 후 대기',
+                  '내 대사 후 대기 시간',
                   DecoratedBox(
                     decoration: BoxDecoration(
                       border: Border.all(color: CueColors.border),

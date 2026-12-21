@@ -69,7 +69,7 @@ class _ScriptTextEditorState extends ConsumerState<ScriptTextEditor> {
       }
     }
     if (_rowErrors.isNotEmpty) {
-      setState(() => _error = '표시된 문단을 확인해 주세요. 아직 저장하지 않았어요.');
+      setState(() => _error = '표시된 문단을 고친 뒤 저장하세요.');
       return;
     }
     if (changes.isEmpty) {
@@ -91,7 +91,7 @@ class _ScriptTextEditorState extends ConsumerState<ScriptTextEditor> {
     } on RepositoryException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
-      if (mounted) setState(() => _error = '저장하지 못했어요. 다시 시도해 주세요.');
+      if (mounted) setState(() => _error = '저장하지 못했어요. 수정한 내용은 그대로예요.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }

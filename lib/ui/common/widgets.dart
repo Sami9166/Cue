@@ -701,6 +701,7 @@ Future<T?> showCueSheet<T>(
 ) => showModalBottomSheet<T>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   backgroundColor: CueColors.night ? CueColors.surface : CueColors.paper,
   barrierColor: CueColors.night ? const Color(0x99000000) : const Color(0x5920221F),
   shape: const RoundedRectangleBorder(
@@ -712,7 +713,9 @@ Future<T?> showCueSheet<T>(
       20,
       8,
       20,
-      22 + MediaQuery.of(c).viewInsets.bottom,
+      // useSafeArea covers only the top and sides. Bottom padding shrinks
+      // as the keyboard covers the navigation bar.
+      22 + MediaQuery.viewInsetsOf(c).bottom + MediaQuery.paddingOf(c).bottom,
     ),
     child: SingleChildScrollView(
       child: Column(

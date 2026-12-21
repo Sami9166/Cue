@@ -29,6 +29,7 @@ class InkCanvas extends StatefulWidget {
     this.strokeWidth = 2.1,
     this.fontSize = 16.5,
     this.lineSpacing = 1.85,
+    this.touchCount,
   });
 
   final String scriptId;
@@ -44,6 +45,7 @@ class InkCanvas extends StatefulWidget {
   final double strokeWidth;
   final double fontSize;
   final double lineSpacing;
+  final ValueNotifier<int>? touchCount;
 
   @override
   State<InkCanvas> createState() => _InkCanvasState();
@@ -54,14 +56,42 @@ class _InkCanvasState extends State<InkCanvas> {
   final _points = <InkPoint>[];
   late int _color;
   late double _width;
+  Offset? _touchErase;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.touchCount?.addListener(_touchesChanged);
+  }
+
+  void _touchesChanged() {
+    if ((widget.touchCount?.value ?? 0) > 1 && _pointer != null) {
+      setState(() {
+        _pointer = null;
+        _touchErase = null;
+        _points.clear();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.touchCount?.removeListener(_touchesChanged);
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(InkCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.touchCount != widget.touchCount) {
+      oldWidget.touchCount?.removeListener(_touchesChanged);
+      widget.touchCount?.addListener(_touchesChanged);
+    }
     if (!widget.enabled ||
         widget.erasing != oldWidget.erasing ||
         widget.paragraphId != oldWidget.paragraphId) {
       _pointer = null;
+      _touchErase = null;
       _points.clear();
     }
   }
@@ -77,9 +107,16 @@ class _InkCanvasState extends State<InkCanvas> {
       return;
     if (event.kind != PointerDeviceKind.stylus &&
         event.kind != PointerDeviceKind.invertedStylus &&
+        event.kind != PointerDeviceKind.touch &&
         event.kind != PointerDeviceKind.mouse)
       return;
+    if (event.kind == PointerDeviceKind.touch && (widget.touchCount?.value ?? 0) > 1) return;
     if (widget.erasing || event.kind == PointerDeviceKind.invertedStylus) {
+      if (event.kind == PointerDeviceKind.touch) {
+        _pointer = event.pointer;
+        _touchErase = event.localPosition;
+        return;
+      }
       final width = context.size!.width;
       final hit = inkStrokeAt(widget.strokes, event.localPosition, width);
       if (hit != null) widget.onErase(hit);
@@ -95,11 +132,19 @@ class _InkCanvasState extends State<InkCanvas> {
 
   void _move(PointerMoveEvent event) {
     if (event.pointer != _pointer) return;
+    if (_touchErase != null) return;
     setState(() => _points.add(_point(event.localPosition)));
   }
 
   void _up(PointerUpEvent event) {
     if (event.pointer != _pointer) return;
+    if (_touchErase case final position?) {
+      _pointer = null;
+      _touchErase = null;
+      final hit = inkStrokeAt(widget.strokes, position, context.size!.width);
+      if (hit != null) widget.onErase(hit);
+      return;
+    }
     _points.add(_point(event.localPosition));
     final stroke = InkStroke(
       id: const Uuid().v4(),
@@ -130,6 +175,7 @@ class _InkCanvasState extends State<InkCanvas> {
       if (event.pointer == _pointer)
         setState(() {
           _pointer = null;
+          _touchErase = null;
           _points.clear();
         });
     },

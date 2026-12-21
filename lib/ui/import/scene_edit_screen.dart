@@ -193,13 +193,17 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
       final id = await ref.read(importQueueProvider.notifier).finish(widget.itemId, target: target);
       if (!mounted) return;
       final more = ref.read(importQueueProvider).isNotEmpty;
-      toast(context, target == null ? '대본을 가져왔어요.' : '씬 ${d.boundaries.length}개를 이어 붙였어요.');
+      if (target != null) {
+        toast(context, '씬 ${d.boundaries.length}개를 이어 붙였어요.');
+      } else if (more) {
+        toast(context, '대본을 가져왔어요.');
+      }
       // Rebuild the stack on top of the library so system back never leaves the app.
       final router = GoRouter.of(context);
       router.go('/library');
       router.push(more ? '/import/queue' : '/script/$id');
     } catch (_) {
-      if (mounted) toast(context, '저장하지 못했어요. 다시 시도해 주세요.');
+      if (mounted) toast(context, '대본을 저장하지 못했어요.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }

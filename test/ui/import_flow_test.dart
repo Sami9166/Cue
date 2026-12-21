@@ -34,7 +34,7 @@ void main() {
     expect(find.text('대본 수정하기'), findsOneWidget);
     await t.tap(find.text('다음'));
     await t.pumpAndSettle();
-    expect(find.text('문단 사이를 누르면 그 아래부터 새 씬이 시작돼요.'), findsOneWidget);
+    expect(find.text('문단 사이를 누르면 새 씬이 시작돼요.'), findsOneWidget);
     await t.tap(find.text('다음'));
     await t.pumpAndSettle();
     expect(find.text('두 씬 합치기'), findsOneWidget);

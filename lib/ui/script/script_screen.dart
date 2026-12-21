@@ -59,7 +59,7 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
         } on FormatException catch (e) {
           if (mounted) toast(context, e.message);
         } catch (_) {
-          if (mounted) toast(context, '내보내지 못했어요. 다시 시도해 주세요.');
+          if (mounted) toast(context, '대본을 내보내지 못했어요.');
         }
       case ScriptAction.delete:
         final takeCount = ref.read(scriptTakesProvider(s.id)).value?.length;
