@@ -273,6 +273,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
     return Landscape(
       allowPortrait: true,
+      showBars: true,
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) async {

@@ -196,6 +196,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     if (t == null) {
       return Landscape(
         allowPortrait: true,
+        showBars: true,
         child: Scaffold(
           appBar: const CueBar(title: '모니터링', height: 52),
           body: Center(
@@ -211,6 +212,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final ready = v != null && v.value.isInitialized;
     return Landscape(
       allowPortrait: true,
+      showBars: true,
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         appBar: CueBar(

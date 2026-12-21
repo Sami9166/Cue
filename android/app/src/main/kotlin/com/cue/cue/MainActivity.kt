@@ -80,10 +80,15 @@ class MainActivity : FlutterActivity() {
             }
             videoPicker = reply
             val document = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             try {
                 if (Build.VERSION.SDK_INT >= 33) {
                     try {
-                        startActivityForResult(Intent(MediaStore.ACTION_PICK_IMAGES).setType("video/*"), 903)
+                        startActivityForResult(
+                            Intent(MediaStore.ACTION_PICK_IMAGES).setType("video/*")
+                                .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit()),
+                            903,
+                        )
                     } catch (_: ActivityNotFoundException) {
                         startActivityForResult(document, 903)
                     }
@@ -136,30 +141,34 @@ class MainActivity : FlutterActivity() {
         if (requestCode != 903) return
         val reply = videoPicker ?: return
         videoPicker = null
-        val uri = data?.data
-        if (resultCode != Activity.RESULT_OK || uri == null) {
+        val clip = data?.clipData
+        val uris = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data?.data)
+        if (resultCode != Activity.RESULT_OK || uris.isEmpty()) {
             reply.success(null)
             return
         }
         Thread {
-            try {
-                val title = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
-                val retriever = MediaMetadataRetriever()
-                val duration = try {
-                    retriever.setDataSource(this, uri)
-                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-                } finally {
-                    retriever.release()
+            // Unreadable videos are skipped; an error only when none can be read.
+            val videos = uris.mapNotNull { uri ->
+                try {
+                    val title = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                    val retriever = MediaMetadataRetriever()
+                    val duration = try {
+                        retriever.setDataSource(this, uri)
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                    } finally {
+                        retriever.release()
+                    }
+                    if (duration == null || duration <= 0) return@mapNotNull null
+                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    mapOf("uri" to uri.toString(), "name" to title, "duration" to duration)
+                } catch (_: Exception) {
+                    null
                 }
-                if (duration == null || duration <= 0) {
-                    runOnUiThread { reply.error("invalidVideo", null, null) }
-                    return@Thread
-                }
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                runOnUiThread { reply.success(mapOf("uri" to uri.toString(), "name" to title, "duration" to duration)) }
-            } catch (_: Exception) {
-                runOnUiThread { reply.error("videoUnavailable", null, null) }
+            }
+            runOnUiThread {
+                if (videos.isEmpty()) reply.error("invalidVideo", null, null) else reply.success(videos)
             }
         }.start()
     }

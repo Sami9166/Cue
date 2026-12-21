@@ -9,9 +9,11 @@ import '../common/widgets.dart';
 
 /// Camera, save, review and compare are landscape-only (design 7).
 class Landscape extends StatefulWidget {
-  const Landscape({super.key, required this.child, this.allowPortrait = false});
+  const Landscape({super.key, required this.child, this.allowPortrait = false, this.showBars = false});
   final Widget child;
   final bool allowPortrait;
+  /// Keeps the status and navigation bars, so the page sits inside them.
+  final bool showBars;
   @override
   State<Landscape> createState() => _LandscapeState();
 }
@@ -27,6 +29,7 @@ class _LandscapeState extends State<Landscape> {
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
     ]);
+    SystemChrome.setEnabledSystemUIMode(widget.showBars ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky);
   }
 
   @override
@@ -34,7 +37,6 @@ class _LandscapeState extends State<Landscape> {
     super.initState();
     _active.add(this);
     _setOrientation();
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
 
   @override

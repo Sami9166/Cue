@@ -19,17 +19,20 @@ Future<void> importGalleryTake(
 }) async {
   final repo = ref.read(takeRepositoryProvider);
   try {
-    final (String, String, int) selected;
+    final List<(String, String, int)> selected;
     if (Platform.isAndroid) {
-      final video = await galleryVideoChannel.invokeMapMethod<String, Object?>(
+      final videos = await galleryVideoChannel.invokeListMethod<Map<Object?, Object?>>(
         'pick',
       );
-      if (video == null) return;
-      selected = (
-        importedVideoPrefix + (video['uri'] as String),
-        (video['name'] as String?) ?? '가져온 영상',
-        video['duration'] as int,
-      );
+      if (videos == null) return;
+      selected = [
+        for (final video in videos)
+          (
+            importedVideoPrefix + (video['uri'] as String),
+            (video['name'] as String?) ?? '',
+            video['duration'] as int,
+          ),
+      ];
     } else if (Platform.isIOS) {
       final state = await PhotoManager.requestPermissionExtend();
       if (!context.mounted) return;
@@ -54,39 +57,44 @@ Future<void> importGalleryTake(
       final uri = importedVideoPrefix + asset.id;
       // Validate that the original is accessible without exporting or downloading it.
       await originalIosVideo(uri);
-      selected = (uri, await asset.titleAsync, asset.duration * 1000);
+      selected = [(uri, await asset.titleAsync, asset.duration * 1000)];
     } else {
       throw const MediaException('이 기기에서는 갤러리 영상을 가져올 수 없어요.');
     }
 
     if (!context.mounted) return;
-    final (uri, originalName, duration) = selected;
     final existing = sceneId == null
         ? (await repo.recentTakes(limit: 1 << 30)).where((take) => take.isFree)
         : await repo.takesForScene(sceneId);
-    if (existing.any((take) => take.mediaUri == uri)) {
-      if (context.mounted) toast(context, '이미 추가한 영상이에요.');
+    final known = {for (final take in existing) take.mediaUri};
+    var added = 0;
+    for (final (uri, originalName, duration) in selected) {
+      if (!known.add(uri)) continue;
+      final takeNo = await repo.nextTakeNo(sceneId);
+      final name = originalName
+          .replaceFirst(RegExp(r'\.[a-zA-Z0-9]+$'), '')
+          .trim();
+      // Android's system picker can hide file names and expose only a numeric ID.
+      final title = name.isEmpty || RegExp(r'^\d+$').hasMatch(name)
+          ? '갤러리 영상 $takeNo'
+          : name;
+      await repo.addTake(
+        scriptId: scriptId,
+        sceneId: sceneId,
+        takeNo: takeNo,
+        fileName: title,
+        mediaUri: uri,
+        durationMs: duration,
+      );
+      added++;
+    }
+    if (!context.mounted) return;
+    if (added == 0) {
+      toast(context, '이미 추가한 영상이에요.');
       return;
     }
-    final takeNo = await repo.nextTakeNo(sceneId);
-    final name = originalName
-        .replaceFirst(RegExp(r'\.[a-zA-Z0-9]+$'), '')
-        .trim();
-    // Android's system picker can hide file names and expose only a numeric ID.
-    final title = name.isEmpty || RegExp(r'^\d+$').hasMatch(name)
-        ? '갤러리 영상 $takeNo'
-        : name;
-    await repo.addTake(
-      scriptId: scriptId,
-      sceneId: sceneId,
-      takeNo: takeNo,
-      fileName: title,
-      mediaUri: uri,
-      durationMs: duration,
-    );
-    if (!context.mounted) return;
     refreshData(ref);
-    toast(context, '테이크에 추가했어요.');
+    toast(context, added == 1 ? '테이크에 추가했어요.' : '테이크 $added개를 추가했어요.');
   } on MediaException catch (e) {
     if (context.mounted) toast(context, e.message);
   } on PlatformException {
