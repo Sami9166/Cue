@@ -24,6 +24,45 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
+  static const _pages = [
+    _OnboardingPage(
+      icon: 'script',
+      lead: '원하는 씬부터',
+      rest: '연습하기',
+      screen: 'assets/onboarding/script.png',
+    ),
+    _OnboardingPage(
+      icon: 'script_bookmark',
+      lead: '밑줄 긋고',
+      rest: '메모하기',
+      screen: 'assets/onboarding/memo.png',
+    ),
+    _OnboardingPage(
+      icon: 'dialogue',
+      lead: '내 대사만 가리고',
+      rest: '외우기',
+      screen: 'assets/onboarding/reading.png',
+    ),
+    _OnboardingPage(
+      icon: 'reading-side',
+      lead: '상대역 대사 듣고',
+      rest: '호흡 맞추기',
+      screen: 'assets/onboarding/voice.png',
+    ),
+    _OnboardingPage(
+      icon: 'video-camera',
+      lead: '두 테이크',
+      rest: '비교하기',
+      screen: 'assets/onboarding/takes.png',
+    ),
+    _OnboardingPage(
+      icon: 'movie-clapper',
+      lead: '오디션 일정',
+      rest: '알림 받기',
+      screen: 'assets/onboarding/schedule.png',
+    ),
+  ];
+
   final _pager = PageController();
   int _page = 0;
   bool _openingExample = false;
@@ -75,7 +114,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final last = _page == 2;
+    final last = _page == _pages.length - 1;
     return Scaffold(
       backgroundColor: CueColors.paper,
       body: SafeArea(
@@ -103,26 +142,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               child: PageView(
                 controller: _pager,
                 onPageChanged: (index) => setState(() => _page = index),
-                children: const [
-                  _OnboardingPage(
-                    icon: 'script',
-                    lead: '대본을 씬별로 나눠',
-                    rest: '연습하기',
-                    screen: 'assets/onboarding/script.png',
-                  ),
-                  _OnboardingPage(
-                    icon: 'dialogue',
-                    lead: '내 대사만 가리고',
-                    rest: '외우기',
-                    screen: 'assets/onboarding/reading.png',
-                  ),
-                  _OnboardingPage(
-                    icon: 'movie-clapper',
-                    lead: '촬영한 테이크',
-                    rest: '나란히 비교하기',
-                    screen: 'assets/onboarding/takes.png',
-                  ),
-                ],
+                children: _pages,
               ),
             ),
             Padding(
@@ -130,7 +150,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  for (var index = 0; index < 3; index++)
+                  for (var index = 0; index < _pages.length; index++)
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 180),
                       margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -229,6 +249,7 @@ class _OnboardingPage extends StatelessWidget {
                 (box.maxHeight - _bezel * 2) * _screenRatio,
                 box.maxWidth * .62 - _bezel * 2,
               ].reduce((a, b) => a < b ? a : b);
+              if (width <= 0) return const SizedBox.shrink();
               return Center(
                 child: Container(
                   padding: const EdgeInsets.all(_bezel),
