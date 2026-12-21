@@ -1,9 +1,16 @@
+import java.util.Properties
 import groovy.json.JsonSlurper
 
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val signingFile = rootProject.file("key.properties").takeIf { it.isFile }
+    ?: file(System.getProperty("user.home") + "/.android/cue-upload/key.properties")
+val uploadKey = Properties().apply {
+    if (signingFile.isFile) signingFile.inputStream().use { load(it) }
 }
 
 val packDir = rootProject.file("../assets/voice")
@@ -44,11 +51,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("upload") {
+            if (signingFile.isFile) {
+                storeFile = file(uploadKey.getProperty("storeFile"))
+                storePassword = uploadKey.getProperty("storePassword")
+                keyAlias = uploadKey.getProperty("keyAlias")
+                keyPassword = uploadKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("upload")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -59,6 +75,7 @@ android {
 
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     doFirst {
+        check(signingFile.isFile) { "Configure an upload key in android/key.properties for release builds" }
         check(voiceEngine == null || pack["approvedForRelease"] == true) {
             "Voice pack is not approved for release"
         }
