@@ -5,9 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/theme.dart';
 import '../../data/queries.dart';
-import '../../data/providers.dart';
+import '../shoot/take_menu.dart';
 import '../../data/trash.dart';
-import '../../media/cue_media.dart';
 import '../../shoot/compare_clock.dart' show clockLabel;
 import '../common/marker.dart';
 import '../common/widgets.dart';
@@ -520,59 +519,6 @@ class _TakeRow extends ConsumerWidget {
   final VoidCallback? onSelect;
   final VoidCallback? onLongPress;
 
-  Future<void> _linkMenu(BuildContext context, WidgetRef ref) async {
-    final linked = t.take.scriptId != null;
-    final action = await showCueSheet<String>(context, (sheet) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SheetOption('테이크 수정', last: !isImportedVideo(t.take.mediaUri), onTap: () => Navigator.pop(sheet, 'rename')),
-        if (isImportedVideo(t.take.mediaUri)) SheetOption(linked ? '대본 변경' : '대본 연결', last: !linked, onTap: () => Navigator.pop(sheet, 'link')),
-        if (linked && isImportedVideo(t.take.mediaUri)) SheetOption('연결 해제', last: true, onTap: () => Navigator.pop(sheet, 'unlink')),
-      ],
-    ));
-    if (!context.mounted || action == null) return;
-    try {
-      final repo = ref.read(takeRepositoryProvider);
-      if (action == 'rename') {
-        final name = await promptText(context, title: '테이크 수정', initial: t.take.fileName);
-        if (!context.mounted || name == null) return;
-        await repo.renameTake(t.take.id, name);
-      } else if (action == 'unlink') {
-        await repo.setImportedTakeScene(t.take.id);
-      } else {
-        final scripts = await ref.read(scriptRepositoryProvider).listScripts();
-        if (!context.mounted) return;
-        if (scripts.isEmpty) { toast(context, '먼저 대본을 추가해 주세요.'); return; }
-        final scriptId = await showCueSheet<String>(context, (sheet) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetTitle('대본 선택'),
-            for (final (index, script) in scripts.indexed)
-              SheetOption(script.title, last: index == scripts.length - 1, checked: script.id == t.take.scriptId, onTap: () => Navigator.pop(sheet, script.id)),
-          ],
-        ));
-        if (!context.mounted || scriptId == null) return;
-        final script = await ref.read(scriptRepositoryProvider).getScript(scriptId);
-        if (!context.mounted) return;
-        if (script == null || script.scenes.isEmpty) { toast(context, '씬을 찾을 수 없어요.'); return; }
-        final sceneId = await showCueSheet<String>(context, (sheet) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetTitle('씬 선택'),
-            for (final (index, scene) in script.scenes.indexed)
-              SheetOption('씬 ${two(index + 1)}  ${scene.name}', last: index == script.scenes.length - 1, checked: scene.id == t.take.sceneId, onTap: () => Navigator.pop(sheet, scene.id)),
-          ],
-        ));
-        if (!context.mounted || sceneId == null) return;
-        await repo.setImportedTakeScene(t.take.id, scriptId: scriptId, sceneId: sceneId);
-      }
-      refreshData(ref);
-    } catch (_) {
-      if (context.mounted) toast(context, '연결을 변경하지 못했어요.');
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -614,7 +560,7 @@ class _TakeRow extends ConsumerWidget {
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          [if (!exists) '영상 파일 없음', t.source, if (t.tally.isNotEmpty) t.tally].join(', '),
+                          [if (!exists) '영상 파일 없음', if (t.sceneIndex >= 0) '씬 ${two(t.sceneIndex + 1)}', t.source, if (t.tally.isNotEmpty) t.tally].join(', '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: cue(13, color: exists ? CueColors.muted : CueColors.error),
@@ -637,7 +583,7 @@ class _TakeRow extends ConsumerWidget {
             )
           else if (!deleting) ...[
             if (exists) CueIconButton('share', tooltip: '공유', onPressed: () => shareVideo(context, ref, t.take.mediaUri)),
-            CueIconButton('more', tooltip: '더보기', onPressed: () => _linkMenu(context, ref)),
+            CueIconButton('more', tooltip: '더보기', onPressed: () => showTakeMenu(context, ref, t)),
           ],
         ],
       ),

@@ -232,7 +232,7 @@ Future<EventSheetResult?> showEventSheet(
                         ),
                 ),
                 const SizedBox(width: 8),
-                Expanded(child: CueCta('저장', onPressed: saving ? null : save)),
+                Expanded(child: CueButton.primary('저장', onPressed: saving ? null : save)),
               ],
             ),
           ],

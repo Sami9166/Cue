@@ -42,6 +42,10 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byTooltip('안내 닫기'), findsNothing);
     expect(find.text('씬 2개로 저장').hitTestable(), findsOneWidget);
+    c.read(routerProvider).pop();
+    await t.pumpAndSettle();
+    expect(find.text(demo), findsOneWidget);
+    expect(t.testTextInput.isVisible, isFalse);
     await t.pump(const Duration(seconds: 11)); // let the toast and sqflite's 10 s lock warning timer run out
     await t.pumpWidget(const SizedBox()); // disposes screens and their timers
   });

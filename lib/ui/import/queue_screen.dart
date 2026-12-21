@@ -193,7 +193,7 @@ class _Row extends ConsumerWidget {
         _StepLine(first, _Step.done),
         if (item.missedPages.isNotEmpty)
           _StepLine(missedPageMessage(item.missedPages), _Step.fail),
-        _StepLine('${item.draft!.paragraphs.length}개 문단', _Step.now),
+        _StepLine('문단 ${item.draft!.paragraphs.length}개', _Step.now),
       ],
       QueueStatus.failed => [_StepLine(failureText(item.failure!, item.ext), _Step.fail)],
     };

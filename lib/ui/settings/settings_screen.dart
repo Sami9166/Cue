@@ -146,7 +146,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
             const SizedBox(height: 16),
             Opacity(
               opacity: picked.isEmpty ? 0.35 : 1,
-              child: CueCta('저장', onPressed: picked.isEmpty ? null : () => Navigator.pop(c, true)),
+              child: CueButton.primary('저장', onPressed: picked.isEmpty ? null : () => Navigator.pop(c, true)),
             ),
           ],
         ),
@@ -190,7 +190,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
             ),
           ),
           const SizedBox(height: 12),
-          CueCta('저장', onPressed: () => Navigator.pop(c, true)),
+          CueButton.primary('저장', onPressed: () => Navigator.pop(c, true)),
         ],
       ),
     );

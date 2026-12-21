@@ -48,9 +48,12 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
   Future<void> _pick() => pickScriptFiles(context, ref);
 
-  void _paste() {
+  Future<void> _paste() async {
     try {
       final id = ref.read(importQueueProvider.notifier).addPasted(_title.text, _text.text);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
       context.push('/import/$id/scenes');
     } on ArgumentError catch (e) {
       setState(() => _error = e.message as String);

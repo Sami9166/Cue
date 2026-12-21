@@ -10,6 +10,7 @@ import '../common/trash_screen.dart';
 import 'import_gallery_take.dart';
 import '../script/script_screen.dart' show two;
 import 'common.dart';
+import 'take_menu.dart';
 
 /// Scene takes, with a visible entry to select two for comparison.
 class TakesScreen extends ConsumerStatefulWidget {
@@ -304,6 +305,8 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
               tooltip: '$label 공유',
               onPressed: () => shareVideo(context, ref, t.mediaUri),
             ),
+          if (!deleting && !_selecting)
+            CueIconButton('more', tooltip: '더보기', onPressed: () => showTakeMenu(context, ref, r)),
         ],
       ),
     );
