@@ -10,6 +10,7 @@ import '../../shoot/compare_clock.dart' show clockLabel;
 import '../common/marker.dart';
 import '../common/widgets.dart';
 import '../common/trash_screen.dart';
+import '../shoot/import_gallery_take.dart';
 import '../script/script_screen.dart' show two;
 import '../shoot/common.dart' show shareVideo, TakeThumb, videoExistsProvider, videoMissing;
 
@@ -27,6 +28,18 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
   bool _byScript = false;
   bool _takesTab = false;
   bool _selectingTakes = false;
+  bool _importing = false;
+  final _search = TextEditingController();
+
+  Future<void> _importTake() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      await importGalleryTake(context, ref);
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
   final _pickedTakes = <String>[];
 
   void _cancelComparison() {
@@ -75,6 +88,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
 
   @override
   void dispose() {
+    _search.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -141,12 +155,23 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
         (pickedRecords.isEmpty || _comparisonGroup(record) == _comparisonGroup(pickedRecords.first)) &&
         (picked.length < 2 || picked.contains(record.take.id));
     // Script memos and video time notes share the memo tab (design 5.7).
+    final query = _search.text.trim().toLowerCase();
+    bool matches(String text) => query.isEmpty || text.toLowerCase().contains(query);
     final items = _takesTab
         ? [for (final t in takes) _Item(t.groupId, t.source, t.take.createdAt, deleteRow(TrashKind.take, t.take.id, _TakeRow(t, deleting: deleting, selecting: _selectingTakes, selected: picked.contains(t.take.id), enabled: !_selectingTakes || canSelect(t), onSelect: _selectingTakes ? () => _toggleTake(t, takes) : null, onLongPress: _selectingTakes ? null : () {
           setState(() => _selectingTakes = true);
           if (canSelect(t) && ref.read(videoExistsProvider(t.take.mediaUri)).value != false) _toggleTake(t, takes);
         })))]
-        : ([for (final m in memos) _Item(m.script.id, m.script.title, m.memo.updatedAt, deleteRow(TrashKind.memo, m.memo.id, _MemoCard(m))), for (final n in notes) _Item(n.take.groupId, n.take.source, n.note.createdAt, deleteRow(TrashKind.takeNote, n.note.id, _VideoNoteRow(n)))]
+        : ([
+            for (final m in memos)
+              if (matches(m.memo.quote) || matches(m.memo.body))
+                _Item(m.script.id, m.script.title, m.memo.updatedAt,
+                    deleteRow(TrashKind.memo, m.memo.id, _MemoCard(m))),
+            for (final n in notes)
+              if (matches(n.note.body.isEmpty ? '시점 표시' : n.note.body))
+                _Item(n.take.groupId, n.take.source, n.note.createdAt,
+                    deleteRow(TrashKind.takeNote, n.note.id, _VideoNoteRow(n))),
+          ]
             ..sort((a, b) => b.date.compareTo(a.date)));
     final groups = <String, List<_Item>>{};
     for (final i in items) {
@@ -223,15 +248,44 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
               ),
             Expanded(
               child: ListView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(top: 12, bottom: 8),
                     child: Row(
                       children: [
-                        Expanded(
-                          child: Text(_selectingTakes ? '${picked.length}개 선택' : '', style: cue(14, color: CueColors.muted)),
-                        ),
+                        if (!_takesTab && !deleting) ...[
+                          Expanded(
+                            child: TextField(
+                              controller: _search,
+                              onChanged: (_) => setState(() {}),
+                              textInputAction: TextInputAction.search,
+                              style: cue(14),
+                              decoration: InputDecoration(
+                                hintText: '대사나 메모 검색',
+                                hintStyle: cue(14, color: CueColors.muted),
+                                filled: true,
+                                fillColor: CueColors.field,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(CueRadius.sm),
+                                  borderSide: BorderSide.none,
+                                ),
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                                prefixIcon: const Center(widthFactor: 1, heightFactor: 1, child: CueIcon('search', size: 18)),
+                                suffixIcon: _search.text.isEmpty ? null : CueIconButton(
+                                  'close', tooltip: '검색어 지우기', size: 18,
+                                  onPressed: () => setState(_search.clear),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                        ] else
+                          Expanded(
+                            child: Text(_selectingTakes ? '${picked.length}개 선택' : '', style: cue(14, color: CueColors.muted)),
+                          ),
                         PopupMenuButton<bool>(
                           tooltip: '보기 방식',
                           initialValue: _byScript,
@@ -254,6 +308,8 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                       ],
                     ),
                   ),
+                  if (_takesTab && !_selectingTakes && !deleting)
+                    CueButton('갤러리에서 가져오기', icon: 'plus', onPressed: _importing ? null : _importTake),
                   ?notice,
                   if (items.isEmpty && notice == null)
                     Padding(
@@ -262,8 +318,10 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                         _selectingTakes
                             ? '비교할 테이크가 없어요.'
                             : _takesTab
-                            ? '아직 촬영한 테이크가 없어요.'
-                            : '아직 남긴 메모가 없어요.',
+                            ? '아직 테이크가 없어요.'
+                            : query.isNotEmpty
+                            ? '검색 결과가 없어요.'
+                            : '아직 메모가 없어요.',
                         textAlign: TextAlign.center,
                         style: cue(14, color: CueColors.muted),
                       ),
@@ -273,7 +331,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                       Container(
                         margin: EdgeInsets.only(top: k == 0 ? 4 : 16, bottom: 12),
                         padding: EdgeInsets.only(top: k == 0 ? 0 : 14),
-                        decoration: k == 0
+                        decoration: k == 0 || !_takesTab
                             ? null
                             : BoxDecoration(
                                 border: Border(top: BorderSide(color: CueColors.line)),
@@ -322,60 +380,90 @@ class _Item {
   final Widget child;
 }
 
-/// `.memo-card`: a slip of note paper with the quoted line marked.
 class _MemoCard extends StatelessWidget {
   const _MemoCard(this.r);
   final MemoRecord r;
 
-  @override
-  Widget build(BuildContext context) {
-    final speaker = r.speakerName;
-    final quote = TextSpan(text: '“${r.memo.quote}”', style: cue(16.5, weight: FontWeight.w600, height: 1.75, color: CueColors.onLime));
-    final r0 = BorderRadius.circular(CueRadius.paper);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Stack(children: [
-        Positioned.fill(
-          child: DecoratedBox(decoration: BoxDecoration(color: _memoPaper, borderRadius: r0, border: Border.all(color: CueColors.border))),
-        ),
-        Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: r0,
-            onTap: () => context.push('/script/${r.script.id}/read/${r.sceneIndex}?p=${r.memo.paragraphId}'),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${r.script.title}, 씬 ${two(r.sceneIndex + 1)}${speaker.isEmpty ? '' : ', $speaker'}', style: cue(12.5, color: CueColors.muted)),
-                  const SizedBox(height: 12),
-                  MarkedText(text: quote, from: 0, seed: r.memo.id.hashCode, child: Text.rich(quote)),
-                  if (r.memo.body.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Text(r.memo.body, style: cue(14.5, height: 1.75)),
-                    ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      CueIcon(r.memo.remindBeforeShoot ? 'camera' : 'comment', size: 14, color: CueColors.muted),
-                      const SizedBox(width: 5),
-                      Text(r.memo.remindBeforeShoot ? '촬영 전 메모' : '대본 메모', style: cue(12.5, color: CueColors.muted)),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+  Widget _content(BuildContext context, {bool preview = false}) {
+    final quote = TextSpan(
+      text: '“${r.memo.quote}”',
+      style: cue(15.5, weight: FontWeight.w600, height: 1.6, color: CueColors.ink),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (r.memo.quote.isNotEmpty)
+          MarkedText(
+            text: quote,
+            from: 0,
+            child: RichText(text: quote, textScaler: MediaQuery.textScalerOf(context)),
           ),
-        ),
-      ]),
+        if (r.memo.body.isNotEmpty) ...[
+          if (r.memo.quote.isNotEmpty) const SizedBox(height: 6),
+          Text(
+            r.memo.body,
+            style: cue(14.5, height: 1.6),
+            maxLines: preview ? 3 : null,
+            overflow: preview ? TextOverflow.ellipsis : TextOverflow.visible,
+          ),
+        ],
+      ],
     );
   }
-}
 
-/// Pale green note paper.
-Color get _memoPaper => CueColors.flip(const Color(0xFFF2F6E9));
+  Future<void> _open(BuildContext context) async {
+    FocusScope.of(context).unfocus();
+    final speaker = r.speakerName;
+    final read = await showCueSheet<bool>(
+      context,
+      (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${r.script.title}, 씬 ${two(r.sceneIndex + 1)}${speaker.isEmpty ? '' : ', $speaker'}',
+                  style: cue(13, color: CueColors.muted, height: 1.5),
+                ),
+              ),
+              CueIconButton('close', tooltip: '닫기', onPressed: () => Navigator.pop(sheet)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _content(sheet),
+          if (r.memo.remindBeforeShoot) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                CueIcon('camera', size: 15, color: CueColors.muted),
+                const SizedBox(width: 6),
+                Text('촬영 전 메모', style: cue(13, color: CueColors.muted)),
+              ],
+            ),
+          ],
+          const SizedBox(height: 24),
+          CueButton.primary('대본에서 보기', onPressed: () => Navigator.pop(sheet, true)),
+        ],
+      ),
+    );
+    if (read == true && context.mounted) {
+      context.push('/script/${r.script.id}/read/${r.sceneIndex}?p=${r.memo.paragraphId}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: () => _open(context),
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(2, 13, 2, 17),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
+      child: _content(context, preview: true),
+    ),
+  );
+}
 
 /// `.vnote`: time chip, note, where it was taken.
 class _VideoNoteRow extends StatelessWidget {

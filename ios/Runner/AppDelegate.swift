@@ -3,6 +3,7 @@ import UIKit
 import AVFoundation
 import AudioToolbox
 import CoreMedia
+import Photos
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -15,6 +16,22 @@ import CoreMedia
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "CueGalleryVideo") {
+      let channel = FlutterMethodChannel(name: "cue/galleryVideo", binaryMessenger: registrar.messenger())
+      channel.setMethodCallHandler { call, reply in
+        guard call.method == "localURL" else { reply(FlutterMethodNotImplemented); return }
+        guard let id = call.arguments as? String,
+              let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject,
+              asset.mediaType == .video else { reply(nil); return }
+        let options = PHVideoRequestOptions()
+        options.version = .original
+        options.isNetworkAccessAllowed = false
+        PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { video, _, _ in
+          let url = (video as? AVURLAsset)?.url
+          DispatchQueue.main.async { reply(url?.isFileURL == true ? url?.absoluteString : nil) }
+        }
+      }
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "CueRehearsal") {
       let channel = FlutterMethodChannel(name: "cue/rehearsal", binaryMessenger: registrar.messenger())
       let voice = Rehearsal(channel: channel)

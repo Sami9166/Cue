@@ -1,6 +1,14 @@
 package com.cue.cue
 
 import android.app.UiModeManager
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Intent
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
@@ -38,6 +46,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         rehearsal = Rehearsal(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cue/galleryVideo").setMethodCallHandler(::mediaCall)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cue/launch").setMethodCallHandler { call, result ->
             if (call.method == "nightMode") {
                 // Android 12+ remembers this and draws the next launch splash in it.
@@ -59,6 +68,100 @@ class MainActivity : FlutterActivity() {
                 launchWaiters.add(result)
             }
         }
+    }
+
+    private var videoPicker: MethodChannel.Result? = null
+
+    private fun mediaCall(call: io.flutter.plugin.common.MethodCall, reply: MethodChannel.Result) {
+        if (call.method == "pick") {
+            if (videoPicker != null) {
+                reply.error("busy", null, null)
+                return
+            }
+            videoPicker = reply
+            val document = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*")
+            try {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    try {
+                        startActivityForResult(Intent(MediaStore.ACTION_PICK_IMAGES).setType("video/*"), 903)
+                    } catch (_: ActivityNotFoundException) {
+                        startActivityForResult(document, 903)
+                    }
+                } else {
+                    startActivityForResult(document, 903)
+                }
+            } catch (_: ActivityNotFoundException) {
+                videoPicker = null
+                reply.error("pickerUnavailable", null, null)
+            }
+            return
+        }
+        val uri = (call.arguments as? String)?.let(Uri::parse)
+        if (uri == null || uri.scheme != "content") {
+            reply.error("invalidVideo", null, null)
+            return
+        }
+        when (call.method) {
+            "exists" -> Thread {
+                try {
+                    val exists = contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+                    runOnUiThread { reply.success(exists) }
+                } catch (_: java.io.FileNotFoundException) {
+                    runOnUiThread { reply.success(false) }
+                } catch (_: Exception) {
+                    runOnUiThread { reply.error("videoUnavailable", null, null) }
+                }
+            }.start()
+            "share" -> {
+                try {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "video/*"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = ClipData.newRawUri("video", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(send, null))
+                    reply.success(null)
+                } catch (_: Exception) {
+                    reply.error("shareFailed", null, null)
+                }
+            }
+            else -> reply.notImplemented()
+        }
+    }
+
+    @Deprecated("Receives the system picker result on FlutterActivity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 903) return
+        val reply = videoPicker ?: return
+        videoPicker = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            reply.success(null)
+            return
+        }
+        Thread {
+            try {
+                val title = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                val retriever = MediaMetadataRetriever()
+                val duration = try {
+                    retriever.setDataSource(this, uri)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                } finally {
+                    retriever.release()
+                }
+                if (duration == null || duration <= 0) {
+                    runOnUiThread { reply.error("invalidVideo", null, null) }
+                    return@Thread
+                }
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runOnUiThread { reply.success(mapOf("uri" to uri.toString(), "name" to title, "duration" to duration)) }
+            } catch (_: Exception) {
+                runOnUiThread { reply.error("videoUnavailable", null, null) }
+            }
+        }.start()
     }
 
     override fun onFlutterUiDisplayed() {

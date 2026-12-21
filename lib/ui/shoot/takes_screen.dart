@@ -7,6 +7,7 @@ import '../../data/queries.dart';
 import '../../data/trash.dart';
 import '../common/widgets.dart';
 import '../common/trash_screen.dart';
+import 'import_gallery_take.dart';
 import '../script/script_screen.dart' show two;
 import 'common.dart';
 
@@ -45,6 +46,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
 
   final _picked = <String>[];
   bool _selecting = false;
+  bool _importing = false;
 
   void _cancelSelection() => setState(() {
     _selecting = false;
@@ -126,6 +128,17 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
               onPressed: () =>
                   context.push('/script/${script.id}/shoot/$i?list=1'),
             ),
+            if (!deleting && !_selecting) ...[
+              const SizedBox(height: 8),
+              CueButton('갤러리에서 가져오기', icon: 'plus', onPressed: _importing ? null : () async {
+                setState(() => _importing = true);
+                try {
+                  await importGalleryTake(context, ref, scriptId: script.id, sceneId: scene.id);
+                } finally {
+                  if (mounted) setState(() => _importing = false);
+                }
+              }),
+            ],
             // .compare-bar
             Padding(
               padding: const EdgeInsets.only(top: 20, bottom: 2),
@@ -164,7 +177,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Text(
-                  '비교할 테이크 두 개를 선택해 주세요.',
+                  '비교할 테이크 두 개를 고르세요.',
                   style: cue(13.5, color: CueColors.muted),
                 ),
               ),
