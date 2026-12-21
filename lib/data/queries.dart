@@ -5,6 +5,7 @@ import '../domain/script.dart';
 import '../domain/take.dart';
 import '../parse/script_parser.dart';
 import 'providers.dart';
+import 'records_page.dart';
 import 'schedule_queries.dart';
 
 /// Read-side providers for screens. Anything that writes calls [refreshData]
@@ -110,6 +111,7 @@ final sceneTakesProvider = FutureProvider.autoDispose.family<List<TakeRecord>, S
 final scriptTakesProvider = FutureProvider.autoDispose.family<List<Take>, String>((ref, scriptId) => ref.watch(takeRepositoryProvider).takesForScript(scriptId));
 
 void refreshData(WidgetRef ref) {
+  ref.invalidate(recordsRevisionProvider);
   ref.invalidate(scriptListProvider);
   ref.invalidate(scriptProvider);
   ref.invalidate(memoRecordsProvider);

@@ -40,7 +40,7 @@
 // ── Schema ──────────────────────────────────────────────────────────────────
 
 /// Bump this when tables change, and add the steps to [migrations].
-const schemaVersion = 9;
+const schemaVersion = 10;
 
 /// Run in order on a brand-new database (CREATE TABLE, CREATE INDEX, ...).
 const createTables = <String>[
@@ -188,7 +188,14 @@ const createTables = <String>[
   createImportParts,
   addImportTarget,
   addImportBatch,
+  createTakesLiveCreatedIndex,
+  createTakeNotesLiveTakeIndex,
+  createScenesScriptSeqIndex,
 ];
+
+const createTakesLiveCreatedIndex = 'CREATE INDEX takes_live_created ON takes(created_at DESC, id DESC) WHERE trashed_at IS NULL';
+const createTakeNotesLiveTakeIndex = 'CREATE INDEX take_notes_live_take ON take_notes(take_id) WHERE trashed_at IS NULL';
+const createScenesScriptSeqIndex = 'CREATE INDEX scenes_script_seq ON scenes(script_id, seq)';
 
 const addImportBatch = 'ALTER TABLE import_jobs ADD COLUMN batch_id TEXT';
 
@@ -261,6 +268,7 @@ const migrations = <int, List<String>>{
     'ALTER TABLE events ADD COLUMN trashed_at INTEGER',
     'ALTER TABLE todos ADD COLUMN trashed_at INTEGER',
   ],
+  9: [createTakesLiveCreatedIndex, createTakeNotesLiveTakeIndex, createScenesScriptSeqIndex],
 };
 
 // ── Scripts ─────────────────────────────────────────────────────────────────

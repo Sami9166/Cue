@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/theme.dart';
-import '../../data/queries.dart';
+import '../../data/records_page.dart';
 import '../shoot/take_menu.dart';
 import '../../data/trash.dart';
 import '../../shoot/compare_clock.dart' show clockLabel;
@@ -31,6 +33,108 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
   bool _selectingTakes = false;
   bool _importing = false;
   final _search = TextEditingController();
+  final _scroll = ScrollController();
+  final _takePages = <TakeListEntry>[];
+  bool _takesRequested = false;
+  final _notePages = <NoteListEntry>[];
+  bool _notesLoading = false;
+  bool _notesMore = true;
+  Object? _notesError;
+  int _notesGeneration = 0;
+  Timer? _searchTimer;
+
+  Future<void> _loadNotes({bool reset = false}) async {
+    if (reset) {
+      _notesGeneration++;
+      _notePages.clear();
+      _notesMore = true;
+      _notesLoading = false;
+      _notesError = null;
+    }
+    if (_notesLoading || !_notesMore) return;
+    final generation = _notesGeneration;
+    setState(() { _notesLoading = true; _notesError = null; });
+    try {
+      final last = _notePages.lastOrNull;
+      final page = await ref.read(recordsPageStoreProvider).notes(
+        search: _search.text,
+        beforeDate: last?.date,
+        beforeId: last?.cursorId,
+        byScript: _byScript,
+        beforeSource: last?.source,
+        beforeScriptId: last?.scriptId,
+      );
+      if (!mounted || generation != _notesGeneration) return;
+      setState(() {
+        _notePages.addAll(page);
+        _notesMore = page.length == 30;
+      });
+    } catch (e) {
+      if (mounted && generation == _notesGeneration) setState(() => _notesError = e);
+    } finally {
+      if (mounted && generation == _notesGeneration) {
+        setState(() => _notesLoading = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _onScroll();
+        });
+      }
+    }
+  }
+  Map<(String?, String?), int> _groupCounts = {};
+  bool _pageLoading = false;
+  bool _hasMore = true;
+  Object? _pageError;
+  int _pageGeneration = 0;
+
+  Future<void> _loadTakes({bool reset = false}) async {
+    _takesRequested = true;
+    if (reset) {
+      _pageGeneration++;
+      _takePages.clear();
+      _hasMore = true;
+      _pageLoading = false;
+      _pageError = null;
+      _cancelComparison();
+    }
+    if (_pageLoading || !_hasMore) return;
+    final generation = _pageGeneration;
+    setState(() { _pageLoading = true; _pageError = null; });
+    try {
+      final store = ref.read(recordsPageStoreProvider);
+      final last = _takePages.lastOrNull;
+      final page = await store.takes(
+        beforeCreatedAt: last?.take.createdAt,
+        beforeId: last?.take.id,
+        byScript: _byScript,
+        beforeSource: last?.source,
+        beforeScriptId: last?.groupId,
+      );
+      final groups = reset ? await store.comparisonGroups() : _groupCounts;
+      if (!mounted || generation != _pageGeneration) return;
+      setState(() {
+        _takePages.addAll(page);
+        _groupCounts = groups;
+        _hasMore = page.length == 30;
+      });
+    } catch (e) {
+      if (mounted && generation == _pageGeneration) setState(() => _pageError = e);
+    } finally {
+      if (mounted && generation == _pageGeneration) {
+        setState(() => _pageLoading = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _onScroll();
+        });
+      }
+    }
+  }
+
+  void _onScroll() {
+    if (_pageError == null && _takesTab && _scroll.hasClients && _scroll.position.extentAfter < 500) {
+      _loadTakes();
+    } else if (!_takesTab && _notesError == null && _scroll.hasClients && _scroll.position.extentAfter < 500) {
+      _loadNotes();
+    }
+  }
 
   Future<void> _importTake() async {
     if (_importing) return;
@@ -50,15 +154,15 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
 
   // Free takes form one group; scripted takes must share both IDs. A take
   // without a scene cannot establish a scripted comparison group.
-  (String?, String?)? _comparisonGroup(TakeRecord record) {
+  (String?, String?)? _comparisonGroup(TakeListEntry record) {
     final take = record.take;
     if (take.isFree) return (null, null);
     return take.sceneId == null ? null : (take.scriptId, take.sceneId);
   }
 
-  List<TakeRecord> _selectedRecords(List<TakeRecord> takes) {
+  List<TakeListEntry> _selectedRecords(List<TakeListEntry> takes) {
     final byId = {for (final record in takes) record.take.id: record};
-    final selected = <TakeRecord>[];
+    final selected = <TakeListEntry>[];
     for (final id in _pickedTakes) {
       final record = byId[id];
       if (record == null || _comparisonGroup(record) == null) continue;
@@ -70,7 +174,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     return selected;
   }
 
-  void _toggleTake(TakeRecord record, List<TakeRecord> takes) {
+  void _toggleTake(TakeListEntry record, List<TakeListEntry> takes) {
     final selected = _selectedRecords(takes);
     final ids = selected.map((item) => item.take.id).toList();
     if (!ids.remove(record.take.id)) {
@@ -89,6 +193,8 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
+    _scroll.dispose();
     _search.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -98,19 +204,28 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _scroll.addListener(_onScroll);
     _loadMode();
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _loadNotes(reset: true); });
   }
 
   // A light preference, not data (design 6). Missing storage keeps the default.
   Future<void> _loadMode() async {
     try {
       final v = (await SharedPreferences.getInstance()).getBool(_modeKey) ?? false;
-      if (mounted) setState(() => _byScript = v);
+      if (mounted && _byScript != v) {
+        setState(() => _byScript = v);
+        if (_takesRequested) _loadTakes(reset: true);
+        _loadNotes(reset: true);
+      }
     } catch (_) {}
   }
 
   Future<void> _setMode(bool v) async {
     setState(() => _byScript = v);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    if (_takesRequested) _loadTakes(reset: true);
+    _loadNotes(reset: true);
     try {
       await (await SharedPreferences.getInstance()).setBool(_modeKey, v);
     } catch (_) {}
@@ -118,64 +233,31 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
 
   @override
   Widget build(BuildContext context) {
-    if (_selectingTakes) {
-      ref.listen(takeRecordsProvider, (_, next) {
-        final records = next.asData?.value;
-        if (records == null || _pickedTakes.isEmpty) return;
-        final ids = _selectedRecords(records).map((record) => record.take.id).toList();
-        // Drop deleted or moved takes so a later refresh cannot restore a stale
-        // selection. Group checks also apply before the next frame is built.
-        if (ids.length != _pickedTakes.length || ids.indexed.any((item) => item.$2 != _pickedTakes[item.$1])) {
-          setState(() => _pickedTakes..clear()..addAll(ids));
-        }
-      });
-    }
-    final memoState = _takesTab ? const AsyncData<List<MemoRecord>>([]) : ref.watch(memoRecordsProvider);
-    final noteState = _takesTab ? const AsyncData<List<TakeNoteRecord>>([]) : ref.watch(takeNoteRecordsProvider);
-    final takeState = _takesTab ? ref.watch(takeRecordsProvider) : const AsyncData<List<TakeRecord>>([]);
-    final memos = memoState.value ?? const <MemoRecord>[];
-    final notes = noteState.value ?? const <TakeNoteRecord>[];
-    final takes = takeState.value ?? const <TakeRecord>[];
-    // Each tab only shows the failures of what it lists.
+    ref.listen(recordsRevisionProvider, (_, __) { if (mounted) { if (_takesRequested) _loadTakes(reset: true); _loadNotes(reset: true); } });
+    final takes = _takePages;
     final notice = _takesTab
-        ? asyncNotice(takeState, () => ref.invalidate(takeRecordsProvider))
-        : asyncNotice(memoState, () => ref.invalidate(memoRecordsProvider)) ??
-              asyncNotice(noteState, () {
-                ref.invalidate(takeRecordsProvider);
-                ref.invalidate(takeNoteRecordsProvider);
-              });
+        ? (_pageError == null ? null : TextButton(onPressed: () => _loadTakes(reset: _takePages.isEmpty), child: const Text('다시 시도')))
+        : (_notesError == null ? null : TextButton(onPressed: () => _loadNotes(reset: _notePages.isEmpty), child: const Text('다시 시도')));
     final pickedRecords = _selectedRecords(takes);
     final picked = pickedRecords.map((record) => record.take.id).toList();
-    final comparisonGroups = <(String?, String?), int>{};
-    // Takes whose video is gone don't count toward a comparison.
-    for (final record in takes) {
-      if (ref.watch(videoExistsProvider(record.take.mediaUri)).value == false) continue;
-      final group = _comparisonGroup(record);
-      if (group != null) comparisonGroups.update(group, (count) => count + 1, ifAbsent: () => 1);
-    }
+    final comparisonGroups = _groupCounts;
     final canCompare = comparisonGroups.values.any((count) => count >= 2);
-    bool canSelect(TakeRecord record) => ((comparisonGroups[_comparisonGroup(record)] ?? 0) >= 2 || picked.contains(record.take.id)) &&
+    bool canSelect(TakeListEntry record) => ((comparisonGroups[_comparisonGroup(record)] ?? 0) >= 2 || picked.contains(record.take.id)) &&
         (pickedRecords.isEmpty || _comparisonGroup(record) == _comparisonGroup(pickedRecords.first)) &&
         (picked.length < 2 || picked.contains(record.take.id));
     // Script memos and video time notes share the memo tab (design 5.7).
     final query = _search.text.trim().toLowerCase();
-    bool matches(String text) => query.isEmpty || text.toLowerCase().contains(query);
     final items = _takesTab
         ? [for (final t in takes) _Item(t.groupId, t.source, t.take.createdAt, deleteRow(TrashKind.take, t.take.id, _TakeRow(t, deleting: deleting, selecting: _selectingTakes, selected: picked.contains(t.take.id), enabled: !_selectingTakes || canSelect(t), onSelect: _selectingTakes ? () => _toggleTake(t, takes) : null, onLongPress: _selectingTakes ? null : () {
           setState(() => _selectingTakes = true);
           if (canSelect(t) && ref.read(videoExistsProvider(t.take.mediaUri)).value != false) _toggleTake(t, takes);
         })))]
-        : ([
-            for (final m in memos)
-              if (matches(m.memo.quote) || matches(m.memo.body))
-                _Item(m.script.id, m.script.title, m.memo.updatedAt,
-                    deleteRow(TrashKind.memo, m.memo.id, _MemoCard(m))),
-            for (final n in notes)
-              if (matches(n.note.body.isEmpty ? '시점 표시' : n.note.body))
-                _Item(n.take.groupId, n.take.source, n.note.createdAt,
-                    deleteRow(TrashKind.takeNote, n.note.id, _VideoNoteRow(n))),
-          ]
-            ..sort((a, b) => b.date.compareTo(a.date)));
+        : [
+            for (final n in _notePages)
+              _Item(n.scriptId, n.source, n.date,
+                deleteRow(n.isMemo ? TrashKind.memo : TrashKind.takeNote, n.id,
+                  n.isMemo ? _MemoCard(n) : _VideoNoteRow(n))),
+          ];
     final groups = <String, List<_Item>>{};
     for (final i in items) {
       (groups[_byScript ? i.scriptId : _dayKey(i.date)] ??= []).add(i);
@@ -197,7 +279,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                     kind: CueButtonKind.primary,
                     onPressed: picked.length == 2
                         ? () async {
-                            final current = _selectedRecords(ref.read(takeRecordsProvider).value ?? const <TakeRecord>[]);
+                            final current = _selectedRecords(_takePages);
                             if (current.length != 2) return;
                             final gone = [
                               for (final r in current)
@@ -243,17 +325,26 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                 ),
                 child: Row(
                   children: [
-                    CueTab('메모', selected: !_takesTab, onTap: () => setState(() => _takesTab = false)),
+                    CueTab('메모', selected: !_takesTab, onTap: () {
+                      setState(() => _takesTab = false);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _onScroll();
+                      });
+                    }),
                     const SizedBox(width: 24),
-                    CueTab('테이크', selected: _takesTab, onTap: () => setState(() => _takesTab = true)),
+                    CueTab('테이크', selected: _takesTab, onTap: () {
+                      setState(() => _takesTab = true);
+                      if (!_takesRequested) _loadTakes(reset: true);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _onScroll();
+                      });
+                    }),
                   ],
                 ),
               ),
             Expanded(
-              child: ListView(
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
-                children: [
+              child: Builder(builder: (context) {
+                final children = <Widget>[
                   Padding(
                     padding: const EdgeInsets.only(top: 12, bottom: 8),
                     child: Row(
@@ -263,7 +354,13 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                             child: CueSearchField(
                               controller: _search,
                               hint: '대사나 메모 검색',
-                              onChanged: (_) => setState(() {}),
+                              onChanged: (_) {
+                                setState(() {});
+                                _searchTimer?.cancel();
+                                _searchTimer = Timer(const Duration(milliseconds: 250), () {
+                                  if (mounted) _loadNotes(reset: true);
+                                });
+                              },
                             ),
                           ),
                           const SizedBox(width: 14),
@@ -299,7 +396,8 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                       child: CueButton('갤러리에서 올리기', icon: 'plus', onPressed: _importing ? null : _importTake),
                     ),
                   ?notice,
-                  if (items.isEmpty && notice == null)
+                  if ((_takesTab && _pageLoading) || (!_takesTab && _notesLoading)) const Center(child: CircularProgressIndicator()),
+                  if (items.isEmpty && notice == null && !((_takesTab && _pageLoading) || (!_takesTab && _notesLoading)))
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 40),
                       child: Text(
@@ -335,8 +433,15 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                       ),
                       for (final i in g) i.child,
                     ],
-                ],
-              ),
+                ];
+                return ListView.builder(
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
+                  controller: _scroll,
+                  itemCount: children.length,
+                  itemBuilder: (context, index) => children[index],
+                );
+              }),
             ),
           ],
         ),
@@ -370,27 +475,27 @@ class _Item {
 
 class _MemoCard extends StatelessWidget {
   const _MemoCard(this.r);
-  final MemoRecord r;
+  final NoteListEntry r;
 
   Widget _content(BuildContext context, {bool preview = false}) {
     final quote = TextSpan(
-      text: '“${r.memo.quote}”',
+      text: '“${r.quote}”',
       style: cue(15.5, weight: FontWeight.w600, height: 1.6, color: CueColors.ink),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (r.memo.quote.isNotEmpty)
+        if (r.quote.isNotEmpty)
           MarkedText(
             text: quote,
             from: 0,
             child: RichText(text: quote, textScaler: MediaQuery.textScalerOf(context)),
           ),
-        if (r.memo.body.isNotEmpty) ...[
-          if (r.memo.quote.isNotEmpty) const SizedBox(height: 6),
+        if (r.body.isNotEmpty) ...[
+          if (r.quote.isNotEmpty) const SizedBox(height: 6),
           Text(
-            r.memo.body,
+            r.body,
             style: cue(14.5, height: 1.6),
             maxLines: preview ? 3 : null,
             overflow: preview ? TextOverflow.ellipsis : TextOverflow.visible,
@@ -413,7 +518,7 @@ class _MemoCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '${r.script.title}, 씬 ${two(r.sceneIndex + 1)}${speaker.isEmpty ? '' : ', $speaker'}',
+                  '${r.source}, 씬 ${two(r.sceneIndex + 1)}${speaker.isEmpty ? '' : ', $speaker'}',
                   style: cue(13, color: CueColors.muted, height: 1.5),
                 ),
               ),
@@ -422,7 +527,7 @@ class _MemoCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           _content(sheet),
-          if (r.memo.remindBeforeShoot) ...[
+          if (r.remindBeforeShoot) ...[
             const SizedBox(height: 12),
             Row(
               children: [
@@ -438,7 +543,7 @@ class _MemoCard extends StatelessWidget {
       ),
     );
     if (read == true && context.mounted) {
-      context.push('/script/${r.script.id}/read/${r.sceneIndex}?p=${r.memo.paragraphId}');
+      context.push('/script/${r.scriptId}/read/${r.sceneIndex}?p=${r.paragraphId}');
     }
   }
 
@@ -456,10 +561,10 @@ class _MemoCard extends StatelessWidget {
 /// `.vnote`: time chip, note, where it was taken.
 class _VideoNoteRow extends StatelessWidget {
   const _VideoNoteRow(this.n);
-  final TakeNoteRecord n;
+  final NoteListEntry n;
   @override
   Widget build(BuildContext context) => InkWell(
-    onTap: () => context.push('/take/${n.take.take.id}?pos=${n.note.positionMs}'),
+    onTap: () => context.push('/take/${n.takeId}?pos=${n.positionMs}'),
     child: Padding(
       padding: const EdgeInsets.fromLTRB(0, 12, 0, 18),
       child: Row(
@@ -467,7 +572,7 @@ class _VideoNoteRow extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
             decoration: BoxDecoration(color: CueColors.flip(const Color(0xFFEFF0EB)), borderRadius: BorderRadius.circular(6)),
-            child: Text(clockLabel(n.note.positionMs), style: cue(12)),
+            child: Text(clockLabel(n.positionMs), style: cue(12)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -475,13 +580,13 @@ class _VideoNoteRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  n.note.body.isEmpty ? '시점 표시' : n.note.body,
+                  n.body.isEmpty ? '시점 표시' : n.body,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: cue(14.5, weight: FontWeight.w500),
                 ),
                 const SizedBox(height: 4),
-                Text('${n.take.source}, ${n.take.title}', style: cue(13, color: CueColors.muted)),
+                Text('${n.source}, ${n.takeTitle}', style: cue(13, color: CueColors.muted)),
               ],
             ),
           ),
@@ -495,7 +600,7 @@ class _VideoNoteRow extends StatelessWidget {
 /// `.take-item` in the 테이크 tab.
 class _TakeRow extends ConsumerWidget {
   const _TakeRow(this.t, {required this.deleting, this.selecting = false, this.selected = false, this.enabled = true, this.onSelect, this.onLongPress});
-  final TakeRecord t;
+  final TakeListEntry t;
   final bool deleting;
   final bool selecting;
   final bool selected;
@@ -567,7 +672,7 @@ class _TakeRow extends ConsumerWidget {
             )
           else if (!deleting) ...[
             if (exists) CueIconButton('share', tooltip: '공유', onPressed: () => shareVideo(context, ref, t.take.mediaUri)),
-            CueIconButton('more', tooltip: '더보기', onPressed: () => showTakeMenu(context, ref, t)),
+            CueIconButton('more', tooltip: '더보기', onPressed: () => showTakeMenu(context, ref, t.take)),
           ],
         ],
       ),

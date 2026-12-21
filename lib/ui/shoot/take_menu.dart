@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
 import '../../data/queries.dart';
+import '../../domain/take.dart';
 import '../../media/cue_media.dart';
 import '../common/widgets.dart';
 import '../script/script_screen.dart' show two;
@@ -10,10 +11,10 @@ import '../script/script_screen.dart' show two;
 Future<void> showTakeMenu(
   BuildContext context,
   WidgetRef ref,
-  TakeRecord t,
+  Take t,
 ) async {
-  final imported = isImportedVideo(t.take.mediaUri);
-  final linked = t.take.scriptId != null;
+  final imported = isImportedVideo(t.mediaUri);
+  final linked = t.scriptId != null;
   final action = await showCueSheet<String>(
     context,
     (sheet) => Column(
@@ -46,12 +47,12 @@ Future<void> showTakeMenu(
       final name = await promptText(
         context,
         title: '테이크 수정',
-        initial: t.take.fileName,
+        initial: t.fileName,
       );
       if (!context.mounted || name == null) return;
-      await repo.renameTake(t.take.id, name);
+      await repo.renameTake(t.id, name);
     } else if (action == 'unlink') {
-      await repo.setImportedTakeScene(t.take.id);
+      await repo.setImportedTakeScene(t.id);
     } else {
       final scripts = await ref.read(scriptRepositoryProvider).listScripts();
       if (!context.mounted) return;
@@ -70,7 +71,7 @@ Future<void> showTakeMenu(
               SheetOption(
                 script.title,
                 last: index == scripts.length - 1,
-                checked: script.id == t.take.scriptId,
+                checked: script.id == t.scriptId,
                 onTap: () => Navigator.pop(sheet, script.id),
               ),
           ],
@@ -96,7 +97,7 @@ Future<void> showTakeMenu(
               SheetOption(
                 '씬 ${two(index + 1)}  ${scene.name}',
                 last: index == script.scenes.length - 1,
-                checked: scene.id == t.take.sceneId,
+                checked: scene.id == t.sceneId,
                 onTap: () => Navigator.pop(sheet, scene.id),
               ),
           ],
@@ -104,7 +105,7 @@ Future<void> showTakeMenu(
       );
       if (!context.mounted || sceneId == null) return;
       await repo.setImportedTakeScene(
-        t.take.id,
+        t.id,
         scriptId: scriptId,
         sceneId: sceneId,
       );

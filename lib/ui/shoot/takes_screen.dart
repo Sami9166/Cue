@@ -306,7 +306,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
               onPressed: () => shareVideo(context, ref, t.mediaUri),
             ),
           if (!deleting && !_selecting)
-            CueIconButton('more', tooltip: '더보기', onPressed: () => showTakeMenu(context, ref, r)),
+            CueIconButton('more', tooltip: '더보기', onPressed: () => showTakeMenu(context, ref, r.take)),
         ],
       ),
     );
