@@ -14,7 +14,6 @@ import '../../data/schedule_queries.dart';
 import '../../domain/schedule.dart';
 import '../../schedule/calendar_sync.dart';
 import '../../schedule/phone_calendar.dart';
-import '../common/marker.dart';
 import '../common/widgets.dart';
 import '../common/trash_screen.dart';
 import 'event_sheet.dart';
@@ -340,7 +339,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
       refreshSchedule(ref);
       toast(context, switch (n) {
         null => '기기 캘린더 접근을 허용해 주세요.',
-        0 => '새로 가져올 일정이 없어요.',
+        0 => '가져올 새 일정이 없어요.',
         _ => '일정 $n개를 가져왔어요.',
       });
     } on CalendarException catch (e) {
@@ -402,7 +401,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
         n == null
             ? '기기 캘린더 접근을 허용해 주세요.'
             : n == 0
-            ? '새로 내보낼 일정이 없어요.'
+            ? '내보낼 새 일정이 없어요.'
             : '일정 $n개를 내보냈어요.',
       );
     } on CalendarException catch (e) {
@@ -697,11 +696,16 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
             child: Column(
               children: [
                 const SizedBox(height: 4),
-                MarkerBlob(
-                  on: sel,
-                  seed: d.day,
+                Container(
                   width: 36,
                   height: 32,
+                  alignment: Alignment.center,
+                  decoration: sel
+                      ? BoxDecoration(
+                          color: CueColors.lime,
+                          shape: BoxShape.circle,
+                        )
+                      : null,
                   child: Text(
                     '${d.day}',
                     style: cue(

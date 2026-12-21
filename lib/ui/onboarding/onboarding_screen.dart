@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/theme.dart';
 import '../../data/providers.dart';
 import '../../data/queries.dart';
+import '../../schedule/dday_reminders.dart';
 import '../common/widgets.dart';
 import 'example_script.dart';
 
@@ -26,6 +27,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _pager = PageController();
   int _page = 0;
   bool _openingExample = false;
+  bool _finishing = false;
 
   @override
   void dispose() {
@@ -34,11 +36,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _finish({String destination = '/'}) async {
+    if (_finishing) return;
+    setState(() => _finishing = true);
     try {
       await (await SharedPreferences.getInstance()).setBool(onboardedKey, true);
     } catch (_) {
       // The page can still continue if local preferences are unavailable.
     }
+    if (!mounted) return;
+    await ref.read(ddayRemindersProvider).requestAfterOnboarding(
+      ref.read(scheduleRepositoryProvider),
+    );
     if (mounted) context.go(destination);
   }
 
@@ -56,11 +64,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       final script = await openExampleScript(
         ref.read(scriptRepositoryProvider),
       );
-      final preferences = await SharedPreferences.getInstance();
       ref.invalidate(scriptListProvider);
-      await preferences.setBool(onboardedKey, true);
-
-      if (mounted) context.go('/script/${script.id}/read/0');
+      if (mounted) await _finish(destination: '/script/${script.id}/read/0');
     } catch (_) {
       if (mounted) toast(context, '예제 대본을 열지 못했어요.');
     } finally {
@@ -83,7 +88,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   const CueLogo(size: 30),
                   const Spacer(),
                   TextButton(
-                    onPressed: () => _finish(),
+                    onPressed: _finishing || _openingExample ? null : () => _finish(),
                     style: TextButton.styleFrom(
                       foregroundColor: CueColors.muted,
                       minimumSize: const Size(48, 48),
@@ -150,14 +155,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       children: [
                         CueButton.primary(
                           '대본 가져오기',
-                          onPressed: _openingExample
+                          onPressed: _openingExample || _finishing
                               ? null
                               : () => _finish(destination: '/import'),
                         ),
                         const SizedBox(height: 8),
                         CueButton(
                           '예제 대본 열기',
-                          onPressed: _openingExample ? null : _openExample,
+                          onPressed: _openingExample || _finishing ? null : _openExample,
                         ),
                       ],
                     )

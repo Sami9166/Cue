@@ -5,61 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
 
-/// Hand-drawn highlighter marks: the one expressive element in the UI.
-/// Used for selection and focus only (current tab, picked day, my lines).
-
-/// Lime blob behind a small target such as the current tab icon or a picked day.
-class MarkerBlob extends StatelessWidget {
-  MarkerBlob({super.key, required this.child, this.on = true, this.width = 50, this.height = 32, this.seed = 0, this.color});
-  final Widget child;
-  final bool on;
-  final double width;
-  final double height;
-  final int seed;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: width,
-        height: height,
-        child: CustomPaint(painter: on ? _BlobPainter(seed, color ?? CueColors.lime) : null, child: Center(child: _onLime(on, child))),
-      );
-}
-
-class _BlobPainter extends CustomPainter {
-  _BlobPainter(this.seed, this.color);
-  final int seed;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = math.Random(seed);
-    final cx = size.width / 2, cy = size.height / 2;
-    final rx = size.width / 2, ry = size.height / 2;
-    final ph = [for (var i = 0; i < 3; i++) r.nextDouble() * math.pi * 2];
-    final path = Path();
-    const n = 36;
-    for (var i = 0; i <= n; i++) {
-      final a = i / n * math.pi * 2;
-      // Squarish ellipse with a slow wobble, a little heavier on one side.
-      final k = 1 + 0.07 * math.sin(a * 2 + ph[0]) + 0.04 * math.sin(a * 3 + ph[1]) + 0.05 * math.cos(a + ph[2]);
-      final c = math.cos(a), s = math.sin(a);
-      final x = cx + rx * k * c.sign * math.pow(c.abs(), 0.7);
-      final y = cy + ry * k * s.sign * math.pow(s.abs(), 0.8);
-      i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
-    }
-    canvas.save();
-    canvas.translate(cx, cy);
-    canvas.rotate(-0.06 + r.nextDouble() * 0.05);
-    canvas.translate(-cx, -cy);
-    canvas.drawPath(path..close(), Paint()..color = color);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_BlobPainter old) => old.seed != seed || old.color != color;
-}
-
 /// One highlighter pass under a run of text: slight tilt, uneven edges, a blunt start and a ragged end.
 class MarkerBand extends StatelessWidget {
   MarkerBand({super.key, required this.child, this.on = true, this.seed = 0, this.color, this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2)});
@@ -178,9 +123,9 @@ class _LinesPainter extends CustomPainter {
     }
     for (var i = 0; i < lines.length; i++) {
       final l = lines[i];
-      // Sit the band on the lower two thirds of the line box, a little past the glyphs.
-      final band = Rect.fromLTRB(l.left - 3, l.top + l.height * 0.2, l.right + 4, l.bottom - l.height * 0.12);
-      canvas.drawRect(band, Paint()..color = CueColors.lime);
+      // Keep the lower half of each wrapped quote line highlighted.
+      final band = Rect.fromLTRB(l.left - 2, l.top + l.height * 0.45, l.right + 2, l.bottom - l.height * 0.1);
+      canvas.drawRect(band, Paint()..color = CueColors.limeSoft);
     }
     tp.dispose();
   }

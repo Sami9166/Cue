@@ -209,28 +209,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
 
   Future<void> _deleteVoice() async {
     if (VoicePack.downloading) return toast(context, '음성 모델을 받는 중이에요.');
-    final ok = await showCueSheet<bool>(
+    final confirmed = await confirmSheet(
       context,
-      (c) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SheetTitle('음성 모델을 삭제할까요?'),
-          Text('상대역 음성을 다시 쓰려면 새로 받아야 해요.', style: cue(14, color: CueColors.muted)),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(child: CueButton('취소', onPressed: () => Navigator.pop(c))),
-              const SizedBox(width: 8),
-              Expanded(
-                child: CueButton('삭제', kind: CueButtonKind.dark, onPressed: () => Navigator.pop(c, true)),
-              ),
-            ],
-          ),
-        ],
-      ),
+      title: '음성 모델을 삭제할까요?',
+      body: '다음에 상대역 음성을 쓸 때 다시 받아야 해요.',
+      confirm: '삭제',
+      danger: true,
     );
-    if (ok != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     setState(() => _deletingVoice = true);
     try {
       await VoicePack.deleteDownload();
@@ -245,7 +231,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
   Widget build(BuildContext context) {
     final voice = _voiceBytes;
     // On only when Cue wants reminders and the device shows them.
-    final remindersOn = _reminders == true && _device != false && _device != null;
+    final remindersOn = _reminders == true && _device != false;
     return Scaffold(
       backgroundColor: CueColors.paper,
       appBar: const CueBar(title: '설정'),
@@ -305,7 +291,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                     ],
                   ),
           ),
-          _Row(title: '대본과 메모', trailing: _Value(_dataBytes == null ? '' : _size(_dataBytes!))),
+          _Row(title: '대본 및 메모', trailing: _Value(_dataBytes == null ? '' : _size(_dataBytes!))),
           _Row(
             title: '휴지통',
             trailing: const CueIcon('arrow', size: 12),

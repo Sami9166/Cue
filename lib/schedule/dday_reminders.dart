@@ -116,6 +116,22 @@ class DdayReminders {
     }
   }
 
+  /// Ask once after onboarding, even when no events have been created yet.
+  Future<void> requestAfterOnboarding(ScheduleRepository repository) async {
+    if (!_supported) return;
+    await _enqueue(() async {
+      try {
+        if (!await isEnabled()) return null;
+        await _init();
+        final allowed = await deviceAllows() ?? await _askPermission();
+        if (allowed) await _sync(repository, requestPermission: false);
+      } catch (e) {
+        debugPrint('D-day onboarding permission: $e');
+      }
+      return null;
+    });
+  }
+
   Future<String?> setEnabled(ScheduleRepository repository, bool enabled) =>
       _enqueue(() async {
         try {
