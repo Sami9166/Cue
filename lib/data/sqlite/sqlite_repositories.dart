@@ -861,6 +861,17 @@ class SqliteTakeRepository implements TakeRepository {
   }
 
   @override
+  Future<void> renameTake(String takeId, String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) throw const RepositoryException('이름을 입력해 주세요.');
+    final n = await (await _db).rawUpdate(
+      'UPDATE takes SET file_name = ? WHERE id = ? AND trashed_at IS NULL',
+      [trimmed, takeId],
+    );
+    if (n == 0) throw const RepositoryException('테이크를 찾을 수 없어요.');
+  }
+
+  @override
   Future<void> updateDescription(String takeId, String description) async {
     final n = await (await _db).rawUpdate(sql.updateTakeDescription, [
       description.trim(),

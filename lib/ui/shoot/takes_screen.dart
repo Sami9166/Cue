@@ -215,7 +215,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
   Widget _row(TakeRecord r) {
     final t = r.take;
     final exists = ref.watch(videoExistsProvider(t.mediaUri)).value != false;
-    final label = '테이크 ${two(t.takeNo)}';
+    final label = r.title;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 13),
       decoration: BoxDecoration(

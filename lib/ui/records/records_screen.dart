@@ -522,14 +522,19 @@ class _TakeRow extends ConsumerWidget {
     final action = await showCueSheet<String>(context, (sheet) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SheetOption(linked ? '대본 변경' : '대본 연결', onTap: () => Navigator.pop(sheet, 'link')),
-        if (linked) SheetOption('연결 해제', last: true, onTap: () => Navigator.pop(sheet, 'unlink')),
+        SheetOption('테이크 수정', last: !isImportedVideo(t.take.mediaUri), onTap: () => Navigator.pop(sheet, 'rename')),
+        if (isImportedVideo(t.take.mediaUri)) SheetOption(linked ? '대본 변경' : '대본 연결', last: !linked, onTap: () => Navigator.pop(sheet, 'link')),
+        if (linked && isImportedVideo(t.take.mediaUri)) SheetOption('연결 해제', last: true, onTap: () => Navigator.pop(sheet, 'unlink')),
       ],
     ));
     if (!context.mounted || action == null) return;
     try {
       final repo = ref.read(takeRepositoryProvider);
-      if (action == 'unlink') {
+      if (action == 'rename') {
+        final name = await promptText(context, title: '테이크 수정', initial: t.take.fileName);
+        if (!context.mounted || name == null) return;
+        await repo.renameTake(t.take.id, name);
+      } else if (action == 'unlink') {
         await repo.setImportedTakeScene(t.take.id);
       } else {
         final scripts = await ref.read(scriptRepositoryProvider).listScripts();
@@ -540,8 +545,8 @@ class _TakeRow extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SheetTitle('대본 선택'),
-            for (final script in scripts)
-              SheetOption(script.title, checked: script.id == t.take.scriptId, onTap: () => Navigator.pop(sheet, script.id)),
+            for (final (index, script) in scripts.indexed)
+              SheetOption(script.title, last: index == scripts.length - 1, checked: script.id == t.take.scriptId, onTap: () => Navigator.pop(sheet, script.id)),
           ],
         ));
         if (!context.mounted || scriptId == null) return;
@@ -554,7 +559,7 @@ class _TakeRow extends ConsumerWidget {
           children: [
             const SheetTitle('씬 선택'),
             for (final (index, scene) in script.scenes.indexed)
-              SheetOption('씬 ${two(index + 1)}  ${scene.name}', checked: scene.id == t.take.sceneId, onTap: () => Navigator.pop(sheet, scene.id)),
+              SheetOption('씬 ${two(index + 1)}  ${scene.name}', last: index == script.scenes.length - 1, checked: scene.id == t.take.sceneId, onTap: () => Navigator.pop(sheet, scene.id)),
           ],
         ));
         if (!context.mounted || sceneId == null) return;
@@ -629,7 +634,7 @@ class _TakeRow extends ConsumerWidget {
             )
           else if (!deleting) ...[
             if (exists) CueIconButton('share', tooltip: '공유', onPressed: () => shareVideo(context, ref, t.take.mediaUri)),
-            if (isImportedVideo(t.take.mediaUri)) CueIconButton('more', tooltip: '더보기', onPressed: () => _linkMenu(context, ref)),
+            CueIconButton('more', tooltip: '더보기', onPressed: () => _linkMenu(context, ref)),
           ],
         ],
       ),

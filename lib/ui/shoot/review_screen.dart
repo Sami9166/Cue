@@ -195,6 +195,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final t = _take, s = _script;
     if (t == null) {
       return Landscape(
+        allowPortrait: true,
         child: Scaffold(
           appBar: const CueBar(title: '모니터링', height: 52),
           body: Center(
@@ -209,6 +210,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final v = _video;
     final ready = v != null && v.value.isInitialized;
     return Landscape(
+      allowPortrait: true,
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         appBar: CueBar(
@@ -240,7 +242,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         ),
         body: SafeArea(
           top: false,
-          child: Row(
+          child: Flex(
+            direction: MediaQuery.orientationOf(context) == Orientation.portrait ? Axis.vertical : Axis.horizontal,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // .vpanel
@@ -340,7 +343,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               ),
               // .side (+ .editor over it)
               SizedBox(
-                width: 290,
+                width: MediaQuery.orientationOf(context) == Orientation.portrait ? null : 290,
+                height: MediaQuery.orientationOf(context) == Orientation.portrait ? MediaQuery.sizeOf(context).height * 0.43 : null,
                 child: _editing == null ? _side(s, i) : _editor(),
               ),
             ],
@@ -350,7 +354,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     );
   }
 
-  String _title(Take t) => t.isFree ? t.fileName : '테이크 ${two(t.takeNo)}';
+  String _title(Take t) => t.fileName;
 
   Widget _side(Script? s, int i) {
     final lines = [

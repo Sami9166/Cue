@@ -117,6 +117,8 @@ abstract interface class TakeRepository {
 
   Future<void> updateDescription(String takeId, String description);
 
+  Future<void> renameTake(String takeId, String name);
+
   /// Move an imported gallery take to a scene, or unlink it from its script.
   Future<void> setImportedTakeScene(String takeId, {String? scriptId, String? sceneId});
 

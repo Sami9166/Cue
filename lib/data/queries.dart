@@ -53,8 +53,7 @@ class TakeRecord {
 
   /// "씬 02 테이크 03", or the saved name for free shooting.
   String get title {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return script == null ? take.fileName : '씬 ${two(sceneIndex + 1)} 테이크 ${two(take.takeNo)}';
+    return take.fileName;
   }
 
   /// The script title, or 자유 촬영.

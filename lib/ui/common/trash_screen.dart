@@ -322,12 +322,19 @@ class _TrashTile extends StatelessWidget {
     };
     final expires = entry.expires;
     final time = hhmm(expires.hour * 60 + expires.minute);
-    return ListTile(
+    return Material(
+      color: CueColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(CueRadius.lg),
         side: BorderSide(color: CueColors.line),
       ),
-      tileColor: CueColors.surface,
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(CueRadius.lg),
+        side: BorderSide(color: CueColors.line),
+      ),
+      tileColor: Colors.transparent,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       leading: CueIcon(icon, size: 21, color: CueColors.muted),
       title: Text(
@@ -344,6 +351,7 @@ class _TrashTile extends StatelessWidget {
         onPressed: onRestore,
         style: TextButton.styleFrom(foregroundColor: CueColors.deepGreen),
         child: const Text('복원'),
+      ),
       ),
     );
   }

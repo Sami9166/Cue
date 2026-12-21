@@ -34,6 +34,8 @@ void main() {
     final (store, s) = await seed();
     await add(store, s, 0);
     final t = await store.takes.addTake(takeNo: 1, fileName: 'video', mediaUri: 'cue-gallery:video', durationMs: 1000);
+    await store.takes.renameTake(t.id, '연습 영상');
+    expect((await store.takes.getTake(t.id))!.fileName, '연습 영상');
     await store.takes.addNote(t.id, 10, body: '메모');
     await store.takes.setImportedTakeScene(t.id, scriptId: s.id, sceneId: s.scenes[0].id);
     var current = (await store.takes.getTake(t.id))!;
