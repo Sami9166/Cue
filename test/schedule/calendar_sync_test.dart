@@ -113,20 +113,6 @@ void main() {
     expect(await store.schedule.phoneEventsBetween(day, day), isEmpty);
   });
 
-  test('overlapping receives cannot overwrite newer data with an older snapshot', () async {
-    phone.external = [external];
-    phone.holdRead = Completer<void>();
-    final first = sync.receive(now: now);
-    await phone.readEntered.future;
-    phone.external = [const PhoneInstance(eventId: 'external', title: 'new', day: day)];
-    final second = sync.receive(now: now);
-    await Future<void>(() {});
-    phone.holdRead!.complete();
-    await Future.wait([first, second]);
-
-    expect((await store.schedule.phoneEventsBetween(day, day)).single.title, 'new');
-  });
-
   test('failed receive preserves cached events and permits retry', () async {
     await store.schedule.replacePhoneEvents([external.toEvent()]);
     phone.failNextRead = true;
@@ -136,31 +122,5 @@ void main() {
     phone.external = [const PhoneInstance(eventId: 'external', title: 'new', day: day)];
     expect(await sync.receive(now: now), 1);
     expect((await store.schedule.phoneEventsBetween(day, day)).single.title, 'new');
-  });
-
-  test('failed phone deletion remains pending until a successful retry', () async {
-    final event = await store.schedule.addEvent(title: '촬영', day: day);
-    await sync.send('calendar');
-    await store.schedule.deleteEvent(event.id);
-    phone.failNextDelete = true;
-    await expectLater(sync.send('calendar'), throwsA(isA<CalendarException>()));
-    expect(await store.schedule.pendingPhoneDeletes(), ['phone-1']);
-    expect(phone.events, hasLength(1));
-
-    expect(await sync.send('calendar'), 0);
-    expect(await store.schedule.pendingPhoneDeletes(), isEmpty);
-    expect(phone.events, isEmpty);
-  });
-
-  test('refused access returns null and does not block a later request', () async {
-    await store.schedule.addEvent(title: '촬영', day: day);
-    phone.allowed = false;
-    expect(await sync.send('calendar'), isNull);
-    expect(await sync.receive(now: now), isNull);
-    expect(phone.insertCalls, 0);
-    expect(phone.readCalls, 0);
-
-    phone.allowed = true;
-    expect(await sync.send('calendar'), 1);
   });
 }

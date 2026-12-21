@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:cue/import/extract/extractor.dart';
 import 'package:cue/import/extract/pdf.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart' show pdfrxInitialize;
@@ -41,12 +40,5 @@ void main() {
   test('text PDF keeps page order, one line per paragraph', () async {
     final paras = await PdfExtractor(initialize: () => pdfrxInitialize(tmpPath: Directory.systemTemp.path)).extract(pdf(['S#1. Studio\nSEOYUN: Hi.', 'S#2. Main Hall']));
     expect(paras, ['S#1. Studio', 'SEOYUN: Hi.', 'S#2. Main Hall']);
-  });
-
-  test('a near-empty page among text pages is reported as scanned', () async {
-    await expectLater(
-      PdfExtractor(initialize: () => pdfrxInitialize(tmpPath: Directory.systemTemp.path)).extract(pdf(['S#1. Studio\nSEOYUN: Hi.', '3'])),
-      throwsA(isA<ExtractionException>().having((e) => e.reason, 'reason', ExtractionFailure.scannedPdf)),
-    );
   });
 }

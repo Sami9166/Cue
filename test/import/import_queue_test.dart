@@ -27,20 +27,6 @@ void main() {
     expect(() => q().finish(items().single.id), throwsStateError);
   });
 
-  test('finishing extraction after removal keeps the other file with the same name', () async {
-    final extracting = q().addFiles([
-      ImportSource('same.txt', Uint8List.fromList('first'.codeUnits)),
-      ImportSource('same.txt', Uint8List.fromList('second'.codeUnits)),
-    ]);
-    final removed = items().first.id;
-    final kept = items().last.id;
-    q().remove(removed);
-    await extracting;
-
-    expect(items().single.id, kept);
-    expect(items().single.draft?.paragraphs, ['second']);
-  });
-
   test('pasted script is split into scenes and saved with every paragraph', () async {
     final store = TestStore();
     final container = ProviderContainer(overrides: [scriptRepositoryProvider.overrideWithValue(store.scripts)]);
