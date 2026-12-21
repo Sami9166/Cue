@@ -447,6 +447,45 @@ class FootBar extends StatelessWidget {
   );
 }
 
+class CueSearchField extends StatelessWidget {
+  const CueSearchField({super.key, required this.controller, required this.hint, required this.onChanged, this.readOnly = false});
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final bool readOnly;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 46,
+    padding: const EdgeInsets.only(left: 2),
+    decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.ink, width: 1.2))),
+    child: Row(children: [
+      const CueIcon('search', size: 19),
+      const SizedBox(width: 10),
+      Expanded(
+        child: TextField(
+          controller: controller,
+          readOnly: readOnly,
+          onChanged: onChanged,
+          textInputAction: TextInputAction.search,
+          style: cue(14),
+          decoration: InputDecoration(
+            border: InputBorder.none,
+            isDense: true,
+            hintText: hint,
+            hintStyle: cue(14, color: CueColors.flip(const Color(0xFF9A9E96))),
+          ),
+        ),
+      ),
+      if (!readOnly && controller.text.isNotEmpty)
+        CueIconButton('close', tooltip: '검색어 지우기', size: 18, onPressed: () {
+          controller.clear();
+          onChanged('');
+        }),
+    ]),
+  );
+}
+
 /// `.field`: label above a bordered input.
 class CueField extends StatelessWidget {
   const CueField({

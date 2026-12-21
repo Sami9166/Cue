@@ -865,7 +865,9 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         fit: StackFit.passthrough,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22),
+            padding: _picking
+                ? const EdgeInsets.symmetric(horizontal: 10)
+                : const EdgeInsets.symmetric(horizontal: 22),
             child: CustomPaint(
               painter: selected
                   ? _RangeBracket(
@@ -1495,6 +1497,13 @@ class _Para extends StatelessWidget {
     Widget text;
     if (picking || choosingRange) {
       text = Text.rich(span);
+      if (picking) {
+        // Keep the same line width and include the checkbox in the tap target.
+        text = SizedBox(
+          width: double.infinity,
+          child: Padding(padding: const EdgeInsets.only(right: 24), child: text),
+        );
+      }
       if (spoken && !label) {
         text = GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -1509,7 +1518,7 @@ class _Para extends StatelessWidget {
                 ExcludeSemantics(child: text),
                 if (picking)
                   Positioned(
-                    right: -20,
+                    right: 0,
                     top: 4,
                     child: SizedBox(
                       width: 18,

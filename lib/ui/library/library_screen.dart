@@ -81,34 +81,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with DeleteSelect
                 const Text('올리기 기록을 저장하거나 불러오지 못했어요.'),
               if (!deleting && pending > 0)
                 CueButton('올리기 계속하기 ($pending개)', onPressed: () => context.push('/import/queue')),
-              Container(
-                height: 46,
-                margin: const EdgeInsets.only(top: 4, bottom: 12),
-                padding: const EdgeInsets.only(left: 2),
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.ink, width: 1.2))),
-                child: Row(children: [
-                  const CueIcon('search', size: 19),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _search,
-                      readOnly: deleting,
-                      onChanged: (v) => setState(() => _query = v),
-                      style: cue(14),
-                      decoration: InputDecoration(
-                        border: InputBorder.none,
-                        isDense: true,
-                        hintText: '대본 제목 검색',
-                        hintStyle: cue(14, color: CueColors.flip(const Color(0xFF9A9E96))),
-                      ),
-                    ),
-                  ),
-                  if (!deleting && _query.isNotEmpty)
-                    CueIconButton('close', tooltip: '검색어 지우기', size: 18, onPressed: () {
-                      _search.clear();
-                      setState(() => _query = '');
-                    }),
-                ]),
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 12),
+                child: CueSearchField(
+                  controller: _search,
+                  hint: '대본 제목 검색',
+                  readOnly: deleting,
+                  onChanged: (v) => setState(() => _query = v),
+                ),
               ),
               if (notice != null)
                 notice

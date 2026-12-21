@@ -118,19 +118,21 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(takeRecordsProvider, (_, next) {
-      final records = next.asData?.value;
-      if (records == null || _pickedTakes.isEmpty) return;
-      final ids = _selectedRecords(records).map((record) => record.take.id).toList();
-      // Drop deleted or moved takes so a later refresh cannot restore a stale
-      // selection. Group checks also apply before the next frame is built.
-      if (ids.length != _pickedTakes.length || ids.indexed.any((item) => item.$2 != _pickedTakes[item.$1])) {
-        setState(() => _pickedTakes..clear()..addAll(ids));
-      }
-    });
-    final memoState = ref.watch(memoRecordsProvider);
-    final noteState = ref.watch(takeNoteRecordsProvider);
-    final takeState = ref.watch(takeRecordsProvider);
+    if (_selectingTakes) {
+      ref.listen(takeRecordsProvider, (_, next) {
+        final records = next.asData?.value;
+        if (records == null || _pickedTakes.isEmpty) return;
+        final ids = _selectedRecords(records).map((record) => record.take.id).toList();
+        // Drop deleted or moved takes so a later refresh cannot restore a stale
+        // selection. Group checks also apply before the next frame is built.
+        if (ids.length != _pickedTakes.length || ids.indexed.any((item) => item.$2 != _pickedTakes[item.$1])) {
+          setState(() => _pickedTakes..clear()..addAll(ids));
+        }
+      });
+    }
+    final memoState = _takesTab ? const AsyncData<List<MemoRecord>>([]) : ref.watch(memoRecordsProvider);
+    final noteState = _takesTab ? const AsyncData<List<TakeNoteRecord>>([]) : ref.watch(takeNoteRecordsProvider);
+    final takeState = _takesTab ? ref.watch(takeRecordsProvider) : const AsyncData<List<TakeRecord>>([]);
     final memos = memoState.value ?? const <MemoRecord>[];
     final notes = noteState.value ?? const <TakeNoteRecord>[];
     final takes = takeState.value ?? const <TakeRecord>[];
@@ -258,28 +260,10 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                       children: [
                         if (!_takesTab && !deleting) ...[
                           Expanded(
-                            child: TextField(
+                            child: CueSearchField(
                               controller: _search,
+                              hint: '대사나 메모 검색',
                               onChanged: (_) => setState(() {}),
-                              textInputAction: TextInputAction.search,
-                              style: cue(14),
-                              decoration: InputDecoration(
-                                hintText: '대사나 메모 검색',
-                                hintStyle: cue(14, color: CueColors.muted),
-                                filled: true,
-                                fillColor: CueColors.field,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(CueRadius.sm),
-                                  borderSide: BorderSide.none,
-                                ),
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                                prefixIcon: const Center(widthFactor: 1, heightFactor: 1, child: CueIcon('search', size: 18)),
-                                suffixIcon: _search.text.isEmpty ? null : CueIconButton(
-                                  'close', tooltip: '검색어 지우기', size: 18,
-                                  onPressed: () => setState(_search.clear),
-                                ),
-                              ),
                             ),
                           ),
                           const SizedBox(width: 14),

@@ -74,6 +74,7 @@ class TakeNoteRecord {
 }
 
 Future<List<TakeRecord>> _takeRecords(Ref ref, List<Take> takes) async {
+  if (!ref.mounted) return const [];
   final script = _scriptCache(ref);
   final notes = takes.isEmpty ? const <String, int>{} : await ref.read(takeRepositoryProvider).noteCounts();
   return [
@@ -92,6 +93,7 @@ final takeRecordsProvider = FutureProvider.autoDispose<List<TakeRecord>>(
 final takeNoteRecordsProvider = FutureProvider.autoDispose<List<TakeNoteRecord>>((ref) async {
   final repo = ref.watch(takeRepositoryProvider);
   final notes = await repo.recentNotes(limit: 1 << 30);
+  if (!ref.mounted || notes.isEmpty) return const [];
   final takes = {for (final r in await ref.watch(takeRecordsProvider.future)) r.take.id: r};
   return [
     for (final n in notes)
