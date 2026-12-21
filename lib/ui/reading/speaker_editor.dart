@@ -97,7 +97,7 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
     return Scaffold(
       appBar: CueBar(
         title: '배역 수정',
-        sub: '씬 ${state.sceneIndex + 1}  ${state.scene.name}',
+        sub: '씬 ${(state.sceneIndex + 1).toString().padLeft(2, '0')}  ${state.scene.name}',
         onBack: () => Navigator.pop(context),
       ),
       body: SafeArea(

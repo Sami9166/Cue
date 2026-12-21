@@ -28,7 +28,7 @@ Future<void> chooseAppendSource(BuildContext context, WidgetRef ref, Script targ
     mainAxisSize: MainAxisSize.min,
     children: [
       const SheetTitle('대본 이어 붙이기'),
-      SheetOption('파일에서 가져오기', icon: 'file', onTap: () => Navigator.pop(c, false)),
+      SheetOption('파일에서 올리기', icon: 'file', onTap: () => Navigator.pop(c, false)),
       SheetOption('보관함에서 선택', icon: 'book', last: true, onTap: () => Navigator.pop(c, true)),
     ],
   ));

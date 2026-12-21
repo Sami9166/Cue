@@ -154,7 +154,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         CueButton.primary(
-                          '대본 가져오기',
+                          '대본 올리기',
                           onPressed: _openingExample || _finishing
                               ? null
                               : () => _finish(destination: '/import'),

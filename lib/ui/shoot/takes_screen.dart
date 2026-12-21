@@ -130,7 +130,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
             ),
             if (!deleting && !_selecting) ...[
               const SizedBox(height: 8),
-              CueButton('갤러리에서 가져오기', icon: 'plus', onPressed: _importing ? null : () async {
+              CueButton('갤러리에서 올리기', icon: 'plus', onPressed: _importing ? null : () async {
                 setState(() => _importing = true);
                 try {
                   await importGalleryTake(context, ref, scriptId: script.id, sceneId: scene.id);
@@ -255,9 +255,13 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
                       children: [
                         Row(
                           children: [
-                            Text(
-                              label,
-                              style: cue(15, weight: FontWeight.w500),
+                            Flexible(
+                              child: Text(
+                                label,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: cue(15, weight: FontWeight.w500),
+                              ),
                             ),
                             if (t.isBest) ...[
                               const SizedBox(width: 5),

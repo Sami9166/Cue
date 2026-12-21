@@ -67,7 +67,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with DeleteSelect
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         const CueIcon('plus', size: 18),
                         const SizedBox(width: 4),
-                        Text('가져오기', style: cue(14)),
+                        Text('올리기', style: cue(14)),
                       ]),
                     ),
                   ),
@@ -78,9 +78,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with DeleteSelect
           Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(22, 0, 22, 24), children: [
               if (ref.watch(importWarningProvider))
-                const Text('가져오기 기록을 저장하거나 불러오지 못했어요.'),
+                const Text('올리기 기록을 저장하거나 불러오지 못했어요.'),
               if (!deleting && pending > 0)
-                CueButton('가져오기 계속하기 ($pending개)', onPressed: () => context.push('/import/queue')),
+                CueButton('올리기 계속하기 ($pending개)', onPressed: () => context.push('/import/queue')),
               Container(
                 height: 46,
                 margin: const EdgeInsets.only(top: 4, bottom: 12),
@@ -118,7 +118,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with DeleteSelect
                   child: Column(children: [
                     Text('아직 대본이 없어요.', style: cue(14, color: CueColors.muted)),
                     const SizedBox(height: 14),
-                    CueButton.primary('새 대본 가져오기', icon: 'plus', onPressed: () => context.push('/import')),
+                    CueButton.primary('새 대본 올리기', icon: 'plus', onPressed: () => context.push('/import')),
                   ]),
                 )
               else if (shown.isEmpty)

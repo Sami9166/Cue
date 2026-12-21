@@ -655,6 +655,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         SheetOption(
           '배역 수정',
           icon: 'edit',
+          last: true,
           onTap: () {
             Navigator.pop(c);
             _stopVoice();
@@ -666,6 +667,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         SheetOption(
           '대본 수정',
           icon: 'edit',
+          last: true,
           onTap: () {
             Navigator.pop(c);
             _stopVoice();
@@ -677,7 +679,6 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         SheetOption(
           '음성 설정',
           icon: 'microphone',
-          last: true,
           onTap: () {
             Navigator.pop(c);
             _save(() => _toggleVoice(s, settings: true));
@@ -686,6 +687,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         SheetOption(
           _range == null ? '구간 연습' : '구간 해제',
           icon: 'restart',
+          last: true,
           onTap: () {
             Navigator.pop(c);
             if (_range == null) {
@@ -698,7 +700,6 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         SheetOption(
           '테이크 목록',
           icon: 'play',
-          last: true,
           onTap: () {
             Navigator.pop(c);
             _stopVoice();

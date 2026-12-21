@@ -311,7 +311,10 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                     ),
                   ),
                   if (_takesTab && !_selectingTakes && !deleting)
-                    CueButton('갤러리에서 가져오기', icon: 'plus', onPressed: _importing ? null : _importTake),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: CueButton('갤러리에서 올리기', icon: 'plus', onPressed: _importing ? null : _importTake),
+                    ),
                   ?notice,
                   if (items.isEmpty && notice == null)
                     Padding(
@@ -601,7 +604,7 @@ class _TakeRow extends ConsumerWidget {
                             Flexible(
                               child: Text(
                                 t.title,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: cue(15, weight: FontWeight.w500),
                               ),

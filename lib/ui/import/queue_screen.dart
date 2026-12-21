@@ -22,7 +22,7 @@ String failureText(ExtractionFailure f, String ext) => switch (f) {
       ExtractionFailure.recognitionFailed => '글자를 읽지 못했어요. 파일을 다시 선택해 주세요.',
       ExtractionFailure.scannedPdf => 'PDF에서 글자를 읽지 못했어요. 다른 파일을 고르거나 대본을 붙여넣으세요.',
       ExtractionFailure.notUtf8 => '텍스트 파일을 UTF-8로 저장한 뒤 다시 고르세요.',
-      ExtractionFailure.encrypted => '파일 암호를 해제한 뒤 다시 가져오세요.',
+      ExtractionFailure.encrypted => '파일 암호를 해제한 뒤 다시 올려주세요.',
       ExtractionFailure.unsupported => ext == 'hwp'
           ? 'HWP 파일을 열 수 없어요. 한글에서 HWPX로 다시 저장해 주세요.'
           : '지원하지 않는 파일 형식이에요.',
@@ -39,10 +39,10 @@ class QueueScreen extends ConsumerWidget {
       (groups[item.batchId ?? item.id] ??= []).add(item);
     }
     return Scaffold(
-      appBar: CueBar(title: '대본 가져오기', sub: '남은 대본 ${items.length}개', onBack: () => context.go('/library')),
+      appBar: CueBar(title: '대본 올리기', sub: '남은 대본 ${items.length}개', onBack: () => context.go('/library')),
       body: ListView(padding: const EdgeInsets.fromLTRB(22, 14, 22, 24), children: [
         if (ref.watch(importWarningProvider))
-          const Text('가져오기 기록을 저장하거나 불러오지 못했어요. 앱을 닫기 전에 대본을 저장해 주세요.'),
+          const Text('올리기 기록을 저장하거나 불러오지 못했어요. 앱을 닫기 전에 대본을 저장해 주세요.'),
         if (items.isEmpty) CueButton('보관함으로', onPressed: () => context.go('/library')),
         for (final group in groups.values)
           if (group.length > 1)
@@ -165,7 +165,7 @@ class _BatchState extends ConsumerState<_Batch> {
             down: i == sorted.length - 1 ? null : () => move(i, i + 1)),
       if (together) ...[
         CueButton.primary(ready ? '씬 나누기' :
-            sorted.any((x) => x.status == QueueStatus.failed) ? '가져오지 못한 파일이 있어요' : '대본 가져오는 중',
+            sorted.any((x) => x.status == QueueStatus.failed) ? '올리지 못한 파일이 있어요' : '대본 올리는 중',
             onPressed: !ready ? null : () {
               final id = ref.read(importQueueProvider.notifier).combine(sorted.map((x) => x.id).toList());
               context.push('/import/$id/scenes');

@@ -60,8 +60,8 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const CueBar(title: '대본 가져오기'),
-      body: ListView(padding: const EdgeInsets.fromLTRB(22, 6, 22, 24), children: [
+      appBar: const CueBar(title: '대본 올리기'),
+      body: ListView(padding: const EdgeInsets.fromLTRB(22, 16, 22, 24), children: [
         // .drop
         Material(
           color: CueColors.surface,

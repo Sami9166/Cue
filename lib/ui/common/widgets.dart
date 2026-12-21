@@ -700,6 +700,8 @@ Future<T?> showCueSheet<T>(
   Widget Function(BuildContext) builder,
 ) => showModalBottomSheet<T>(
   context: context,
+  // Over the tab bar, not under it.
+  useRootNavigator: true,
   isScrollControlled: true,
   useSafeArea: true,
   backgroundColor: CueColors.night ? CueColors.surface : CueColors.paper,

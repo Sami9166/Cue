@@ -165,7 +165,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 else if (!data.hasScripts) ...[
                   const _FirstHero(),
                   const SizedBox(height: 14),
-                  CueCta('대본 가져오기', onPressed: () => context.push('/import')),
+                  CueCta('대본 올리기', onPressed: () => context.push('/import')),
                   Center(
                     child: TextButton(
                       onPressed: _openExample,
@@ -263,7 +263,7 @@ class _NewScriptRow extends StatelessWidget {
           children: [
             const Doodle('doc-add', width: 26, height: 26),
             const SizedBox(width: 12),
-            Text('새 대본 가져오기', style: cue(15.5, weight: FontWeight.w700)),
+            Text('새 대본 올리기', style: cue(15.5, weight: FontWeight.w700)),
           ],
         ),
       ),
