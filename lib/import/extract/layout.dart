@@ -180,7 +180,8 @@ List<String> laidOutPages(List<List<Row>> pages) {
   for (final r in rows) {
     (rights[(r.runs.last.left * 100).round()] ??= []).add(r.right);
   }
-  final pageRight = _quantile([for (final r in rows) r.right], .95);
+  // Too few rows to tell where they end: only the page edge wraps.
+  final pageRight = rows.length >= 20 ? _quantile([for (final r in rows) r.right], .95) : 1.0;
   double margin(double left) {
     final near = [
       for (var k = (left * 100).round() - 1; k <= (left * 100).round() + 1; k++) ...?rights[k],
