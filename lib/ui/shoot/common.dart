@@ -9,8 +9,9 @@ import '../common/widgets.dart';
 
 /// Camera, save, review and compare are landscape-only (design 7).
 class Landscape extends StatefulWidget {
-  const Landscape({super.key, required this.child});
+  const Landscape({super.key, required this.child, this.allowPortrait = false});
   final Widget child;
+  final bool allowPortrait;
   @override
   State<Landscape> createState() => _LandscapeState();
 }
@@ -18,21 +19,32 @@ class Landscape extends StatefulWidget {
 class _LandscapeState extends State<Landscape> {
   // pushReplacement between two landscape screens runs the new initState
   // before the old dispose, so only the last one out restores portrait.
-  static int _active = 0;
+  static final _active = <_LandscapeState>[];
+
+  void _setOrientation() {
+    SystemChrome.setPreferredOrientations([
+      if (widget.allowPortrait) DeviceOrientation.portraitUp,
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+  }
 
   @override
   void initState() {
     super.initState();
-    _active++;
-    SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    _active.add(this);
+    _setOrientation();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
 
   @override
   void dispose() {
-    if (--_active == 0) {
+    _active.remove(this);
+    if (_active.isEmpty) {
       SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    } else {
+      _active.last._setOrientation();
     }
     super.dispose();
   }

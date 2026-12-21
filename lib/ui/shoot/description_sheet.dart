@@ -44,7 +44,7 @@ class _DescriptionEditorState extends State<_DescriptionEditor> {
       if (mounted)
         setState(() {
           _saving = false;
-          _error = '설명을 저장하지 못했어요. 다시 시도해 주세요.';
+          _error = '설명을 저장하지 못했어요.';
         });
     }
   }

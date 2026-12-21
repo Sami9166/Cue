@@ -555,7 +555,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            '맞춤점 ${clockLabel(s.mark ?? 0)}, 지금 ${clockLabel(s.pos)}',
+                            '기준 ${clockLabel(s.mark ?? 0)} / 현재 ${clockLabel(s.pos)}',
                             style: cue(13, color: const Color(0xFFD7E4CA)),
                           ),
                         ),

@@ -156,14 +156,13 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
       }
       if (!mounted) return;
       _discardTemp();
-      toast(context, '갤러리에 저장했어요. Cue 기록은 만들지 않았어요.');
+      toast(context, '갤러리에만 저장했어요.');
       context.pop();
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error =
-            '${e is MediaException ? e.message : '갤러리에 저장하지 못했어요.'} 다시 시도해 주세요.';
+        _error = e is MediaException ? e.message : '갤러리에 저장하지 못했어요.';
       });
     }
   }
@@ -203,7 +202,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
       case TakeSaved(:final take):
         _discardTemp();
         refreshData(ref);
-        toast(context, '저장했어요.');
+        if (_free || share) toast(context, '저장했어요.');
         if (share) await shareVideo(context, ref, take.mediaUri);
         if (!mounted) return;
         if (_free || widget.clip.fromList) {
@@ -216,13 +215,13 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
       case FileSaveFailed(:final message):
         setState(() {
           _saving = false;
-          _error = '$message 다시 시도해 주세요.';
+          _error = message;
         });
       case RecordSaveFailed(:final video):
         setState(() {
           _saving = false;
           _alreadySaved = video;
-          _error = '영상은 갤러리에 저장됐어요. Cue에 테이크를 저장하지 못했어요.';
+          _error = '갤러리에 저장했어요. 테이크에는 추가하지 못했어요.';
         });
     }
   }
@@ -236,7 +235,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
   Future<bool> _confirmLeave() => confirmSheet(
     context,
     title: _alreadySaved != null ? '테이크를 저장하지 않고 나갈까요?' : '저장하지 않고 나갈까요?',
-    body: _alreadySaved != null ? '지금 나가면 영상은 갤러리에만 남아요.' : '방금 촬영한 영상이 사라져요.',
+    body: _alreadySaved != null ? '영상은 갤러리에만 남아요.' : '방금 찍은 영상은 영구 삭제돼요.',
     confirm: '나가기',
     danger: true,
   );
@@ -245,7 +244,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
     final confirmed = await confirmSheet(
       context,
       title: '다시 촬영할까요?',
-      body: '방금 촬영한 영상이 삭제돼요.',
+      body: '방금 찍은 영상은 영구 삭제돼요.',
       confirm: '다시 촬영',
       danger: true,
     );
@@ -271,7 +270,9 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
   Widget build(BuildContext context) {
     final v = _video;
     final ready = v != null && v.value.isInitialized;
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
     return Landscape(
+      allowPortrait: true,
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) async {
@@ -295,7 +296,8 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
           resizeToAvoidBottomInset: true,
           body: SafeArea(
             top: false,
-            child: Row(
+            child: LayoutBuilder(builder: (context, bounds) => Flex(
+              direction: portrait ? Axis.vertical : Axis.horizontal,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // .vpanel
@@ -326,7 +328,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                                   child: Padding(
                                     padding: const EdgeInsets.all(16),
                                     child: Text(
-                                      '미리보기를 열지 못했어요. 저장은 할 수 있어요.',
+                                      '미리보기 없이도 영상을 저장할 수 있어요.',
                                       textAlign: TextAlign.center,
                                       style: cue(
                                         14,
@@ -360,8 +362,10 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                   ),
                 ),
                 // .side
-                Container(
-                  width: 290,
+                SizedBox(
+                  width: portrait ? null : 290,
+                  height: portrait ? bounds.maxHeight * .55 : null,
+                  child: Container(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                   decoration: BoxDecoration(
                     border: Border(left: BorderSide(color: CueColors.line)),
@@ -497,9 +501,10 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                       ],
                     ],
                   ),
+                  ),
                 ),
               ],
-            ),
+            )),
           ),
         ),
       ),

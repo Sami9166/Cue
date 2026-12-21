@@ -15,6 +15,7 @@ import '../../domain/script.dart';
 import '../../media/cue_media.dart';
 import '../../shoot/compare_clock.dart';
 import '../common/widgets.dart';
+import '../common/coach_marks.dart';
 import '../reading/rehearsal.dart';
 import '../reading/voice_download_dialog.dart';
 import '../reading/voice_pack.dart';
@@ -23,7 +24,12 @@ import 'common.dart';
 
 /// A finished recording waiting on the save screen.
 class RecordedClip {
-  const RecordedClip(this.path, this.durationMs, {this.fromList = false, this.range});
+  const RecordedClip(
+    this.path,
+    this.durationMs, {
+    this.fromList = false,
+    this.range,
+  });
   final String path;
   final int durationMs;
 
@@ -32,9 +38,18 @@ class RecordedClip {
   final (int, int)? range;
 }
 
-enum _Phase { preparing, denied, failed, ready, countdown, starting, recording, stopping }
+enum _Phase {
+  preparing,
+  denied,
+  failed,
+  ready,
+  countdown,
+  starting,
+  recording,
+  stopping,
+}
 
-/// 촬영 (design 5.5): landscape, front camera, countdown, stop button only.
+/// Camera with a fixed shutter in portrait and landscape.
 /// Without a script it is free shooting (no scene, no memos).
 class CameraScreen extends ConsumerStatefulWidget {
   const CameraScreen({
@@ -72,6 +87,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   List<Memo> _reminders = const [];
   bool _scriptFailed = false;
   bool _showReminders = false;
+  final _coach = CoachTargets();
   final _voice = Rehearsal();
   List<Turn> _turns = const [];
   (int, int)? _range;
@@ -141,7 +157,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       return;
     }
     if (!mounted) return;
-    if (s == null || s.scenes.isEmpty) return setState(() => _scriptFailed = true);
+    if (s == null || s.scenes.isEmpty)
+      return setState(() => _scriptFailed = true);
     final scene = s.scenes[widget.sceneIndex.clamp(0, s.scenes.length - 1)];
     final paragraphs = s.paragraphsOf(scene.id);
     final range = widget.range;
@@ -165,13 +182,16 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       _range = validRange;
       _turns = rehearsalTurns(paragraphs, validRange);
       _nextNo = next;
-      _reminders = [
-        for (final m in memos)
-          if (m.remindBeforeShoot && order.containsKey(m.paragraphId)) m,
-      ]..sort((a, b) {
-        final paragraph = order[a.paragraphId]!.compareTo(order[b.paragraphId]!);
-        return paragraph != 0 ? paragraph : a.start.compareTo(b.start);
-      });
+      _reminders =
+          [
+            for (final m in memos)
+              if (m.remindBeforeShoot && order.containsKey(m.paragraphId)) m,
+          ]..sort((a, b) {
+            final paragraph = order[a.paragraphId]!.compareTo(
+              order[b.paragraphId]!,
+            );
+            return paragraph != 0 ? paragraph : a.start.compareTo(b.start);
+          });
     });
   }
 
@@ -292,7 +312,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     } catch (_) {
       if (!mounted) return null;
       if (_voiceRequestIsCurrent(epoch)) {
-        toast(context, '상대역 음성을 불러오지 못했어요. 다시 시도해 주세요.');
+        toast(context, '상대역 음성을 불러오지 못했어요.');
       }
       return null;
     }
@@ -332,7 +352,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         } catch (_) {
           if (!mounted) return;
           if (_voiceRequestIsCurrent(epoch)) {
-            toast(context, '음성 설정을 저장하지 못했어요. 다시 시도해 주세요.');
+            toast(context, '음성 설정을 저장하지 못했어요.');
           }
         }
         return;
@@ -366,7 +386,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         } catch (_) {
           if (!mounted) return;
           if (_voiceRequestIsCurrent(epoch)) {
-            toast(context, '음성 설정을 저장하지 못했어요. 다시 시도해 주세요.');
+            toast(context, '음성 설정을 저장하지 못했어요.');
           }
           return;
         }
@@ -393,7 +413,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       } catch (_) {
         if (!mounted) return;
         if (_voiceRequestIsCurrent(epoch)) {
-          toast(context, '음성 설정을 저장하지 못했어요. 다시 시도해 주세요.');
+          toast(context, '음성 설정을 저장하지 못했어요.');
         }
         return;
       }
@@ -404,7 +424,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     } catch (_) {
       if (!mounted) return;
       if (_voiceRequestIsCurrent(epoch)) {
-        toast(context, '상대역 음성을 불러오지 못했어요. 다시 시도해 주세요.');
+        toast(context, '상대역 음성을 불러오지 못했어요.');
       }
     } finally {
       if (mounted) setState(() => _checkingVoice = false);
@@ -419,8 +439,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     } catch (_) {}
   }
 
-  Future<void> _nextDelay() async {
-    final v = _delays[(_delays.indexOf(_delay) + 1) % _delays.length];
+  Future<void> _setDelay(int v) async {
+    if (_delay == v) return;
     setState(() => _delay = v);
     try {
       await (await SharedPreferences.getInstance()).setInt(_delayKey, v);
@@ -464,7 +484,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       } catch (_) {
         if (!mounted) return;
         if (_voiceRequestIsCurrent(epoch)) {
-          toast(context, '상대역 음성을 불러오지 못했어요. 다시 시도해 주세요.');
+          toast(context, '상대역 음성을 불러오지 못했어요.');
         }
         return;
       } finally {
@@ -595,7 +615,12 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       ms = await ref.read(cueMediaProvider).durationMs(f.path);
     } catch (_) {}
     if (!mounted) return;
-    final clip = RecordedClip(f.path, ms, fromList: widget.fromList, range: _range);
+    final clip = RecordedClip(
+      f.path,
+      ms,
+      fromList: widget.fromList,
+      range: _range,
+    );
     context.pushReplacement(
       widget.scriptId == null
           ? '/shoot/save'
@@ -630,211 +655,253 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         : s.scenes[widget.sceneIndex.clamp(0, s.scenes.length - 1)];
     final recording = _phase == _Phase.recording;
     final routeIsCurrent = ModalRoute.of(context)?.isCurrent == true;
-    final front =
-        _cams.isNotEmpty &&
-        _cams[_camIndex].lensDirection == CameraLensDirection.front;
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+    final capturing =
+        recording || _phase == _Phase.starting || _phase == _Phase.stopping;
+    final ready =
+        _phase == _Phase.ready &&
+        _preferencesReady &&
+        !_checkingVoice &&
+        _foreground &&
+        (widget.scriptId == null || s != null);
+    final status = switch (_phase) {
+      _Phase.preparing => '카메라 준비 중',
+      _Phase.starting => '촬영 시작 중',
+      _Phase.stopping => '촬영 종료 중',
+      _Phase.ready when _checkingVoice && routeIsCurrent => '음성 준비 중',
+      _Phase.ready
+          when !_scriptFailed && widget.scriptId != null && s == null =>
+        '대본 불러오는 중',
+      _ => null,
+    };
     return Landscape(
-      child: PopScope(
-        canPop:
-            !recording &&
-            _phase != _Phase.starting &&
-            _phase != _Phase.stopping,
-        child: Scaffold(
-          backgroundColor: CueColors.preview,
-          body: Stack(
-            children: [
-              Row(
-                children: [
-                  // .vf
-                  Expanded(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        const ColoredBox(color: CueColors.preview),
-                        if (_ctrl != null && _ctrl!.value.isInitialized)
-                          Center(child: CameraPreview(_ctrl!)),
-                        const _ThirdsGrid(),
-                        const Positioned(
-                          left: 0,
-                          right: 0,
-                          top: 0,
-                          height: 110,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [Color(0xCC171917), Color(0x00171917)],
+      allowPortrait: true,
+      child: CoachMarks(
+        targets: _coach,
+        guide: ready ? CoachGuide.camera : null,
+        child: PopScope(
+          canPop: !capturing && _phase != _Phase.countdown,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _phase == _Phase.countdown) _cancelCountdown();
+          },
+          child: Scaffold(
+            backgroundColor: CueColors.rail,
+            body: Stack(
+              children: [
+                Flex(
+                  direction: portrait ? Axis.vertical : Axis.horizontal,
+                  children: [
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          const ColoredBox(color: CueColors.preview),
+                          if (_ctrl != null && _ctrl!.value.isInitialized)
+                            Center(
+                              child: CameraPreview(
+                                _ctrl!,
+                                child: capturing ? null : const _ThirdsGrid(),
                               ),
                             ),
-                          ),
-                        ),
-                        if (_phase == _Phase.denied)
-                          _message('카메라와 마이크 권한이 필요해요.', settings: true),
-                        if (_phase == _Phase.failed)
-                          _message('카메라를 열지 못했어요.', retry: _start)
-                        else if (_scriptFailed)
-                          _message('대본을 불러오지 못했어요.', retry: _load),
-                        // .cam-meta
-                        Positioned(
-                          left: 24,
-                          top: 22,
-                          right: 160,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                s?.title ??
-                                    (widget.scriptId == null ? '자유 촬영' : ''),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: cue(
-                                  16,
-                                  weight: FontWeight.w500,
-                                  color: Colors.white,
-                                ).copyWith(shadows: _shadow),
-                              ),
-                              const SizedBox(height: 5),
-                              if (scene != null)
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        '씬 ${two(widget.sceneIndex + 1)} ${scene.name}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: cue(
-                                          14,
-                                          color: const Color(0xFFC6CEC0),
-                                        ).copyWith(shadows: _shadow),
-                                      ),
-                                    ),
-                                    if (_range != null) ...[
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        '선택 구간',
-                                        style: cue(
-                                          11,
-                                          color: const Color(0xFFC6CEC0),
-                                        ).copyWith(shadows: _shadow),
-                                      ),
-                                    ],
+                          const Positioned(
+                            left: 0,
+                            right: 0,
+                            top: 0,
+                            height: 120,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Color(0xDA101210),
+                                    Color(0x00101210),
                                   ],
                                 ),
-                            ],
-                          ),
-                        ),
-                        // .cam-time
-                        Positioned(
-                          top: 24,
-                          left: 0,
-                          right: 0,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (recording) ...[
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: const BoxDecoration(
-                                    color: CueColors.rec,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 7),
-                              ],
-                              Text(
-                                recording
-                                    ? clockLabel(_clock.elapsedMilliseconds)
-                                    : _checkingVoice && routeIsCurrent
-                                    ? '음성 준비 중'
-                                    : switch (_phase) {
-                                        _Phase.preparing => '카메라 준비 중',
-                                        _Phase.starting => '촬영 시작 중',
-                                        _Phase.stopping => '촬영 끝내는 중',
-                                        _Phase.denied || _Phase.failed => '',
-                                        _ when _scriptFailed => '',
-                                        _ when widget.scriptId != null && s == null => '대본 불러오는 중',
-                                        _ => '준비',
-                                      },
-                                style: cue(
-                                  16,
-                                  weight: FontWeight.w500,
-                                  color: Colors.white,
-                                ),
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                        if (_phase == _Phase.ready &&
-                            !_showReminders &&
-                            widget.scriptId != null &&
-                            _reminders.isNotEmpty)
+                          if (_phase == _Phase.denied)
+                            _message('설정에서 카메라와 마이크를 허용해 주세요.', settings: true),
+                          if (_phase == _Phase.failed)
+                            _message('카메라를 열지 못했어요.', retry: _start)
+                          else if (_scriptFailed)
+                            _message('대본을 불러오지 못했어요.', retry: _load),
                           Positioned(
-                            left: 24,
-                            bottom: 50,
-                            child: Tooltip(
-                              message: '촬영 전 메모 ${_reminders.length}개 보기',
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(10),
-                                onTap: _checkingVoice || !_foreground
-                                    ? null
-                                    : () =>
-                                          setState(() => _showReminders = true),
-                                child: Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: const Color(0xFF697161),
-                                    ),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      const Center(
-                                        child: CueIcon('note', color: Colors.white),
-                                      ),
-                                      Positioned(
-                                        right: -6,
-                                        top: -6,
-                                        child: Container(
-                                          constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
-                                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                                          alignment: Alignment.center,
-                                          decoration: BoxDecoration(
-                                            color: CueColors.blue,
-                                            borderRadius: BorderRadius.all(Radius.circular(10)),
-                                          ),
-                                          child: Text(
-                                            _reminders.length > 99 ? '99+' : '${_reminders.length}',
-                                            style: cue(11, color: CueColors.ink, weight: FontWeight.w600),
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            child: SafeArea(
+                              bottom: false,
+                              minimum: EdgeInsets.fromLTRB(
+                                portrait ? 20 : 48,
+                                12,
+                                portrait ? 16 : 48,
+                                0,
+                              ),
+                              child: capturing
+                                  ? Center(child: _captureStatus(status))
+                                  : Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                s?.title ??
+                                                    (widget.scriptId == null
+                                                        ? '자유 촬영'
+                                                        : ''),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: cue(
+                                                  16,
+                                                  weight: FontWeight.w600,
+                                                  color: Colors.white,
+                                                ).copyWith(shadows: _shadow),
+                                              ),
+                                              if (scene != null) ...[
+                                                const SizedBox(height: 3),
+                                                Row(
+                                                  children: [
+                                                    Flexible(
+                                                      child: Text(
+                                                        '씬 ${two(widget.sceneIndex + 1)} ${scene.name}',
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style:
+                                                            cue(
+                                                              13,
+                                                              color:
+                                                                  Colors.white,
+                                                            ).copyWith(
+                                                              shadows: _shadow,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                    if (_range != null)
+                                                      Text(
+                                                        '  선택 구간',
+                                                        style: cue(
+                                                          12,
+                                                          color: CueColors.lime,
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ],
                                           ),
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 12),
+                                        DecoratedBox(
+                                          decoration: const BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: Colors.black45,
+                                          ),
+                                          child: CueIconButton(
+                                            'close',
+                                            tooltip: '촬영 화면 닫기',
+                                            extent: 48,
+                                            color: Colors.white,
+                                            onPressed: () => context.pop(),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                          ),
+                          if (status != null && !capturing)
+                            Center(child: _captureStatus(status)),
+                          if (!portrait &&
+                              !capturing &&
+                              !_showReminders &&
+                              !_scriptFailed &&
+                              _phase == _Phase.ready)
+                            Positioned(
+                              bottom: 10,
+                              left: 72,
+                              right: 72,
+                              child: SafeArea(
+                                top: false,
+                                left: false,
+                                right: false,
+                                child: Center(child: _timerChoices(ready)),
+                              ),
+                            ),
+                          if (_phase == _Phase.ready &&
+                              !_showReminders &&
+                              widget.scriptId != null &&
+                              _reminders.isNotEmpty)
+                            Positioned(
+                              left: 14,
+                              bottom: portrait ? 18 : 10,
+                              child: SafeArea(
+                                top: false,
+                                child: Badge.count(
+                                  count: _reminders.length,
+                                  backgroundColor: CueColors.blue,
+                                  textColor: CueColors.ink,
+                                  child: CueIconButton(
+                                    'note',
+                                    extent: 48,
+                                    color: Colors.white,
+                                    background: Colors.black54,
+                                    tooltip: '촬영 전 메모 ${_reminders.length}개 보기',
+                                    onPressed: ready
+                                        ? () => setState(
+                                            () => _showReminders = true,
+                                          )
+                                        : null,
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        if (_showReminders && _phase == _Phase.ready)
-                          _reminderCard(),
-                      ],
+                          if (_showReminders && _phase == _Phase.ready)
+                            _reminderCard(),
+                        ],
+                      ),
                     ),
-                  ),
-                  _rail(front),
-                ],
-              ),
-              if (_phase == _Phase.countdown) _countdownOverlay(),
-            ],
+                    _controls(
+                      portrait: portrait,
+                      ready: ready,
+                      capturing: capturing,
+                    ),
+                  ],
+                ),
+                if (_phase == _Phase.countdown) _countdownOverlay(),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  Widget _captureStatus(String? status) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Colors.black54,
+      borderRadius: BorderRadius.circular(24),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (status == null) ...[
+            const Icon(Icons.circle, size: 10, color: CueColors.rec),
+            const SizedBox(width: 8),
+          ],
+          Text(
+            status ?? clockLabel(_clock.elapsedMilliseconds),
+            style: cue(17, weight: FontWeight.w600, color: Colors.white),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _message(String text, {bool settings = false, VoidCallback? retry}) =>
       Center(
@@ -867,60 +934,67 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
 
   // .reminder
   Widget _reminderCard() => Positioned(
-    left: 24,
-    bottom: 50,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 360, maxHeight: 220),
-      child: Stack(
-        children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 44, 12),
-            decoration: BoxDecoration(
-              color: CueColors.blue,
-              borderRadius: BorderRadius.circular(CueRadius.md),
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '촬영 전에 다시 볼 메모 ${_reminders.length}',
-                    style: cue(
-                      13,
-                      weight: FontWeight.w600,
-                      color: const Color(0xFF3E4E57),
-                    ),
+    left: 16,
+    right: 16,
+    bottom: 16,
+    child: SafeArea(
+      top: false,
+      child: Align(
+        alignment: Alignment.bottomLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360, maxHeight: 220),
+          child: Stack(
+            children: [
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 14, 44, 12),
+                decoration: BoxDecoration(
+                  color: CueColors.blue,
+                  borderRadius: BorderRadius.circular(CueRadius.md),
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '촬영 전 메모 ${_reminders.length}개',
+                        style: cue(
+                          13,
+                          weight: FontWeight.w600,
+                          color: const Color(0xFF3E4E57),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      if (_reminders.isEmpty)
+                        Text('선택한 메모가 없어요.', style: cue(15, height: 1.65)),
+                      for (final m in _reminders) ...[
+                        Text(
+                          '“${m.quote}”',
+                          style: cue(13, color: CueColors.cardSource),
+                        ),
+                        const SizedBox(height: 4),
+                        if (m.body.isNotEmpty)
+                          Text(m.body, style: cue(15, height: 1.65)),
+                        const SizedBox(height: 8),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  if (_reminders.isEmpty)
-                    Text('촬영 전에 다시 볼 메모가 없어요.', style: cue(15, height: 1.65)),
-                  for (final m in _reminders) ...[
-                    Text(
-                      '“${m.quote}”',
-                      style: cue(13, color: CueColors.cardSource),
-                    ),
-                    const SizedBox(height: 4),
-                    if (m.body.isNotEmpty)
-                      Text(m.body, style: cue(15, height: 1.65)),
-                    const SizedBox(height: 8),
-                  ],
-                ],
+                ),
               ),
-            ),
+              Positioned(
+                right: 2,
+                top: 1,
+                child: CueIconButton(
+                  'close',
+                  tooltip: '메모 닫기',
+                  size: 16,
+                  extent: 40,
+                  onPressed: () => setState(() => _showReminders = false),
+                ),
+              ),
+            ],
           ),
-          Positioned(
-            right: 2,
-            top: 1,
-            child: CueIconButton(
-              'close',
-              tooltip: '메모 닫기',
-              size: 16,
-              extent: 40,
-              onPressed: () => setState(() => _showReminders = false),
-            ),
-          ),
-        ],
+        ),
       ),
     ),
   );
@@ -928,7 +1002,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   // .countdown
   Widget _countdownOverlay() => Positioned.fill(
     child: ColoredBox(
-      color: const Color(0xED171917),
+      color: const Color(0x66171917),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -949,227 +1023,197 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     ),
   );
 
-  // .rail
-  Widget _rail(bool front) {
-    final recording = _phase == _Phase.recording;
-    final busy =
-        recording || _phase == _Phase.starting || _phase == _Phase.stopping;
-    // Red only when a tap starts (or ends) a take.
-    final canStart =
-        _phase == _Phase.ready &&
-        !_checkingVoice &&
-        _foreground &&
-        (widget.scriptId == null || _script != null);
-    return Container(
-      width: 100,
-      decoration: const BoxDecoration(
-        color: CueColors.rail,
-        border: Border(left: BorderSide(color: Color(0x0BFFFFFF))),
-      ),
-      padding: const EdgeInsets.fromLTRB(0, 12, 0, 18),
-      child: Stack(
-        children: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: CueIconButton(
-              'close',
-              tooltip: '촬영 닫기',
-              color: Colors.white,
-              onPressed: busy ? null : () => context.pop(),
-            ),
-          ),
-          Positioned.fill(
-            child: LayoutBuilder(
-              builder: (context, bounds) {
-                final center = bounds.maxHeight / 2;
-                return Stack(
-                  children: [
-                    if (!recording)
-                      Positioned(
-                        top: (center - 122).clamp(44.0, double.infinity),
-                        left: 0,
-                        right: 0,
-                        child: Center(
-                          child: Tooltip(
-                            message: '카메라 전환',
-                            child: Semantics(
-                              button: true,
-                              enabled:
-                                  _phase == _Phase.ready &&
-                                  !_checkingVoice &&
-                                  _foreground &&
-                                  _cams.length > 1,
-                              label: '카메라 전환',
-                              child: Material(
-                                color: Colors.transparent,
-                                shape: const CircleBorder(),
-                                child: InkWell(
-                                  customBorder: const CircleBorder(),
-                                  onTap:
-                                      _phase == _Phase.ready &&
-                                          !_checkingVoice &&
-                                          _foreground &&
-                                          _cams.length > 1
-                                      ? _switchCamera
-                                      : null,
-                                  child: const SizedBox.square(
-                                    dimension: 44,
-                                    child: Center(
-                                      child: CueIcon(
-                                        'cameraSwitch',
-                                        size: 27,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+  Widget _timerChoices(bool ready) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Material(
+      color: const Color(0xB2222522),
+      borderRadius: BorderRadius.circular(26),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 15, right: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CueIcon('timer', size: 18, color: Colors.white70),
+            const SizedBox(width: 6),
+            for (final seconds in _delays)
+              Semantics(
+                button: true,
+                selected: seconds == _delay,
+                label: seconds == 0 ? '바로 시작' : '$seconds초 후 촬영',
+                child: InkWell(
+                  onTap: ready ? () => _setDelay(seconds) : null,
+                  borderRadius: BorderRadius.circular(24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    child: Center(
+                      widthFactor: 1,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 7,
                         ),
-                      ),
-                    Positioned(
-                      top: center - 34,
-                      left: 16,
-                      right: 16,
-                      child: Center(
-                        child: Semantics(
-                          button: true,
-                          enabled: canStart || recording,
-                          label: recording ? '촬영 종료' : '촬영 시작',
-                          child: GestureDetector(
-                            onTap: recording
-                                ? _stop
-                                : canStart
-                                ? _countdown
-                                : null,
-                            child: Container(
-                              width: 68,
-                              height: 68,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 2,
-                                ),
-                              ),
-                              child: Center(
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 180),
-                                  curve: Curves.easeOut,
-                                  width: recording ? 25 : 52,
-                                  height: recording ? 25 : 52,
-                                  decoration: BoxDecoration(
-                                    color: canStart || recording
-                                        ? CueColors.rec
-                                        : const Color(0x40FFFFFF),
-                                    borderRadius: BorderRadius.circular(
-                                      recording ? 6 : 26,
-                                    ),
-                                  ),
-                                ),
-                              ),
+                        decoration: BoxDecoration(
+                          color: seconds == _delay
+                              ? CueColors.lime
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: ExcludeSemantics(
+                          child: Text(
+                            seconds == 0 ? '바로 시작' : '$seconds초',
+                            style: cue(
+                              13,
+                              weight: FontWeight.w600,
+                              color: seconds == _delay
+                                  ? CueColors.onLime
+                                  : Colors.white,
                             ),
                           ),
                         ),
                       ),
                     ),
-                    if (!recording && widget.scriptId != null)
-                      Positioned(
-                        top: center + 64,
-                        left: 0,
-                        right: 0,
-                        child: Center(
-                          child: Tooltip(
-                            message: _voiceEnabled && _canUseVoice
-                                ? '상대역 음성 끄기'
-                                : '상대역 음성 켜기',
-                            triggerMode: TooltipTriggerMode.manual,
-                            child: Semantics(
-                              label: '상대역 음성',
-                              hint: '길게 눌러 촬영 음성 설정',
-                              button: true,
-                              toggled: _voiceEnabled && _canUseVoice,
-                              child: Material(
-                                color: Colors.transparent,
-                                shape: const CircleBorder(),
-                                child: InkWell(
-                                  onTap:
-                                      _phase == _Phase.ready &&
-                                          !_checkingVoice &&
-                                          _foreground
-                                      ? () => _toggleVoice()
-                                      : null,
-                                  onLongPress:
-                                      _phase == _Phase.ready &&
-                                          !_checkingVoice &&
-                                          _foreground
-                                      ? () => _toggleVoice(settings: true)
-                                      : null,
-                                  customBorder: const CircleBorder(),
-                                  child: SizedBox.square(
-                                    dimension: 44,
-                                    child: Center(
-                                      child: CueIcon(
-                                        _voiceEnabled && _canUseVoice
-                                            ? 'microphoneOn'
-                                            : 'microphoneOff',
-                                        size: 23,
-                                        color: CueColors.onDark,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (recording)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: SizedBox(
-                          height: 44,
-                          child: Center(
-                            child: Text(
-                              'TAKE ${two(_nextNo)}',
-                              style: cue(13, color: CueColors.onDark),
-                            ),
-                          ),
-                        ),
-                      )
-                    else
-                      Positioned(
-                        top: center + 115,
-                        left: 0,
-                        right: 0,
-                        child: Center(
-                          child: _RailButton(
-                            '$_delay초',
-                            icon: 'timer',
-                            tooltip: '촬영 타이머',
-                            semanticLabel:
-                                '촬영 타이머, ${_delay == 0 ? '바로 시작' : '$_delay초 후 시작'}',
-                            onTap:
-                                _phase == _Phase.ready &&
-                                    !_checkingVoice &&
-                                    _foreground
-                                ? _nextDelay
-                                : null,
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _controls({
+    required bool portrait,
+    required bool ready,
+    required bool capturing,
+  }) {
+    final recording = _phase == _Phase.recording;
+    final voiceOn = _voiceEnabled && _canUseVoice;
+    final voice = !capturing && widget.scriptId != null
+        ? Semantics(
+            key: _coach[CoachPoint.shootMic],
+            label: '상대역 음성',
+            hint: '길게 눌러 음성 설정',
+            button: true,
+            enabled: ready,
+            toggled: voiceOn,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: ready ? () => _toggleVoice() : null,
+              onLongPress: ready ? () => _toggleVoice(settings: true) : null,
+              child: SizedBox.square(
+                dimension: 56,
+                child: Center(
+                  child: CueIcon(
+                    voiceOn ? 'microphoneOn' : 'microphoneOff',
+                    size: 30,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null;
+    final flip = capturing
+        ? null
+        : CueIconButton(
+            'cameraSwitch',
+            tooltip: '카메라 전환',
+            size: 30,
+            extent: 56,
+            color: Colors.white,
+            onPressed: ready && _cams.length > 1 ? _switchCamera : null,
+          );
+    final shutter = Semantics(
+      key: _coach[CoachPoint.shoot],
+      button: true,
+      enabled: ready || recording,
+      label: recording ? '촬영 종료' : '촬영 시작',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: recording
+            ? _stop
+            : ready
+            ? _countdown
+            : null,
+        child: Container(
+          width: 84,
+          height: 84,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 3),
+          ),
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+              width: recording ? 30 : 68,
+              height: recording ? 30 : 68,
+              decoration: BoxDecoration(
+                color: ready || recording ? CueColors.rec : Colors.white24,
+                borderRadius: BorderRadius.circular(recording ? 6 : 34),
+              ),
             ),
           ),
-        ],
+        ),
       ),
+    );
+    // Equal side slots keep the shutter fixed even without a script or during a take.
+    final buttons = Flex(
+      direction: portrait ? Axis.horizontal : Axis.vertical,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Expanded(child: Center(child: portrait ? voice : flip)),
+        shutter,
+        Expanded(child: Center(child: portrait ? flip : voice)),
+      ],
+    );
+    final take = Text(
+      'TAKE ${two(_nextNo)}',
+      style: cue(14, weight: FontWeight.w600, color: Colors.white70),
+    );
+    return SafeArea(
+      left: portrait,
+      top: !portrait,
+      child: portrait
+          ? SizedBox(
+              height: (MediaQuery.sizeOf(context).height * .24).clamp(
+                168.0,
+                216.0,
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    height: 48,
+                    child: Center(
+                      child: capturing ? take : _timerChoices(ready),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: 420,
+                      maxHeight: 84,
+                    ),
+                    child: buttons,
+                  ),
+                ],
+              ),
+            )
+          : SizedBox(
+              width: 112,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned.fill(child: buttons),
+                  if (capturing) Positioned(bottom: 22, child: take),
+                ],
+              ),
+            ),
     );
   }
 }
@@ -1206,54 +1250,6 @@ class _ThirdsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ThirdsPainter old) => false;
-}
-
-/// Text button on the dark rail, 44px tall.
-class _RailButton extends StatelessWidget {
-  const _RailButton(
-    this.label, {
-    required this.tooltip,
-    required this.onTap,
-    this.icon,
-    this.semanticLabel,
-  });
-  final String label;
-  final String tooltip;
-  final VoidCallback? onTap;
-  final String? icon;
-  final String? semanticLabel;
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: tooltip,
-    excludeFromSemantics: semanticLabel != null,
-    child: Semantics(
-      button: true,
-      label: semanticLabel,
-      excludeSemantics: semanticLabel != null,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(CueRadius.sm),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 84),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (icon != null) ...[
-                CueIcon(icon!, size: 20, color: CueColors.onDark),
-                const SizedBox(height: 2),
-              ],
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: cue(13, color: CueColors.onDark),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 /// Outlined button on dark camera surfaces (`.countdown button`).
