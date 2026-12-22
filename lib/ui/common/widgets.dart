@@ -1107,8 +1107,9 @@ class CueTab extends StatelessWidget {
 
 /// A CC0 doodle from assets/doodles/ ([name] without ".svg").
 class Doodle extends StatelessWidget {
-  const Doodle(this.name, {super.key, this.width, this.height, this.day = false});
+  const Doodle(this.name, {super.key, this.width, this.height, this.day = false, this.color});
   final String name;
+  final Color? color;
   /// Keep day colors, for doodles drawn on lime.
   final bool day;
   final double? width;
@@ -1122,6 +1123,7 @@ class Doodle extends StatelessWidget {
     child: SvgPicture.asset(
       'assets/doodles/$name.svg',
       excludeFromSemantics: true,
+      colorFilter: color == null ? null : ColorFilter.mode(color!, BlendMode.srcIn),
       colorMapper: !CueColors.night || day
           ? null
           : _people.contains(name)

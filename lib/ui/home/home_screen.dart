@@ -261,7 +261,7 @@ class _NewScriptRow extends StatelessWidget {
         height: 48,
         child: Row(
           children: [
-            const Doodle('doc-add', width: 26, height: 26),
+            Doodle('doc-add', width: 26, height: 26, color: CueColors.ink),
             const SizedBox(width: 12),
             Text('새 대본 올리기', style: cue(15.5, weight: FontWeight.w700)),
           ],
