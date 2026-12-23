@@ -48,11 +48,17 @@ class Trash {
     });
   }
 
-  Future<List<TrashEntry>> list() async {
-    final db = await _db;
+  Future<int> count() async {
+    final db=await _db;
     await purgeExpired(db);
+    return Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM (${sql.selectTrash})'))!;
+  }
+
+  Future<List<TrashEntry>> list({int? limit,int offset=0}) async {
+    final db = await _db;
+    if(limit==null) await purgeExpired(db);
     return [
-      for (final row in await db.rawQuery(sql.selectTrash))
+      for (final row in await db.rawQuery(limit==null?sql.selectTrash:'${sql.selectTrash} LIMIT ? OFFSET ?',limit==null?null:[limit,offset]))
         (
           kind: TrashKind.values.byName(row['kind'] as String),
           id: row['id'] as String,

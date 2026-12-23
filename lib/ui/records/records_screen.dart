@@ -8,14 +8,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/theme.dart';
 import '../../data/records_page.dart';
 import '../shoot/take_menu.dart';
+import '../shoot/take_selection.dart';
 import '../../data/trash.dart';
 import '../../shoot/compare_clock.dart' show clockLabel;
+import '../common/coach_marks.dart';
 import '../common/marker.dart';
 import '../common/widgets.dart';
 import '../common/trash_screen.dart';
 import '../shoot/import_gallery_take.dart';
 import '../script/script_screen.dart' show two;
-import '../shoot/common.dart' show shareVideo, TakeThumb, videoExistsProvider, videoMissing;
+import '../shoot/common.dart' show shareVideo, TakeThumb, videoExistsProvider;
 
 const _modeKey = 'records.byScript';
 
@@ -27,10 +29,9 @@ class RecordsScreen extends ConsumerStatefulWidget {
   ConsumerState<RecordsScreen> createState() => _RecordsScreenState();
 }
 
-class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindingObserver, DeleteSelection<RecordsScreen> {
+class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindingObserver, ItemSelection<RecordsScreen>, TakeSelection<RecordsScreen> {
   bool _byScript = false;
   bool _takesTab = false;
-  bool _selectingTakes = false;
   bool _importing = false;
   final _search = TextEditingController();
   final _scroll = ScrollController();
@@ -80,7 +81,6 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
       }
     }
   }
-  Map<(String?, String?), int> _groupCounts = {};
   bool _pageLoading = false;
   bool _hasMore = true;
   Object? _pageError;
@@ -94,7 +94,6 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
       _hasMore = true;
       _pageLoading = false;
       _pageError = null;
-      _cancelComparison();
     }
     if (_pageLoading || !_hasMore) return;
     final generation = _pageGeneration;
@@ -109,11 +108,9 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
         beforeSource: last?.source,
         beforeScriptId: last?.groupId,
       );
-      final groups = reset ? await store.comparisonGroups() : _groupCounts;
       if (!mounted || generation != _pageGeneration) return;
       setState(() {
         _takePages.addAll(page);
-        _groupCounts = groups;
         _hasMore = page.length == 30;
       });
     } catch (e) {
@@ -144,45 +141,6 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     } finally {
       if (mounted) setState(() => _importing = false);
     }
-  }
-  final _pickedTakes = <String>[];
-
-  void _cancelComparison() {
-    _selectingTakes = false;
-    _pickedTakes.clear();
-  }
-
-  // Free takes form one group; scripted takes must share both IDs. A take
-  // without a scene cannot establish a scripted comparison group.
-  (String?, String?)? _comparisonGroup(TakeListEntry record) {
-    final take = record.take;
-    if (take.isFree) return (null, null);
-    return take.sceneId == null ? null : (take.scriptId, take.sceneId);
-  }
-
-  List<TakeListEntry> _selectedRecords(List<TakeListEntry> takes) {
-    final byId = {for (final record in takes) record.take.id: record};
-    final selected = <TakeListEntry>[];
-    for (final id in _pickedTakes) {
-      final record = byId[id];
-      if (record == null || _comparisonGroup(record) == null) continue;
-      if (ref.read(videoExistsProvider(record.take.mediaUri)).value == false) continue;
-      if (selected.isNotEmpty && _comparisonGroup(record) != _comparisonGroup(selected.first)) continue;
-      selected.add(record);
-      if (selected.length == 2) break;
-    }
-    return selected;
-  }
-
-  void _toggleTake(TakeListEntry record, List<TakeListEntry> takes) {
-    final selected = _selectedRecords(takes);
-    final ids = selected.map((item) => item.take.id).toList();
-    if (!ids.remove(record.take.id)) {
-      if (ids.length == 2 || _comparisonGroup(record) == null) return;
-      if (selected.isNotEmpty && _comparisonGroup(record) != _comparisonGroup(selected.first)) return;
-      ids.add(record.take.id);
-    }
-    setState(() => _pickedTakes..clear()..addAll(ids));
   }
 
   // The user may have deleted videos in the gallery app meanwhile.
@@ -233,91 +191,65 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(recordsRevisionProvider, (_, __) { if (mounted) { if (_takesRequested) _loadTakes(reset: true); _loadNotes(reset: true); } });
+    ref.listen(recordsRevisionProvider, (_, _) {
+      if (!mounted) return;
+      if (selecting) cancelSelection();
+      if (_takesRequested) _loadTakes(reset: true);
+      _loadNotes(reset: true);
+    });
     final takes = _takePages;
     final notice = _takesTab
         ? (_pageError == null ? null : TextButton(onPressed: () => _loadTakes(reset: _takePages.isEmpty), child: const Text('다시 시도')))
         : (_notesError == null ? null : TextButton(onPressed: () => _loadNotes(reset: _notePages.isEmpty), child: const Text('다시 시도')));
-    final pickedRecords = _selectedRecords(takes);
-    final picked = pickedRecords.map((record) => record.take.id).toList();
-    final comparisonGroups = _groupCounts;
-    final canCompare = comparisonGroups.values.any((count) => count >= 2);
-    bool canSelect(TakeListEntry record) => ((comparisonGroups[_comparisonGroup(record)] ?? 0) >= 2 || picked.contains(record.take.id)) &&
-        (pickedRecords.isEmpty || _comparisonGroup(record) == _comparisonGroup(pickedRecords.first)) &&
-        (picked.length < 2 || picked.contains(record.take.id));
     // Script memos and video time notes share the memo tab (design 5.7).
     final query = _search.text.trim().toLowerCase();
     final items = _takesTab
-        ? [for (final t in takes) _Item(t.groupId, t.source, t.take.createdAt, deleteRow(TrashKind.take, t.take.id, _TakeRow(t, deleting: deleting, selecting: _selectingTakes, selected: picked.contains(t.take.id), enabled: !_selectingTakes || canSelect(t), onSelect: _selectingTakes ? () => _toggleTake(t, takes) : null, onLongPress: _selectingTakes ? null : () {
-          setState(() => _selectingTakes = true);
-          if (canSelect(t) && ref.read(videoExistsProvider(t.take.mediaUri)).value != false) _toggleTake(t, takes);
-        })))]
+        ? [
+            for (final t in takes)
+              _Item(t.groupId, t.source, t.take.createdAt,
+                selectionRow(TrashKind.take, t.take.id, _TakeRow(t, selecting: selecting), first: t == takes.first)),
+          ]
         : [
             for (final n in _notePages)
               _Item(n.scriptId, n.source, n.date,
-                deleteRow(n.isMemo ? TrashKind.memo : TrashKind.takeNote, n.id,
-                  n.isMemo ? _MemoCard(n) : _VideoNoteRow(n))),
+                selectionRow(n.isMemo ? TrashKind.memo : TrashKind.takeNote, n.id,
+                  n.isMemo ? _MemoCard(n) : _VideoNoteRow(n), first: n == _notePages.first)),
           ];
     final groups = <String, List<_Item>>{};
     for (final i in items) {
       (groups[_byScript ? i.scriptId : _dayKey(i.date)] ??= []).add(i);
     }
     final now = DateTime.now();
-    return PopScope(
-      canPop: !_selectingTakes && !deleting,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && deleting) cancelDelete();
-        if (!didPop && _selectingTakes) setState(_cancelComparison);
-      },
+    return CoachMarks(
+      targets: selectionCoach,
+      guide: selecting || items.isEmpty ? null : _takesTab ? CoachGuide.takes : CoachGuide.selection,
+      onBack: selecting ? cancelSelection : null,
       child: Scaffold(
-        bottomNavigationBar: deleting ? deleteBar(_takesTab ? '테이크' : '메모') : _selectingTakes
-            ? FootBar(
-                children: [
-                  CueButton('취소', onPressed: () => setState(_cancelComparison)),
-                  CueButton(
-                    '비교하기',
-                    kind: CueButtonKind.primary,
-                    onPressed: picked.length == 2
-                        ? () async {
-                            final current = _selectedRecords(_takePages);
-                            if (current.length != 2) return;
-                            final gone = [
-                              for (final r in current)
-                                if (await videoMissing(ref, r.take.mediaUri)) r.take.id,
-                            ];
-                            if (!context.mounted) return;
-                            if (gone.isNotEmpty) {
-                              setState(() => _pickedTakes.removeWhere(gone.contains));
-                              return toast(context, '영상 파일이 없는 테이크가 있어요.');
-                            }
-                            setState(_cancelComparison);
-                            context.push('/compare/${Uri.encodeComponent(current[0].take.id)}/${Uri.encodeComponent(current[1].take.id)}');
-                          }
-                        : null,
-                  ),
-                ],
-              )
-            : null,
+        bottomNavigationBar: !selecting
+            ? null
+            : _takesTab
+            ? takeSelectionBar(takes.map((r) => r.take))
+            : FootBar(children: [deleteAction('메모')]),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AppHead(
-              title: deleting ? (_takesTab ? '테이크 선택' : '메모 선택') : _selectingTakes ? '테이크 선택' : '노트',
-              trailing: deleting || _selectingTakes ? null : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_takesTab && canCompare)
-                    TextButton(
-                      style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: CueColors.ink),
-                      onPressed: () => setState(() => _selectingTakes = true),
-                      child: Text('비교하기', style: cue(14, weight: FontWeight.w600)),
-                    ),
-                  if (items.isNotEmpty) deleteButton(_takesTab ? '테이크' : '메모'),
-                ],
+            if (selecting)
+              selectionHeader(() async {
+                final store = ref.read(recordsPageStoreProvider);
+                if (_takesTab) {
+                  return (await store.takeIds()).map((id) => (TrashKind.take, id));
+                }
+                final ids = await store.noteIds(query);
+                return ids.map((n) => (n.isMemo ? TrashKind.memo : TrashKind.takeNote, n.id));
+              }, total: (_takesTab ? _hasMore : _notesMore) ? null : items.length)
+            else
+              AppHead(
+                title: '노트',
+                trailing: _takesTab && items.isNotEmpty
+                    ? BarTextButton('선택', onPressed: startSelection)
+                    : null,
               ),
-            ),
-            if (!_selectingTakes && !deleting)
-              Container(
+            listControl(Container(
                 height: 44,
                 padding: const EdgeInsets.symmetric(horizontal: 22),
                 decoration: BoxDecoration(
@@ -341,15 +273,15 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                     }),
                   ],
                 ),
-              ),
+              )),
             Expanded(
               child: Builder(builder: (context) {
                 final children = <Widget>[
-                  Padding(
+                  listControl(Padding(
                     padding: const EdgeInsets.only(top: 12, bottom: 8),
                     child: Row(
                       children: [
-                        if (!_takesTab && !deleting) ...[
+                        if (!_takesTab) ...[
                           Expanded(
                             child: CueSearchField(
                               controller: _search,
@@ -365,9 +297,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                           ),
                           const SizedBox(width: 14),
                         ] else
-                          Expanded(
-                            child: Text(_selectingTakes ? '${picked.length}개 선택' : '', style: cue(14, color: CueColors.muted)),
-                          ),
+                          const Spacer(),
                         PopupMenuButton<bool>(
                           tooltip: '보기 방식',
                           initialValue: _byScript,
@@ -389,21 +319,19 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                         ),
                       ],
                     ),
-                  ),
-                  if (_takesTab && !_selectingTakes && !deleting)
-                    Padding(
+                  )),
+                  if (_takesTab)
+                    listControl(Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: CueButton('갤러리에서 올리기', icon: 'plus', onPressed: _importing ? null : _importTake),
-                    ),
+                    )),
                   ?notice,
                   if ((_takesTab && _pageLoading) || (!_takesTab && _notesLoading)) const Center(child: CircularProgressIndicator()),
                   if (items.isEmpty && notice == null && !((_takesTab && _pageLoading) || (!_takesTab && _notesLoading)))
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 40),
                       child: Text(
-                        _selectingTakes
-                            ? '비교할 테이크가 없어요.'
-                            : _takesTab
+                        _takesTab
                             ? '아직 테이크가 없어요.'
                             : query.isNotEmpty
                             ? '검색 결과가 없어요.'
@@ -599,23 +527,14 @@ class _VideoNoteRow extends StatelessWidget {
 
 /// `.take-item` in the 테이크 tab.
 class _TakeRow extends ConsumerWidget {
-  const _TakeRow(this.t, {required this.deleting, this.selecting = false, this.selected = false, this.enabled = true, this.onSelect, this.onLongPress});
+  const _TakeRow(this.t, {required this.selecting});
   final TakeListEntry t;
-  final bool deleting;
   final bool selecting;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback? onSelect;
-  final VoidCallback? onLongPress;
-
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final exists = ref.watch(videoExistsProvider(t.take.mediaUri)).value != false;
-    final enabled = this.enabled && (exists || !selecting);
-    return Opacity(
-    opacity: enabled ? 1 : 0.3,
-    child: Container(
+    return Container(
       padding: const EdgeInsets.symmetric(vertical: 13),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: CueColors.line)),
@@ -624,8 +543,7 @@ class _TakeRow extends ConsumerWidget {
         children: [
           Expanded(
             child: InkWell(
-              onTap: enabled ? (onSelect ?? () => context.push('/take/${t.take.id}')) : null,
-              onLongPress: onLongPress,
+              onTap: () => context.push('/take/${t.take.id}'),
               child: Row(
                 children: [
                   TakeThumb(t.take.durationMs),
@@ -661,22 +579,13 @@ class _TakeRow extends ConsumerWidget {
               ),
             ),
           ),
-          if (selecting)
-            Checkbox(
-              value: selected,
-              onChanged: enabled ? (_) => onSelect?.call() : null,
-              activeColor: CueColors.ink,
-              checkColor: CueColors.lime,
-              side: BorderSide(color: CueColors.border, width: 1.5),
-              semanticLabel: '${t.title} 선택',
-            )
-          else if (!deleting) ...[
+          if (selecting && exists) const SizedBox(width: 48),
+          if (!selecting) ...[
             if (exists) CueIconButton('share', tooltip: '공유', onPressed: () => shareVideo(context, ref, t.take.mediaUri)),
             CueIconButton('more', tooltip: '더보기', onPressed: () => showTakeMenu(context, ref, t.take)),
           ],
         ],
       ),
-    ),
-  );
+    );
   }
 }

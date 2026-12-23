@@ -367,7 +367,7 @@ class ImportQueue extends Notifier<List<QueueItem>> {
       }
       _parts.remove(id);
       state = state.where((x) => x.id != id).toList();
-      ref.invalidate(scriptListProvider);
+      ref.invalidate(scriptRevisionProvider);
       return result;
     } finally {
       _saving.remove(id);

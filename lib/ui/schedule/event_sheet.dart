@@ -9,6 +9,8 @@ import '../../domain/schedule.dart';
 import '../../schedule/dday_reminders.dart';
 import '../common/trash_screen.dart';
 import '../common/widgets.dart';
+import '../common/paged_list.dart';
+import '../../data/list_pages.dart';
 import 'cue_date_time_picker.dart';
 
 const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
@@ -45,7 +47,7 @@ Future<EventSheetResult?> showEventSheet(
 }) async {
   final repo = ref.read(scheduleRepositoryProvider);
   final reminders = ref.read(ddayRemindersProvider);
-  final scripts = ref.read(scriptRepositoryProvider);
+  final scripts = ref.read(listsProvider);
   final title = TextEditingController(text: event?.title ?? from?.title);
   final place = TextEditingController(text: event?.place ?? from?.place);
   var date = event != null
@@ -58,7 +60,7 @@ Future<EventSheetResult?> showEventSheet(
   String? error;
   var saving = false;
   if (scriptId != null) {
-    final s = await scripts.getScript(scriptId);
+    final s = await scripts.info(scriptId);
     if (s == null) {
       scriptId = sceneId = null;
     } else {
@@ -248,29 +250,9 @@ Future<(String, String)?> _pickScript(
   BuildContext context,
   WidgetRef ref,
 ) async {
-  final list = await ref.read(scriptRepositoryProvider).listScripts();
-  if (!context.mounted) return null;
-  if (list.isEmpty) {
-    toast(context, '아직 대본이 없어요.');
-    return null;
-  }
-  return showCueSheet<(String, String)>(
-    context,
-    (c) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const SheetTitle('대본'),
-        for (var i = 0; i < list.length; i++)
-          SheetOption(
-            list[i].title,
-            icon: 'book',
-            last: i == list.length - 1,
-            onTap: () => Navigator.pop(c, (list[i].id, list[i].title)),
-          ),
-      ],
-    ),
-  );
+  final choice=await pickLibraryItem(context,ref.read(listsProvider),title:'대본',
+    icon:'book',empty:'아직 대본이 없어요.');
+  return choice==null?null:(choice.id,choice.title);
 }
 
 /// A field that opens a picker. Shows [hint] when [value] is null.

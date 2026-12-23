@@ -814,8 +814,10 @@ Future<bool?> voiceSheet(
             title: Text(label, style: cue(15)),
             value: value,
             onChanged: onChanged,
-            activeThumbColor: CueColors.lime,
-            activeTrackColor: CueColors.ink,
+            activeThumbColor: CueColors.switchThumb(true),
+            inactiveThumbColor: CueColors.switchThumb(false),
+            activeTrackColor: Theme.of(c).colorScheme.surfaceContainerHighest,
+            trackOutlineColor: WidgetStatePropertyAll(Theme.of(c).colorScheme.outline),
           );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -892,39 +894,32 @@ Future<bool?> voiceSheet(
               if (!recording)
                 toggle('대사 자동 넘기기', automatic, (v) => set(() => automatic = v)),
               if (recording || automatic)
-                row(
-                  '내 대사 후 대기 시간',
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: CueColors.border),
-                      borderRadius: BorderRadius.circular(CueRadius.md),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<int>(
-                        value: delay,
-                        isDense: true,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 10,
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('내 대사 후 대기 시간', style: cue(15)),
+                      const SizedBox(height: 8),
+                      SegmentedButton<int>(
+                        showSelectedIcon: false,
+                        style: SegmentedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          selectedBackgroundColor: CueColors.lime,
+                          selectedForegroundColor: CueColors.onLime,
+                          foregroundColor: CueColors.ink,
+                          side: BorderSide(color: CueColors.border),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(CueRadius.md)),
+                          textStyle: cue(14, weight: FontWeight.w600),
                         ),
-                        style: cue(14, color: CueColors.ink),
-                        dropdownColor: CueColors.paper,
-                        borderRadius: BorderRadius.circular(CueRadius.md),
-                        iconSize: 18,
-                        items: [
+                        segments: [
                           for (final ms in VoiceOptions.delays)
-                            DropdownMenuItem(
-                              value: ms,
-                              child: Text(
-                                ms == 1500 ? '1.5초' : '${ms ~/ 1000}초',
-                              ),
-                            ),
+                            ButtonSegment(value: ms, label: Text(ms == 1500 ? '1.5초' : '${ms ~/ 1000}초')),
                         ],
-                        onChanged: (v) {
-                          if (v != null) set(() => delay = v);
-                        },
+                        selected: {delay},
+                        onSelectionChanged: (v) => set(() => delay = v.single),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               if (!recording) ...[

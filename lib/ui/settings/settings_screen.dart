@@ -405,15 +405,15 @@ class _Toggle extends StatelessWidget {
             padding: const EdgeInsets.all(3),
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
             decoration: BoxDecoration(
-              color: value ? (CueColors.night ? CueColors.lime : CueColors.ink) : CueColors.switchOff,
+              color: CueColors.switchOff,
               borderRadius: BorderRadius.circular(13),
             ),
             child: Container(
               width: 20,
               height: 20,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: value ? (CueColors.night ? CueColors.onLime : CueColors.lime) : (CueColors.night ? CueColors.ink : Colors.white)),
+              decoration: BoxDecoration(shape: BoxShape.circle, color: CueColors.switchThumb(value)),
               child: sunMoon
-                  ? Icon(value ? Icons.dark_mode_rounded : Icons.light_mode_rounded, size: 14, color: value ? CueColors.lime : CueColors.muted)
+                  ? Icon(value ? Icons.dark_mode_rounded : Icons.light_mode_rounded, size: 14, color: value ? CueColors.onLime : Colors.white)
                   : null,
             ),
           ),

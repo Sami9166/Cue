@@ -122,7 +122,7 @@ class CueIconButton extends StatelessWidget {
     this.size = 22,
     this.color,
     this.filled = false,
-    this.extent = 44,
+    this.extent = 48,
     this.background,
   });
   final String icon;
@@ -301,7 +301,7 @@ class AppHead extends StatelessWidget {
   final Widget? trailing;
   @override
   Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 64),
+    constraints: const BoxConstraints(minHeight: 72),
     padding: const EdgeInsets.fromLTRB(22, 10, 14, 14),
     child: Row(
       children: [
@@ -456,7 +456,7 @@ class CueSearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 46,
+    height: 48,
     padding: const EdgeInsets.only(left: 2),
     decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.ink, width: 1.2))),
     child: Row(children: [
@@ -693,7 +693,7 @@ class CueSwitch extends StatelessWidget {
                 padding: const EdgeInsets.all(3),
                 alignment: value ? Alignment.centerRight : Alignment.centerLeft,
                 decoration: BoxDecoration(
-                  color: value ? (CueColors.night ? CueColors.lime : CueColors.ink) : CueColors.switchOff,
+                  color: CueColors.switchOff,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Container(
@@ -701,7 +701,7 @@ class CueSwitch extends StatelessWidget {
                   height: 16,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: value ? (CueColors.night ? CueColors.onLime : CueColors.lime) : (CueColors.night ? CueColors.ink : Colors.white),
+                    color: CueColors.switchThumb(value),
                   ),
                 ),
               ),
@@ -1105,16 +1105,28 @@ class CueTab extends StatelessWidget {
   );
 }
 
+class NewScriptFab extends StatelessWidget {
+  const NewScriptFab({super.key});
+
+  @override
+  Widget build(BuildContext context) => FloatingActionButton(
+    heroTag: null,
+    tooltip: '새 대본 올리기',
+    backgroundColor: CueColors.lime,
+    shape: const CircleBorder(),
+    elevation: 3,
+    onPressed: () => context.push('/import'),
+    child: const Doodle('doc-add', width: 30, height: 30, color: CueColors.onLime),
+  );
+}
+
 /// A CC0 doodle from assets/doodles/ ([name] without ".svg").
 class Doodle extends StatelessWidget {
-  const Doodle(this.name, {super.key, this.width, this.height, this.day = false, this.color});
+  const Doodle(this.name, {super.key, this.width, this.height, this.color});
   final String name;
   final Color? color;
-  /// Keep day colors, for doodles drawn on lime.
-  final bool day;
   final double? width;
   final double? height;
-  /// People sit behind text, so their night lines stay soft.
   static const _people = {'reading-side', 'unboxing'};
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -1124,23 +1136,23 @@ class Doodle extends StatelessWidget {
       'assets/doodles/$name.svg',
       excludeFromSemantics: true,
       colorFilter: color == null ? null : ColorFilter.mode(color!, BlendMode.srcIn),
-      colorMapper: !CueColors.night || day
+      colorMapper: !CueColors.night || color != null
           ? null
           : _people.contains(name)
-          ? const _NightDoodle(soft: true)
+          ? const _NightDoodle(whiteLines: true)
           : const _NightDoodle(),
     ),
   );
 }
 
-/// Night doodles: black lines turn light ([soft]: grey), white fills turn dark, lime stays.
+/// Night doodles keep their lime accents and invert light and dark areas.
 class _NightDoodle extends ColorMapper {
-  const _NightDoodle({this.soft = false});
-  final bool soft;
+  const _NightDoodle({this.whiteLines = false});
+  final bool whiteLines;
   @override
   Color substitute(String? id, String elementName, String attributeName, Color color) {
     final l = color.computeLuminance();
-    if (l < 0.05) return (soft ? CueColors.muted : CueColors.ink).withValues(alpha: color.a);
+    if (l < 0.05) return (whiteLines ? Colors.white : CueColors.ink).withValues(alpha: color.a);
     if (l > 0.9) return CueColors.paper.withValues(alpha: color.a);
     return color;
   }

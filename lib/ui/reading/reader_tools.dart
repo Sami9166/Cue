@@ -71,7 +71,7 @@ class ReaderTools extends StatelessWidget {
         for (var i = 0; i < colors.length; i++)
           PopupMenuItem(
             value: i,
-            height: 44,
+            height: 48,
             child: Row(
               children: [
                 Container(
@@ -98,7 +98,7 @@ class ReaderTools extends StatelessWidget {
           for (var i = 0; i < 3; i++)
             PopupMenuItem(
               value: 10 + i,
-              height: 44,
+              height: 48,
               child: Text(['가는 펜', '보통 펜', '굵은 펜'][i], style: cue(14)),
             ),
         ],

@@ -8,6 +8,8 @@ import '../../app/theme.dart';
 import 'widgets.dart';
 
 enum CoachPoint {
+  selectItems('여러 개 선택하기', '대본이나 메모를 길게 눌러 선택하세요.'),
+  selectTakes('테이크 선택', '길게 눌러 선택하세요. 같은 씬에서 두 개를 고르면 비교할 수 있어요.'),
   edit('대본 수정하기', '수정할 대사나 지문을 누르세요.'),
   split('씬 나누기', '문단 사이를 누르면 새 씬이 시작돼요.'),
   merge('두 씬 합치기', '×를 누르면 위 씬과 합쳐져요.'),
@@ -29,6 +31,8 @@ enum CoachPoint {
 }
 
 enum CoachGuide {
+  selection([CoachPoint.selectItems]),
+  takes([CoachPoint.selectTakes]),
   scene([CoachPoint.edit, CoachPoint.split, CoachPoint.merge]),
   reading([CoachPoint.pick, CoachPoint.tools, CoachPoint.mic]),
   tools([CoachPoint.highlight, CoachPoint.memo]),
@@ -252,7 +256,7 @@ class _CoachMarksState extends State<CoachMarks> {
       'close',
       tooltip: '안내 닫기',
       size: 16,
-      extent: 44,
+      extent: 48,
       color: compare ? Colors.white : CueColors.muted,
       onPressed: _close,
     );

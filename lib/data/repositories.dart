@@ -45,7 +45,11 @@ abstract interface class ScriptRepository {
   /// Assigns ids and stores everything atomically. Throws on blank title.
   Future<Script> createScript(NewScript script);
 
-  Future<void> appendScenes(Script target, NewScript part, {List<String> warnings = const []});
+  Future<void> appendScenes(
+    Script target,
+    NewScript part, {
+    List<String> warnings = const [],
+  });
 
   /// Throws [RepositoryException] when [title] is blank after trim.
   Future<void> renameScript(String id, String title);
@@ -126,7 +130,11 @@ abstract interface class TakeRepository {
   Future<void> renameTake(String takeId, String name);
 
   /// Move an imported gallery take to a scene, or unlink it from its script.
-  Future<void> setImportedTakeScene(String takeId, {String? scriptId, String? sceneId});
+  Future<void> setImportedTakeScene(
+    String takeId, {
+    String? scriptId,
+    String? sceneId,
+  });
 
   Future<void> setBest(String takeId, bool best);
 

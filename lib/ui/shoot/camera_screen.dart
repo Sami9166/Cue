@@ -988,7 +988,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                   'close',
                   tooltip: '메모 닫기',
                   size: 16,
-                  extent: 40,
+                  extent: 48,
                   onPressed: () => setState(() => _showReminders = false),
                 ),
               ),

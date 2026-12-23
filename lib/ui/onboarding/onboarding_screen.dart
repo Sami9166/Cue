@@ -103,7 +103,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       final script = await openExampleScript(
         ref.read(scriptRepositoryProvider),
       );
-      ref.invalidate(scriptListProvider);
+      ref.invalidate(scriptRevisionProvider);
       if (mounted) await _finish(destination: '/script/${script.id}/read/0');
     } catch (_) {
       if (mounted) toast(context, '예제 대본을 열지 못했어요.');

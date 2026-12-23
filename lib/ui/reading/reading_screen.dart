@@ -481,7 +481,8 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
     );
     if (r case MemoSaved(:final input)) {
       await _ctrl.addMemo(p.id, sel.start, sel.end, input.body, input.remind);
-      if (ref.read(readingProvider(widget.scriptId)).value?.script.hideNotes == true) {
+      if (ref.read(readingProvider(widget.scriptId)).value?.script.hideNotes ==
+          true) {
         await _ctrl.toggleHideNotes();
       }
       refreshData(ref);
@@ -661,9 +662,11 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           onTap: () {
             Navigator.pop(c);
             _stopVoice();
-            Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => SpeakerEditor(scriptId: widget.scriptId),
-            ));
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SpeakerEditor(scriptId: widget.scriptId),
+              ),
+            );
           },
         ),
         SheetOption(
@@ -673,9 +676,11 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           onTap: () {
             Navigator.pop(c);
             _stopVoice();
-            Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => ScriptTextEditor(scriptId: widget.scriptId),
-            ));
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ScriptTextEditor(scriptId: widget.scriptId),
+              ),
+            );
           },
         ),
         SheetOption(
@@ -806,7 +811,9 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       state: markedState,
       spoken: _canPick(p, _speakers(s)) || p.isSpeakerLabel,
       label: p.isSpeakerLabel && !_speakers(s).containsKey(p.id),
-      split: p.isSpeakerLabel && _speakers(s).containsKey(p.id) ? 0 : p.spokenFrom(_speakers(s)[p.id]),
+      split: p.isSpeakerLabel && _speakers(s).containsKey(p.id)
+          ? 0
+          : p.spokenFrom(_speakers(s)[p.id]),
       picked: _picked(p),
       picking: _picking,
       choosingRange: _choosingRange,
@@ -850,7 +857,11 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               role.isEmpty ? '지문' : '배역  $role',
-              style: cue(12, color: CueColors.deepGreen, weight: FontWeight.w600),
+              style: cue(
+                12,
+                color: CueColors.deepGreen,
+                weight: FontWeight.w600,
+              ),
             ),
           ),
           child,
@@ -884,8 +895,8 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
             Positioned(
               right: 0,
               top: 2,
-              width: 44,
-              height: 44,
+              width: 48,
+              height: 48,
               child: _memoButton(memos),
             ),
         ],
@@ -925,23 +936,29 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         for (final memo in memos)
           PopupMenuItem(
             value: memo,
-            child: Row(children: [
-              Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: memo.remindBeforeShoot ? CueColors.blue : Colors.transparent,
-                  shape: BoxShape.circle,
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: memo.remindBeforeShoot
+                        ? CueColors.blue
+                        : Colors.transparent,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const CueIcon('comment', size: 16),
                 ),
-                child: const CueIcon('comment', size: 16),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: Text(
-                memo.body.isEmpty ? memo.quote : memo.body,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: cue(14),
-              )),
-            ]),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    memo.body.isEmpty ? memo.quote : memo.body,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: cue(14),
+                  ),
+                ),
+              ],
+            ),
           ),
       ],
       child: icon,
@@ -1053,7 +1070,9 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         }
         Widget scroll = SingleChildScrollView(
           controller: _scroll,
-          physics: !_picking && !_choosingRange &&
+          physics:
+              !_picking &&
+                  !_choosingRange &&
                   (_tool == ReaderTool.pen || _tool == ReaderTool.eraser)
               ? const NeverScrollableScrollPhysics()
               : null,
@@ -1074,7 +1093,9 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           // the right edge without reflowing text underneath existing ink.
           scroll = SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            physics: !_picking && !_choosingRange &&
+            physics:
+                !_picking &&
+                    !_choosingRange &&
                     (_tool == ReaderTool.pen || _tool == ReaderTool.eraser)
                 ? const NeverScrollableScrollPhysics()
                 : null,
@@ -1116,7 +1137,8 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
             child: scroll,
           );
         }
-        if (!_picking && !_choosingRange &&
+        if (!_picking &&
+            !_choosingRange &&
             (_tool == ReaderTool.pen || _tool == ReaderTool.eraser)) {
           scroll = Listener(
             onPointerDown: (event) {
@@ -1126,9 +1148,17 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
               }
             },
             onPointerMove: (event) {
-              if (_touchPointers.length < 2 || !_touchPointers.contains(event.pointer) || !_scroll.hasClients) return;
+              if (_touchPointers.length < 2 ||
+                  !_touchPointers.contains(event.pointer) ||
+                  !_scroll.hasClients)
+                return;
               final position = _scroll.position;
-              _scroll.jumpTo((position.pixels - event.delta.dy / 2).clamp(position.minScrollExtent, position.maxScrollExtent));
+              _scroll.jumpTo(
+                (position.pixels - event.delta.dy / 2).clamp(
+                  position.minScrollExtent,
+                  position.maxScrollExtent,
+                ),
+              );
             },
             onPointerUp: (event) {
               _touchPointers.remove(event.pointer);
@@ -1145,8 +1175,13 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       },
     );
 
-    final busy = _picking || _choosingRange || _changingScene ||
-        _voice.active || _voiceOpening || _memoOpen;
+    final busy =
+        _picking ||
+        _choosingRange ||
+        _changingScene ||
+        _voice.active ||
+        _voiceOpening ||
+        _memoOpen;
     return CoachMarks(
       targets: _coach,
       picked: count,
@@ -1157,19 +1192,21 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           : _toolsOpen || (tablet && _tool != null)
           ? CoachGuide.tools
           : CoachGuide.reading,
-      onBack: !_picking && !_choosingRange && !_toolsOpen ? null : () {
-        if (_choosingRange) {
-          _cancelRange();
-        } else if (_picking) {
-          stopPicking();
-        } else {
-          setState(() {
-            _toolsOpen = false;
-            _tool = null;
-          });
-          _followVoice();
-        }
-      },
+      onBack: !_picking && !_choosingRange && !_toolsOpen
+          ? null
+          : () {
+              if (_choosingRange) {
+                _cancelRange();
+              } else if (_picking) {
+                stopPicking();
+              } else {
+                setState(() {
+                  _toolsOpen = false;
+                  _tool = null;
+                });
+                _followVoice();
+              }
+            },
       child: Scaffold(
         appBar: _choosingRange
             ? CueBar(
@@ -1221,7 +1258,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                           ),
                       ],
                       child: const SizedBox(
-                        width: 44,
+                        width: 48,
                         height: 48,
                         child: Center(child: CueIcon('more', size: 20)),
                       ),
@@ -1246,7 +1283,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                             _save(() => _toggleVoice(s, settings: true)),
                         customBorder: const CircleBorder(),
                         child: SizedBox.square(
-                          dimension: 44,
+                          dimension: 48,
                           child: Center(
                             child: CueIcon(
                               _voice.active ? 'microphoneOn' : 'microphoneOff',
@@ -1291,10 +1328,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
             if (tablet && !_picking && !_choosingRange) _tools(true),
             Expanded(child: list),
             if (_voice.status.isNotEmpty)
-              IgnorePointer(
-                ignoring: _voiceOpening,
-                child: VoicePanel(_voice),
-              ),
+              IgnorePointer(ignoring: _voiceOpening, child: VoicePanel(_voice)),
             if (!_picking && !_choosingRange)
               _SceneSteps(
                 onPrev: i > 0 ? () => _go(i - 1) : null,
@@ -1340,10 +1374,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                               await _voice.stopAndWait();
                             } catch (_) {
                               if (context.mounted && request == _voiceContext) {
-                                toast(
-                                  context,
-                                  '상대역 음성을 불러오지 못했어요.',
-                                );
+                                toast(context, '상대역 음성을 불러오지 못했어요.');
                               }
                               return;
                             }
@@ -1503,7 +1534,10 @@ class _Para extends StatelessWidget {
         // Keep the same line width and include the checkbox in the tap target.
         text = SizedBox(
           width: double.infinity,
-          child: Padding(padding: const EdgeInsets.only(right: 24), child: text),
+          child: Padding(
+            padding: const EdgeInsets.only(right: 24),
+            child: text,
+          ),
         );
       }
       if (spoken && !label) {
@@ -1534,7 +1568,13 @@ class _Para extends StatelessWidget {
                           borderRadius: BorderRadius.circular(5),
                         ),
                         child: picked
-                            ? const Center(child: CueIcon('check', size: 14, color: CueColors.onLime))
+                            ? const Center(
+                                child: CueIcon(
+                                  'check',
+                                  size: 14,
+                                  color: CueColors.onLime,
+                                ),
+                              )
                             : null,
                       ),
                     ),
@@ -1770,10 +1810,7 @@ class _BodyState extends State<_Body> {
       );
     final selectable = Listener(
       onPointerDown: (event) => _down = event.localPosition,
-      child: SelectableText.rich(
-        widget.text,
-        onTap: _tap,
-      ),
+      child: SelectableText.rich(widget.text, onTap: _tap),
     );
     if (widget.tool == null) return selectable;
     return GestureDetector(

@@ -6,13 +6,10 @@ import '../../data/queries.dart';
 import '../../domain/take.dart';
 import '../../media/cue_media.dart';
 import '../common/widgets.dart';
-import '../script/script_screen.dart' show two;
+import '../common/paged_list.dart';
+import '../../data/list_pages.dart';
 
-Future<void> showTakeMenu(
-  BuildContext context,
-  WidgetRef ref,
-  Take t,
-) async {
+Future<void> showTakeMenu(BuildContext context, WidgetRef ref, Take t) async {
   final imported = isImportedVideo(t.mediaUri);
   final linked = t.scriptId != null;
   final action = await showCueSheet<String>(
@@ -46,7 +43,7 @@ Future<void> showTakeMenu(
     if (action == 'rename') {
       final name = await promptText(
         context,
-        title: '테이크 수정',
+        title: '테이크 이름',
         initial: t.fileName,
       );
       if (!context.mounted || name == null) return;
@@ -54,55 +51,23 @@ Future<void> showTakeMenu(
     } else if (action == 'unlink') {
       await repo.setImportedTakeScene(t.id);
     } else {
-      final scripts = await ref.read(scriptRepositoryProvider).listScripts();
-      if (!context.mounted) return;
-      if (scripts.isEmpty) {
-        toast(context, '먼저 대본을 추가해 주세요.');
-        return;
-      }
-      final scriptId = await showCueSheet<String>(
+      final store = ref.read(listsProvider);
+      final scriptId = (await pickLibraryItem(
         context,
-        (sheet) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetTitle('대본 선택'),
-            for (final (index, script) in scripts.indexed)
-              SheetOption(
-                script.title,
-                last: index == scripts.length - 1,
-                checked: script.id == t.scriptId,
-                onTap: () => Navigator.pop(sheet, script.id),
-              ),
-          ],
-        ),
-      );
+        store,
+        title: '대본 선택',
+        selected: t.scriptId,
+        empty: '연결할 대본이 없어요.',
+      ))?.id;
       if (!context.mounted || scriptId == null) return;
-      final script = await ref
-          .read(scriptRepositoryProvider)
-          .getScript(scriptId);
-      if (!context.mounted) return;
-      if (script == null || script.scenes.isEmpty) {
-        toast(context, '씬을 찾을 수 없어요.');
-        return;
-      }
-      final sceneId = await showCueSheet<String>(
+      final sceneId = (await pickLibraryItem(
         context,
-        (sheet) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetTitle('씬 선택'),
-            for (final (index, scene) in script.scenes.indexed)
-              SheetOption(
-                '씬 ${two(index + 1)}  ${scene.name}',
-                last: index == script.scenes.length - 1,
-                checked: scene.id == t.sceneId,
-                onTap: () => Navigator.pop(sheet, scene.id),
-              ),
-          ],
-        ),
-      );
+        store,
+        title: '씬 선택',
+        selected: t.sceneId,
+        scriptId: scriptId,
+        empty: '씬을 찾을 수 없어요.',
+      ))?.id;
       if (!context.mounted || sceneId == null) return;
       await repo.setImportedTakeScene(
         t.id,
@@ -112,7 +77,11 @@ Future<void> showTakeMenu(
     }
     if (context.mounted) refreshData(ref);
   } catch (_) {
-    if (context.mounted)
-      toast(context, action == 'rename' ? '이름을 저장하지 못했어요.' : '연결을 변경하지 못했어요.');
+    if (context.mounted) {
+      toast(
+        context,
+        action == 'rename' ? '이름을 저장하지 못했어요.' : '대본 연결을 저장하지 못했어요.',
+      );
+    }
   }
 }

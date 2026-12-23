@@ -24,7 +24,7 @@ void main() {
     );
     expect([...first, ...second].map((row) => row.take.id).toList(),
         ['take-6', 'take-5', 'take-4', 'take-2', 'take-1', 'take-0']);
-    expect((await reader.comparisonGroups())[(null, null)], 6);
+    expect(await reader.takeIds(), [...first, ...second].map((r) => r.take.id));
     expect(await reader.notes(), isEmpty);
     for (var i = 0; i < 5; i++) {
       await db.rawInsert(sql.insertNote, ['note-$i', 'take-0', i, '메모 $i', 2000]);
@@ -34,6 +34,8 @@ void main() {
     expect([...notes1, ...notes2].map((n) => n.id).toList(),
         ['note-4', 'note-3', 'note-2', 'note-1', 'note-0']);
     expect((await reader.notes(search: '메모 2')).single.id, 'note-2');
+    expect(await reader.noteIds('메모 2'), [(isMemo: false, id: 'note-2')]);
+    expect(await reader.noteIds(''), hasLength(5));
     final grouped1 = await reader.takes(limit: 3, byScript: true);
     final grouped2 = await reader.takes(limit: 3, byScript: true,
       beforeCreatedAt: grouped1.last.take.createdAt, beforeId: grouped1.last.take.id,

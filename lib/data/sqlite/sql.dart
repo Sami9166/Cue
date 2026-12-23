@@ -996,5 +996,5 @@ const selectTrash = '''
     WHERE trashed_at IS NOT NULL
   UNION ALL SELECT 'todo', id, text, trashed_at FROM todos
     WHERE trashed_at IS NOT NULL
-  ORDER BY trashed_at DESC
+  ORDER BY trashed_at DESC, kind, id
 ''';

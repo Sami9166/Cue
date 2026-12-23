@@ -7,7 +7,12 @@ import '../../data/queries.dart';
 import '../../data/trash.dart';
 import '../../domain/schedule.dart' show hhmm;
 import '../../schedule/dday_reminders.dart';
+import 'coach_marks.dart';
+import 'paged_list.dart';
+import '../../data/list_pages.dart';
 import 'widgets.dart';
+
+const _takeTrashNotice = '메모도 함께 옮겨요.\n영상은 갤러리에 남아요.';
 
 Future<bool> confirmTrashMove(
   BuildContext context,
@@ -24,9 +29,7 @@ Future<bool> confirmTrashMove(
   return confirmSheet(
     context,
     title: '$object 휴지통으로 옮길까요?',
-    body:
-        details ??
-        (kind == TrashKind.take ? '영상 메모도 함께 옮겨요.\n영상은 갤러리에 남아요.' : ''),
+    body: details ?? (kind == TrashKind.take ? _takeTrashNotice : ''),
     confirm: '옮기기',
     danger: true,
   );
@@ -55,35 +58,124 @@ Future<bool> moveToTrash(
   }
 }
 
-mixin DeleteSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
+mixin ItemSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
+  final selectionCoach = CoachTargets();
   final _targets = <TrashTarget>{};
-  bool _deleting = false;
+  int? _total;
+  bool _selecting = false;
   bool _busy = false;
-  bool get deleting => _deleting;
-  bool markedForDelete(TrashKind kind, String id) =>
-      _targets.contains((kind, id));
+  Iterable<String> get selectedIds => _targets.map((target) => target.$2);
+  bool get selectionBusy => _busy;
 
-  void cancelDelete() {
+  Future<void> runSelectionAction(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  bool get selecting => _selecting;
+  bool isSelected(TrashKind kind, String id) => _targets.contains((kind, id));
+
+  void cancelSelection() {
     if (!_busy) setState(_clearSelection);
   }
 
   void _clearSelection() {
     _targets.clear();
-    _deleting = false;
+    _selecting = false;
+    _total = null;
   }
 
-  Widget deleteButton(String label) => CueIconButton(
-    'trash',
-    tooltip: '$label 삭제',
-    onPressed: () {
-      FocusScope.of(context).unfocus();
-      setState(() => _deleting = true);
-    },
+  void startSelection() {
+    FocusScope.of(context).unfocus();
+    setState(() => _selecting = true);
+  }
+
+  Widget listControl(Widget child) => IgnorePointer(
+    ignoring: selecting,
+    child: Opacity(opacity: selecting ? 0.38 : 1, child: child),
   );
 
-  Widget deleteRow(TrashKind kind, String id, Widget child) {
-    if (!deleting) return child;
+  Widget selectionHeader(
+    Future<Iterable<TrashTarget>> Function() allItems, {
+    int? total,
+  }) {
+    final all = _targets.isNotEmpty && _targets.length == (total ?? _total);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 10, 14, 14),
+      child: Row(
+        children: [
+          CueIconButton(
+            'close',
+            tooltip: '선택 취소',
+            onPressed: _busy ? null : cancelSelection,
+          ),
+          Expanded(
+            child: Text(
+              '${_targets.length}개 선택',
+              style: cue(19, weight: FontWeight.w700),
+            ),
+          ),
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () {
+                    if (all) {
+                      setState(_targets.clear);
+                      return;
+                    }
+                    runSelectionAction(() async {
+                      try {
+                        final items = await allItems();
+                        if (!mounted) return;
+                        _targets
+                          ..clear()
+                          ..addAll(items);
+                        _total = _targets.length;
+                      } catch (_) {
+                        if (mounted) toast(context, '목록을 불러오지 못했어요.');
+                      }
+                    });
+                  },
+            child: Text(
+              all ? '전체 해제' : '전체 선택',
+              style: cue(14, weight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget selectionRow(
+    TrashKind kind,
+    String id,
+    Widget child, {
+    bool first = false,
+  }) {
     final key = (kind, id);
+    if (!selecting) {
+      return GestureDetector(
+        key: first
+            ? selectionCoach[kind == TrashKind.take
+                  ? CoachPoint.selectTakes
+                  : CoachPoint.selectItems]
+            : null,
+        behavior: HitTestBehavior.opaque,
+        onLongPress: () {
+          FocusScope.of(context).unfocus();
+          setState(() {
+            _selecting = true;
+            _targets.add(key);
+          });
+        },
+        child: child,
+      );
+    }
     void toggle() => setState(() {
       if (!_targets.remove(key)) _targets.add(key);
     });
@@ -96,8 +188,9 @@ mixin DeleteSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             Checkbox(
               value: _targets.contains(key),
               onChanged: _busy ? null : (_) => toggle(),
-              activeColor: CueColors.ink,
-              checkColor: CueColors.lime,
+              shape: const CircleBorder(),
+              activeColor: CueColors.lime,
+              checkColor: CueColors.onLime,
             ),
           ],
         ),
@@ -105,18 +198,15 @@ mixin DeleteSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
   }
 
-  Widget deleteBar(String label, {String? details}) => FootBar(
-    children: [
-      CueButton('취소', onPressed: _busy ? null : cancelDelete),
+  Widget deleteAction(String label, {String? details, String? icon}) =>
       CueButton(
         '삭제',
+        icon: icon,
         kind: CueButtonKind.destructive,
         onPressed: _busy || _targets.isEmpty
             ? null
             : () => _move(label, details),
-      ),
-    ],
-  );
+      );
 
   Future<void> _move(String label, String? details) async {
     final targets = Set.of(_targets);
@@ -125,9 +215,7 @@ mixin DeleteSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           title: '$label ${targets.length}개를 휴지통으로 옮길까요?',
           body:
               details ??
-              (targets.first.$1 == TrashKind.take
-                  ? '영상 메모도 함께 옮겨요.\n영상은 갤러리에 남아요.'
-                  : ''),
+              (targets.first.$1 == TrashKind.take ? _takeTrashNotice : ''),
           confirm: '옮기기',
           danger: true,
         ) ||
@@ -157,10 +245,10 @@ class TrashScreen extends ConsumerStatefulWidget {
 }
 
 class _TrashScreenState extends ConsumerState<TrashScreen> {
-  late Future<List<TrashEntry>> _entries = ref.read(trashProvider).list();
+  late Future<int> _entries = ref.read(trashProvider).count();
   bool _busy = false;
 
-  void _reload() => setState(() => _entries = ref.read(trashProvider).list());
+  void _reload() => setState(() => _entries = ref.read(trashProvider).count());
 
   Future<void> _change(
     Future<void> Function() action, {
@@ -176,7 +264,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
     } finally {
       if (mounted) {
         setState(() {
-          _entries = ref.read(trashProvider).list();
+          _entries = ref.read(trashProvider).count();
           _busy = false;
         });
       }
@@ -218,7 +306,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<TrashEntry>>(
+  Widget build(BuildContext context) => FutureBuilder<int>(
     future: _entries,
     builder: (context, snapshot) {
       final entries = snapshot.data;
@@ -228,7 +316,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
           title: '휴지통',
           onBack: () => Navigator.of(context).pop(),
           actions: [
-            if (entries != null && entries.isNotEmpty)
+            if (entries != null && entries > 0)
               TextButton(
                 onPressed: _busy || loading ? null : _empty,
                 style: TextButton.styleFrom(foregroundColor: CueColors.error),
@@ -241,7 +329,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
     },
   );
 
-  Widget _body(AsyncSnapshot<List<TrashEntry>> snapshot, bool loading) {
+  Widget _body(AsyncSnapshot<int> snapshot, bool loading) {
     if (snapshot.hasError && !loading) {
       return Center(
         child: Column(
@@ -258,7 +346,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
     if (entries == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (entries.isEmpty) {
+    if (entries == 0) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -273,18 +361,20 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
         ),
       );
     }
-    return ListView.separated(
+    final trash = ref.read(trashProvider);
+    return PagedList<TrashEntry>(
+      revision: _entries,
+      count: entries,
+      load: (offset) => trash.list(limit: pageSize, offset: offset),
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-      itemCount: entries.length + 1,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (_, i) {
-        if (i == 0) return const _TrashNotice('삭제한 항목은 7일간 보관해요.');
-        final entry = entries[i - 1];
-        return _TrashTile(
+      header: const [_TrashNotice('삭제한 항목은 7일간 보관해요.')],
+      row: (entry, _) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: _TrashTile(
           entry: entry,
           onRestore: _busy || loading ? null : () => _restore(entry),
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -330,28 +420,28 @@ class _TrashTile extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: ListTile(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(CueRadius.lg),
-        side: BorderSide(color: CueColors.line),
-      ),
-      tileColor: Colors.transparent,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      leading: CueIcon(icon, size: 21, color: CueColors.muted),
-      title: Text(
-        entry.title.trim().isEmpty ? entry.kind.label : entry.title,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: cue(15, weight: FontWeight.w600),
-      ),
-      subtitle: Text(
-        '${entry.kind.label}\n${expires.month}월 ${expires.day}일 $time까지',
-        style: cue(13, color: CueColors.muted, height: 1.45),
-      ),
-      trailing: TextButton(
-        onPressed: onRestore,
-        style: TextButton.styleFrom(foregroundColor: CueColors.deepGreen),
-        child: const Text('복원'),
-      ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(CueRadius.lg),
+          side: BorderSide(color: CueColors.line),
+        ),
+        tileColor: Colors.transparent,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        leading: CueIcon(icon, size: 21, color: CueColors.muted),
+        title: Text(
+          entry.title.trim().isEmpty ? entry.kind.label : entry.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: cue(15, weight: FontWeight.w600),
+        ),
+        subtitle: Text(
+          '${entry.kind.label}\n${expires.month}월 ${expires.day}일 $time까지',
+          style: cue(13, color: CueColors.muted, height: 1.45),
+        ),
+        trailing: TextButton(
+          onPressed: onRestore,
+          style: TextButton.styleFrom(foregroundColor: CueColors.deepGreen),
+          child: const Text('복원'),
+        ),
       ),
     );
   }

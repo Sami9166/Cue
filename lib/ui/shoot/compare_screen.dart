@@ -1,6 +1,5 @@
 import 'dart:async';
 
-// Keep this consistent with the app shell and the shared TimeLine widget.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -231,8 +230,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
 
   Future<void> _playLinked() async {
     final p = _pair;
-    if (p == null || _busy)
-      return; // a double tap must not start two sync timers
+    if (p == null || _busy) return;
     if (_playing) return _stopLinked();
     _busy = true;
     final gen = ++_gen;
@@ -424,7 +422,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        '영상을 불러오는 중이에요',
+                        '영상 불러오는 중',
                         style: cue(14, color: CueColors.onDark),
                       ),
                     ],
@@ -702,8 +700,8 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
     final children = <Widget>[];
     if (p == null) {
       final hint = a.mark == null && b.mark == null
-          ? '두 영상에서 같은 대사의 시작점을 찾아주세요.'
-          : '${a.mark == null ? 'A' : 'B'}도 같은 대사에서 ‘여기 맞추기’를 누르세요.';
+          ? '같은 대사가 시작될 때 ‘여기 맞추기’를 누르세요.'
+          : '${a.mark == null ? 'A' : 'B'}도 같은 대사에 맞추세요.';
       children.addAll([
         Expanded(
           child: SizedBox(

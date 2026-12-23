@@ -45,6 +45,7 @@ abstract final class CueColors {
   static Color get badge => _pick(0xFFEEF0EA, 0xFF2A2E28);
   static Color get seg => _pick(0xFFF0F1EC, 0xFF262924);
   static Color get toolsBg => _pick(0xFFFBFBF9, 0xFF1C1F1B);
+  static Color switchThumb(bool on) => on ? lime : _pick(0xFF676B65, 0xFFB1B6AD);
   static Color get switchOff => _pick(0xFFD5D9CF, 0xFF4A4F46);
   static Color get panel => _pick(0xFFF9FAF6, 0xFF1D201C);
   static const preview = Color(0xFF1C1F1B);

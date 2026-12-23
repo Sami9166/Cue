@@ -35,7 +35,7 @@ class FailingPageStore extends RecordsPageStore {
 
 class PagingStore extends FailingPageStore {
   @override
-  Future<Map<(String?, String?), int>> comparisonGroups() async => {(null, null): 35};
+  Future<List<String>> takeIds() async => [for (var i = 0; i < 35; i++) '$i'];
 
   @override
   Future<List<TakeListEntry>> takes({int limit = 30, DateTime? beforeCreatedAt, String? beforeId, bool byScript = false, String? beforeSource, String? beforeScriptId}) async {
@@ -43,12 +43,49 @@ class PagingStore extends FailingPageStore {
     final start = beforeId == null ? 0 : int.parse(beforeId) + 1;
     return [
       for (var i = start; i < (start + limit).clamp(0, 35); i++)
-        TakeListEntry(Take(id: '$i', takeNo: i, fileName: '영상 $i', mediaUri: 'content://$i', durationMs: 1000, createdAt: DateTime(2026, 1, 1).subtract(Duration(seconds: i))), null, -1, 0),
+        TakeListEntry(Take(id: '$i', scriptId: i == 2 ? 's' : null, sceneId: i == 2 ? 'sc' : null, takeNo: i, fileName: '영상 $i', mediaUri: 'content://$i', durationMs: 1000, createdAt: DateTime(2026, 1, 1).subtract(Duration(seconds: i))), null, -1, 0),
     ];
   }
 }
 
+class _NoteStore extends FailingPageStore {
+  @override
+  Future<List<NoteListEntry>> notes({int limit = 30, String search = '', DateTime? beforeDate, String? beforeId, bool byScript = false, String? beforeSource, String? beforeScriptId}) async => [
+    for (final kind in [0, 1])
+      NoteListEntry({'kind': kind, 'date': 0, 'body': '메모 $kind', 'id': 'same-id'}),
+  ];
+
+  @override
+  Future<List<({bool isMemo, String id})>> noteIds(String search) async =>
+      [(isMemo: true, id: 'same-id'), (isMemo: false, id: 'same-id')];
+}
+
 void main() {
+  testWidgets('long press selects notes, select all includes video notes, back cancels', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(ProviderScope(
+      overrides: [recordsPageStoreProvider.overrideWithValue(_NoteStore())],
+      child: const MaterialApp(home: RecordsScreen()),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('메모 0'));
+    await tester.pumpAndSettle();
+    expect(find.text('1개 선택'), findsOneWidget);
+    await tester.tap(find.text('전체 선택'));
+    await tester.pumpAndSettle();
+    expect(find.text('2개 선택'), findsOneWidget);
+    await tester.tap(find.byType(Checkbox).last);
+    await tester.pumpAndSettle();
+    expect(find.text('1개 선택'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('삭제'), findsNothing);
+    await tester.longPress(find.text('메모 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('1개 선택'), findsOneWidget);
+  });
   testWidgets('comparison keeps first selection while loading later pages', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final store = PagingStore();
@@ -64,17 +101,40 @@ void main() {
     await tester.tap(find.text('테이크'));
     await tester.pumpAndSettle();
     expect(find.text('영상 0'), findsOneWidget);
-    await tester.tap(find.text('비교하기').first);
+    await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('영상 0'));
+    await tester.longPress(find.text('영상 0'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('선택'), findsWidgets);
+    Finder action(String label) => find.byWidgetPredicate((w) => w is CueButton && w.label == label);
+    bool enabled(String label) => tester.widget<CueButton>(action(label)).onPressed != null;
+    expect(find.text('1개 선택'), findsOneWidget);
+    expect(enabled('삭제'), isTrue);
+    expect(enabled('비교하기'), isFalse);
+    Future<void> tapBox(int i) async {
+      await tester.tap(find.byType(Checkbox).at(i));
+      await tester.pumpAndSettle();
+    }
+    await tapBox(2);
+    expect(enabled('비교하기'), isFalse);
+    expect(enabled('삭제'), isTrue);
+    await tapBox(1);
+    expect(find.text('3개 선택'), findsOneWidget);
+    expect(enabled('비교하기'), isFalse);
+    await tapBox(2);
+    expect(enabled('비교하기'), isTrue);
+    await tester.tap(find.text('전체 선택'));
+    await tester.pumpAndSettle();
+    expect(find.text('35개 선택'), findsOneWidget);
+    await tester.tap(find.text('전체 해제'));
+    await tester.pumpAndSettle();
+    expect(enabled('삭제'), isFalse);
+    await tapBox(0);
     expect(tester.widgetList<Checkbox>(find.byType(Checkbox)).any((box) => box.value == true), isTrue);
     await tester.dragUntilVisible(find.text('영상 34'), find.byType(ListView), const Offset(0, -450));
     await tester.pumpAndSettle();
     expect(store.calls, greaterThanOrEqualTo(2));
     expect(find.textContaining('선택'), findsWidgets);
-    await tester.tap(find.text('영상 34'));
+    await tester.tapAt(tester.getCenter(find.text('영상 34')));
     await tester.pumpAndSettle();
     final compare = tester.widget<CueButton>(find.byWidgetPredicate(
       (widget) => widget is CueButton && widget.label == '비교하기',

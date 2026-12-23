@@ -10,7 +10,7 @@ import 'schedule_queries.dart';
 
 /// Read-side providers for screens. Anything that writes calls [refreshData]
 /// afterwards so every screen re-reads from the repository.
-final scriptListProvider = FutureProvider.autoDispose<List<ScriptSummary>>((ref) => ref.watch(scriptRepositoryProvider).listScripts());
+final scriptRevisionProvider = Provider<Object>((ref) => Object());
 
 final scriptProvider = FutureProvider.autoDispose.family<Script?, String>((ref, id) => ref.watch(scriptRepositoryProvider).getScript(id));
 
@@ -112,7 +112,7 @@ final scriptTakesProvider = FutureProvider.autoDispose.family<List<Take>, String
 
 void refreshData(WidgetRef ref) {
   ref.invalidate(recordsRevisionProvider);
-  ref.invalidate(scriptListProvider);
+  ref.invalidate(scriptRevisionProvider);
   ref.invalidate(scriptProvider);
   ref.invalidate(memoRecordsProvider);
   ref.invalidate(takeRecordsProvider);

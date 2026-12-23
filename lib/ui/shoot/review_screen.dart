@@ -491,7 +491,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                                   'close',
                                   tooltip: '영상 메모 삭제',
                                   size: 14,
-                                  extent: 32,
+                                  extent: 48,
                                   color: CueColors.muted,
                                   onPressed: () => _deleteNote(n),
                                 ),

@@ -9,7 +9,7 @@ import '../../data/providers.dart';
 import '../../data/queries.dart';
 import '../../data/schedule_queries.dart';
 import '../../domain/schedule.dart';
-import '../../domain/script.dart';
+import '../../data/list_pages.dart';
 import '../common/widgets.dart';
 import '../onboarding/example_script.dart';
 import '../script/script_screen.dart' show two;
@@ -23,11 +23,7 @@ const _maxRecent = 3;
 /// Overridable clock so tests can change the day.
 final homeNowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
-class _Resume {
-  const _Resume(this.script, this.sceneIndex);
-  final Script script;
-  final int sceneIndex;
-}
+typedef _Resume = ({String id,String title,String sceneName,int sceneIndex});
 
 class _HomeData {
   const _HomeData({required this.recent});
@@ -36,17 +32,7 @@ class _HomeData {
 }
 
 final _homeProvider = FutureProvider.autoDispose<_HomeData>((ref) async {
-  final list = [...await ref.watch(scriptListProvider.future)];
-  DateTime touched(ScriptSummary s) => s.lastOpenedAt ?? s.createdAt;
-  list.sort((a, b) => touched(b).compareTo(touched(a)));
-  final recent = <_Resume>[];
-  for (final sum in list) {
-    final s = await ref.watch(scriptRepositoryProvider).getScript(sum.id);
-    if (s == null || s.scenes.isEmpty) continue;
-    final i = s.scenes.indexWhere((x) => x.id == s.lastSceneId);
-    recent.add(_Resume(s, i < 0 ? 0 : i));
-    if (recent.length == _maxRecent) break;
-  }
+  final recent=await ref.watch(listsProvider).recent(_maxRecent);
   return _HomeData(recent: recent);
 });
 
@@ -120,6 +106,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget build(BuildContext context) {
     final home = ref.watch(_homeProvider);
     final data = home.value;
+    final showAdd = data?.hasScripts ?? false;
     final today = dayKey(ref.watch(homeNowProvider)());
     final upcoming = ref.watch(homeUpcomingProvider(today));
     final todos = ref.watch(todosProvider(today));
@@ -130,6 +117,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       hasError: upcoming.hasError || todos.hasError,
     );
     return Scaffold(
+      floatingActionButton: showAdd ? const NewScriptFab() : null,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -158,7 +146,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+              padding: EdgeInsets.fromLTRB(20, 0, 20, showAdd ? 88 : 28),
               children: [
                 if (data == null)
                   asyncNotice(home, () => ref.invalidate(_homeProvider))!
@@ -200,7 +188,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 ] else ...[
                   _ResumeCarousel(data.recent),
                   agenda,
-                  const _NewScriptRow(),
                 ],
               ],
             ),
@@ -211,7 +198,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 }
 
-/// No script yet: one big lime card.
+/// No script yet.
 class _FirstHero extends StatelessWidget {
   const _FirstHero();
   @override
@@ -219,7 +206,7 @@ class _FirstHero extends StatelessWidget {
     height: 250,
     clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
-      color: CueColors.lime,
+      color: CueColors.night ? CueColors.limeSoft : CueColors.lime,
       borderRadius: BorderRadius.circular(18),
     ),
     child: Stack(
@@ -229,7 +216,7 @@ class _FirstHero extends StatelessWidget {
           bottom: -8,
           width: 210,
           height: 180,
-          child: Doodle('unboxing', day: true),
+          child: Doodle('unboxing'),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
@@ -237,7 +224,7 @@ class _FirstHero extends StatelessWidget {
             '어떤 대본으로\n연습할까요?',
             style: cue(
               30,
-              color: CueColors.onLime,
+              color: CueColors.night ? Colors.white : CueColors.onLime,
               weight: FontWeight.w800,
               height: 1.25,
               spacing: -1.3,
@@ -245,28 +232,6 @@ class _FirstHero extends StatelessWidget {
           ),
         ),
       ],
-    ),
-  );
-}
-
-class _NewScriptRow extends StatelessWidget {
-  const _NewScriptRow();
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 14),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(CueRadius.sm),
-      onTap: () => context.push('/import'),
-      child: SizedBox(
-        height: 48,
-        child: Row(
-          children: [
-            Doodle('doc-add', width: 26, height: 26, color: CueColors.ink),
-            const SizedBox(width: 12),
-            Text('새 대본 올리기', style: cue(15.5, weight: FontWeight.w700)),
-          ],
-        ),
-      ),
     ),
   );
 }
@@ -353,76 +318,78 @@ class _ResumeCard extends StatelessWidget {
   final Color color;
   @override
   Widget build(BuildContext context) {
-    final s = r.script;
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Stack(
-        children: [
-          const Positioned(
-            right: -24,
-            top: 92,
-            width: 180,
-            height: 150,
-            child: Doodle('reading-side'),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '씬 ${two(r.sceneIndex + 1)} ${s.scenes[r.sceneIndex].name}',
-                  maxLines: 1,
+    final s = r;
+    final cover = Stack(
+      children: [
+        const Positioned(
+          right: -24,
+          top: 92,
+          width: 180,
+          height: 150,
+          child: Doodle('reading-side'),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '씬 ${two(r.sceneIndex + 1)} ${s.sceneName}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: cue(14, color: CueColors.flip(const Color(0xFF3E4A52))),
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(right: 120),
+                child: Text(
+                  keepAll(s.title),
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  style: cue(14, color: CueColors.flip(const Color(0xFF3E4A52))),
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.only(right: 120),
-                  child: Text(
-                    keepAll(s.title),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: cue(
-                      30,
-                      weight: FontWeight.w800,
-                      height: 1.2,
-                      spacing: -0.65,
-                    ),
+                  style: cue(
+                    30,
+                    weight: FontWeight.w800,
+                    height: 1.2,
+                    spacing: -0.65,
                   ),
                 ),
-                const Spacer(),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _CoverButton(
-                        '촬영하기',
-                        primary: true,
-                        onTap: () => context.push(
-                          '/script/${s.id}/shoot/${r.sceneIndex}',
-                        ),
+              ),
+              const Spacer(),
+              Row(
+                children: [
+                  Expanded(
+                    child: _CoverButton(
+                      '촬영하기',
+                      primary: true,
+                      onTap: () => context.push(
+                        '/script/${s.id}/shoot/${r.sceneIndex}',
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 112,
-                      child: _CoverButton(
-                        '이어읽기',
-                        onTap: () => context.push(
-                          '/script/${s.id}/read/${r.sceneIndex}',
-                        ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 112,
+                    child: _CoverButton(
+                      '이어읽기',
+                      onTap: () => context.push(
+                        '/script/${s.id}/read/${r.sceneIndex}',
                       ),
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                ],
+              ),
+            ],
           ),
-        ],
+        ),
+      ],
+    );
+    return Material(
+      clipBehavior: Clip.antiAlias,
+      color: color,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: () => context.push('/script/${s.id}'),
+        child: cover,
       ),
     );
   }

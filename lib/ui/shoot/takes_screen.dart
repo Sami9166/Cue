@@ -3,9 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
-import '../../data/queries.dart';
+import '../../data/list_pages.dart';
+import '../../data/records_page.dart';
+import '../common/paged_list.dart';
 import '../../data/trash.dart';
 import '../common/widgets.dart';
+import '../common/coach_marks.dart';
+import 'take_selection.dart';
 import '../common/trash_screen.dart';
 import 'import_gallery_take.dart';
 import '../script/script_screen.dart' show two;
@@ -26,7 +30,10 @@ class TakesScreen extends ConsumerStatefulWidget {
 }
 
 class _TakesScreenState extends ConsumerState<TakesScreen>
-    with WidgetsBindingObserver, DeleteSelection<TakesScreen> {
+    with
+        WidgetsBindingObserver,
+        ItemSelection<TakesScreen>,
+        TakeSelection<TakesScreen> {
   @override
   void initState() {
     super.initState();
@@ -45,128 +52,108 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
     if (state == AppLifecycleState.resumed) ref.invalidate(videoExistsProvider);
   }
 
-  final _picked = <String>[];
-  bool _selecting = false;
   bool _importing = false;
-
-  void _cancelSelection() => setState(() {
-    _selecting = false;
-    _picked.clear();
-  });
-
-  void _toggle(String id, {bool missing = false}) => setState(() {
-    _selecting = true;
-    if (_picked.remove(id) || missing) return;
-    if (_picked.length == 2) _picked.removeAt(0);
-    _picked.add(id);
-  });
-
-  Future<void> _compare(List<TakeRecord> takes) async {
-    final picked = [..._picked];
-    final uris = {for (final r in takes) r.take.id: r.take.mediaUri};
-    final gone = [
-      for (final id in picked)
-        if (uris[id] == null || await videoMissing(ref, uris[id]!)) id,
-    ];
-    if (!mounted) return;
-    if (gone.isNotEmpty) {
-      setState(() => _picked.removeWhere(gone.contains));
-      return toast(context, '영상 파일이 없는 테이크가 있어요.');
-    }
-    context.push('/compare/${picked[0]}/${picked[1]}');
-  }
 
   @override
   Widget build(BuildContext context) {
-    final scriptState = ref.watch(scriptProvider(widget.scriptId));
-    final script = scriptState.value;
-    if (script == null)
+    final provider = sceneInfoProvider((widget.scriptId, widget.sceneIndex));
+    final state = ref.watch(provider);
+    final scene = state.value;
+    if (scene == null) {
       return Scaffold(
         appBar: const CueBar(title: ''),
-        body:
-            asyncNotice(
-              scriptState,
-              () => ref.invalidate(scriptProvider(widget.scriptId)),
-            ) ??
-            const SizedBox.shrink(),
-      );
-    final i = widget.sceneIndex.clamp(0, script.scenes.length - 1);
-    final scene = script.scenes[i];
-    final takeState = ref.watch(sceneTakesProvider(scene.id));
-    final takes = takeState.value ?? const <TakeRecord>[];
-    // A video deleted meanwhile leaves the comparison.
-    final gone = {
-      for (final r in takes)
-        if (ref.watch(videoExistsProvider(r.take.mediaUri)).value == false)
-          r.take.id,
-    };
-    if (_picked.any(gone.contains)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _picked.removeWhere(gone.contains));
-      });
-    }
-    final notice = asyncNotice(
-      takeState,
-      () => ref.invalidate(sceneTakesProvider(scene.id)),
-    );
-    return PopScope(
-      canPop: !_selecting && !deleting,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) deleting ? cancelDelete() : _cancelSelection();
-      },
-      child: Scaffold(
-        appBar: CueBar(
-          title: deleting ? '테이크 선택' : '씬 ${two(i + 1)} ${scene.name}',
-          onBack: deleting ? cancelDelete : _selecting ? _cancelSelection : null,
-          actions: [if (!deleting && !_selecting && takes.isNotEmpty) deleteButton('테이크')],
+        body: Center(
+          child:
+              asyncNotice(state, () => ref.invalidate(provider)) ??
+              (state.isLoading
+                  ? const CircularProgressIndicator()
+                  : const Text('씬을 찾을 수 없어요.')),
         ),
-        body: ListView(
+      );
+    }
+    final i = scene.index;
+    final store = ref.watch(recordsPageStoreProvider);
+    final revision = ref.watch(listsProvider);
+    return CoachMarks(
+      targets: selectionCoach,
+      guide: !selecting && scene.takes > 0 ? CoachGuide.takes : null,
+      onBack: selecting ? cancelSelection : null,
+      child: Scaffold(
+        appBar: selecting
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(72),
+                child: SafeArea(
+                  bottom: false,
+                  child: selectionHeader(
+                    () async =>
+                        (await store.sceneIds(scene.id))
+                            .map((id) => (TrashKind.take, id)),
+                    total: scene.takes,
+                  ),
+                ),
+              )
+            : CueBar(
+                title: '씬 ${two(i + 1)} ${scene.name}',
+                height: 72,
+                actions: [
+                  if (scene.takes > 0)
+                    BarTextButton('선택', onPressed: startSelection),
+                ],
+              ),
+        body: PagedList<TakeListEntry>(
+          revision: (revision, scene.id),
+          count: scene.takes,
+          load: (offset) => store.sceneTakes(scene.id, offset),
+          row: (t, index) => selectionRow(
+            TrashKind.take,
+            t.take.id,
+            Consumer(builder: (_, ref, _) => _row(t, ref)),
+            first: index == 0,
+          ),
           padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
-          children: [
-            if (!deleting) CueButton.primary(
-              '새 테이크 촬영',
-              icon: 'camera',
-              onPressed: () =>
-                  context.push('/script/${script.id}/shoot/$i?list=1'),
-            ),
-            if (!deleting && !_selecting) ...[
-              const SizedBox(height: 8),
-              CueButton('갤러리에서 올리기', icon: 'plus', onPressed: _importing ? null : () async {
-                setState(() => _importing = true);
-                try {
-                  await importGalleryTake(context, ref, scriptId: script.id, sceneId: scene.id);
-                } finally {
-                  if (mounted) setState(() => _importing = false);
-                }
-              }),
-            ],
-            // .compare-bar
-            Padding(
-              padding: const EdgeInsets.only(top: 20, bottom: 2),
-              child: Row(
+          header: [
+            listControl(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Text(
-                      '테이크 ${takes.length}',
-                      style: cue(15, weight: FontWeight.w600),
+                  CueButton.primary(
+                    '새 테이크 촬영',
+                    icon: 'camera',
+                    onPressed: () => context.push(
+                      '/script/${widget.scriptId}/shoot/$i?list=1',
                     ),
                   ),
-                  if (_selecting)
-                    Text(
-                      '${_picked.length}개 선택',
-                      style: cue(13.5, color: CueColors.muted),
-                    ),
-                  if (!deleting && !_selecting && takes.length - gone.length >= 2)
-                    BarTextButton(
-                      '비교하기',
-                      onPressed: () => setState(() => _selecting = true),
-                    ),
+                  const SizedBox(height: 8),
+                  CueButton(
+                    '갤러리에서 올리기',
+                    icon: 'plus',
+                    onPressed: _importing
+                        ? null
+                        : () async {
+                            setState(() => _importing = true);
+                            try {
+                              await importGalleryTake(
+                                context,
+                                ref,
+                                scriptId: widget.scriptId,
+                                sceneId: scene.id,
+                              );
+                            } finally {
+                              if (mounted) setState(() => _importing = false);
+                            }
+                          },
+                  ),
                 ],
               ),
             ),
-            if (notice != null)
-              notice
-            else if (takes.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 20, bottom: 2),
+              child: Text(
+                '테이크 ${scene.takes}',
+                style: cue(15, weight: FontWeight.w600),
+              ),
+            ),
+            if (scene.takes == 0)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Text(
@@ -174,46 +161,15 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
                   style: cue(13.5, color: CueColors.muted, height: 1.8),
                 ),
               ),
-            if (_selecting)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(
-                  '비교할 테이크 두 개를 고르세요.',
-                  style: cue(13.5, color: CueColors.muted),
-                ),
-              ),
-            for (final t in takes) deleteRow(TrashKind.take, t.take.id, _row(t)),
           ],
         ),
-        bottomNavigationBar: deleting ? deleteBar('테이크') : _selecting
-            ? FootBar(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: CueButton('취소', onPressed: _cancelSelection),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: CueButton(
-                          '비교하기',
-                          kind: CueButtonKind.dark,
-                          onPressed: _picked.length == 2
-                              ? () => _compare(takes)
-                              : null,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              )
-            : null,
+        bottomNavigationBar: selecting ? takeSelectionBar(const []) : null,
       ),
     );
   }
 
   // .take-item
-  Widget _row(TakeRecord r) {
+  Widget _row(TakeListEntry r, WidgetRef ref) {
     final t = r.take;
     final exists = ref.watch(videoExistsProvider(t.mediaUri)).value != false;
     final label = r.title;
@@ -224,28 +180,9 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
       ),
       child: Row(
         children: [
-          if (_selecting)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: SizedBox(
-                width: 22,
-                height: 22,
-                child: Checkbox(
-                  value: _picked.contains(t.id),
-                  onChanged: exists ? (_) => _toggle(t.id) : null,
-                  activeColor: CueColors.ink,
-                  checkColor: CueColors.lime,
-                  side: BorderSide(color: CueColors.border, width: 1.5),
-                  semanticLabel: '$label 선택',
-                ),
-              ),
-            ),
           Expanded(
             child: InkWell(
-              onTap: _selecting
-                  ? () => _toggle(t.id, missing: !exists)
-                  : () => context.push('/take/${t.id}'),
-              onLongPress: () => _toggle(t.id, missing: !exists),
+              onTap: () => context.push('/take/${t.id}'),
               child: Row(
                 children: [
                   TakeThumb(t.durationMs),
@@ -299,14 +236,19 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
               ),
             ),
           ),
-          if (!deleting && !_selecting && exists)
+          if (selecting && exists) const SizedBox(width: 48),
+          if (!selecting && exists)
             CueIconButton(
               'share',
               tooltip: '$label 공유',
               onPressed: () => shareVideo(context, ref, t.mediaUri),
             ),
-          if (!deleting && !_selecting)
-            CueIconButton('more', tooltip: '더보기', onPressed: () => showTakeMenu(context, ref, r.take)),
+          if (!selecting)
+            CueIconButton(
+              'more',
+              tooltip: '더보기',
+              onPressed: () => showTakeMenu(context, ref, r.take),
+            ),
         ],
       ),
     );

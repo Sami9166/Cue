@@ -79,6 +79,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
   double _calP0 = 0, _calTop0 = 0, _calDy = 0;
 
   bool _adding = false;
+  Todo? _editing;
+  String? _editDay;
   final _todoText = TextEditingController();
   final _todoFocus = FocusNode();
 
@@ -86,9 +88,16 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
   void initState() {
     super.initState();
     _sel = _anchor = widget.day ?? _today();
+    _todoFocus.onKeyEvent = (_, event) {
+      if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.backspace &&
+          _adding && _todoText.text.isEmpty) {
+        _finishTodo();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    };
     _todoFocus.addListener(() {
-      if (!_todoFocus.hasFocus && _adding && _todoText.text.trim().isEmpty)
-        setState(() => _adding = false);
+      if (!_todoFocus.hasFocus) _finishTodo();
     });
   }
 
@@ -206,8 +215,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
   // ── Selection ────────────────────────────────────────────────────────────
 
   void _select(DateTime d) => setState(() {
+    _finishTodo();
     _sel = d;
-    _adding = false;
     if (!_open || d.month != _anchor.month || d.year != _anchor.year)
       _anchor = d;
   });
@@ -409,18 +418,48 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     }
   }
 
-  Future<void> _addTodo() async {
+  void _startTodo([Todo? todo]) {
+    if (_editDay != null) _finishTodo();
+    _todoText.text = todo?.text ?? '';
+    _todoText.selection = TextSelection.collapsed(offset: _todoText.text.length);
+    setState(() {
+      _editing = todo;
+      _adding = todo == null;
+      _editDay = dayKey(_sel);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _editDay != null) _todoFocus.requestFocus();
+    });
+  }
+
+  Future<void> _finishTodo({bool next = false}) async {
+    final day = _editDay;
+    if (day == null) return;
+    final todo = _editing;
     final text = _todoText.text.trim();
-    if (text.isEmpty) {
-      setState(() => _adding = false);
-      return;
-    }
+    setState(() {
+      _editDay = null;
+      _editing = null;
+      _adding = false;
+    });
+    if (text.isEmpty) return;
+    if (next) _startTodo();
+    if (todo?.text == text) return;
+    final repo = ref.read(scheduleRepositoryProvider);
     try {
-      await ref.read(scheduleRepositoryProvider).addTodo(dayKey(_sel), text);
-      _todoText.clear();
-      refreshSchedule(ref);
+      if (todo == null) {
+        await repo.addTodo(day, text);
+      } else {
+        await repo.renameTodo(todo.id, text);
+      }
+      if (mounted) refreshSchedule(ref);
     } on RepositoryException catch (e) {
-      if (mounted) toast(context, e.message);
+      if (!mounted) return;
+      toast(context, e.message);
+      if (dayKey(_sel) == day && (_editDay == null || (_adding && _todoText.text.isEmpty))) {
+        _startTodo(todo);
+        _todoText.text = text;
+      }
     }
   }
 
@@ -429,38 +468,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     refreshSchedule(ref);
   }
 
-  Future<void> _todoMenu(Todo t) async {
-    final repo = ref.read(scheduleRepositoryProvider);
-    final pick = await showCueSheet<int>(
-      context,
-      (c) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SheetOption('수정', icon: 'edit', onTap: () => Navigator.pop(c, 0)),
-          SheetOption(
-            '삭제',
-            icon: 'trash',
-            last: true,
-            onTap: () => Navigator.pop(c, 1),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || pick == null) return;
-    if (pick == 1) {
-      await moveToTrash(context, ref, TrashKind.todo, t.id);
-      return;
-    } else {
-      final v = await promptText(context, title: '할 일', initial: t.text);
-      if (v == null) return;
-      try {
-        await repo.renameTodo(t.id, v);
-      } on RepositoryException catch (e) {
-        if (mounted) toast(context, e.message);
-      }
-    }
-    refreshSchedule(ref);
+  Future<void> _deleteTodo(Todo t) async {
+    await moveToTrash(context, ref, TrashKind.todo, t.id);
+    if (mounted) refreshSchedule(ref);
   }
 
   // ── Build ────────────────────────────────────────────────────────────────
@@ -1112,39 +1122,49 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
         : null,
   );
 
-  Widget _todoRow(Todo t) => Semantics(
-    checked: t.done,
-    child: InkWell(
-      onTap: () => _toggleTodo(t),
-      onLongPress: () => _todoMenu(t),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: CueColors.line)),
-        ),
-        child: Row(
-          children: [
-            _check(t.done),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                t.text,
-                style: cue(
-                  15,
-                  spacing: -0.3,
-                  color: t.done ? _soft : CueColors.ink,
-                  decoration: t.done ? TextDecoration.lineThrough : null,
-                ).copyWith(decorationColor: _soft),
-              ),
+  Widget _todoRow(Todo t) => Container(
+    key: ValueKey(t.id),
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: CueColors.line)),
+    ),
+    child: Row(
+      children: [
+        Semantics(
+          checked: t.done,
+          label: t.text,
+          child: InkWell(
+            onTap: () => _toggleTodo(t),
+            onLongPress: () => _deleteTodo(t),
+            child: SizedBox.square(
+              dimension: 48,
+              child: Align(alignment: Alignment.centerLeft, child: _check(t.done)),
             ),
-          ],
+          ),
         ),
-      ),
+        Expanded(
+          child: _editing?.id == t.id
+              ? _todoInput()
+              : InkWell(
+                  onTap: () => _startTodo(t),
+                  onLongPress: () => _deleteTodo(t),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(t.text, style: cue(
+                        15, spacing: -0.3, color: t.done ? _soft : CueColors.ink,
+                        decoration: t.done ? TextDecoration.lineThrough : null,
+                      ).copyWith(decorationColor: _soft)),
+                    ),
+                  ),
+                ),
+        ),
+      ],
     ),
   );
 
   Widget _todoAddRow() => InkWell(
-    onTap: () => setState(() => _adding = true),
+    onTap: () => _startTodo(),
     child: SizedBox(
       height: 48,
       child: Row(
@@ -1155,7 +1175,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
               child: CueIcon('plus', size: 18, color: CueColors.muted),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 26),
           Text('할 일', style: cue(15, color: CueColors.muted)),
         ],
       ),
@@ -1166,13 +1186,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     height: 48,
     child: Row(
       children: [
-        _check(false),
-        const SizedBox(width: 12),
+        if (_adding) SizedBox(width: 48, child: Align(alignment: Alignment.centerLeft, child: _check(false))),
         Expanded(
           child: TextField(
             controller: _todoText,
             focusNode: _todoFocus,
-            autofocus: true,
             style: cue(15, spacing: -0.3),
             textInputAction: TextInputAction.done,
             inputFormatters: [LengthLimitingTextInputFormatter(Todo.maxLength)],
@@ -1180,7 +1198,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
               hintText: '할 일',
               hintStyle: cue(15, color: CueColors.flip(const Color(0xFF9A9E96))),
             ),
-            onEditingComplete: _addTodo,
+            onEditingComplete: () => _finishTodo(next: true),
             onTapOutside: (_) => _todoFocus.unfocus(),
           ),
         ),
