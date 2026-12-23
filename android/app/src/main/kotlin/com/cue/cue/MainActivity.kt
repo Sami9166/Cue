@@ -17,6 +17,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var rehearsal: Rehearsal? = null
+    private var paddleOcr: PaddleOcr? = null
 
     override fun onStop() {
         rehearsal?.stop()
@@ -26,6 +27,8 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         rehearsal?.close()
         rehearsal = null
+        paddleOcr?.close()
+        paddleOcr = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -46,6 +49,9 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         rehearsal = Rehearsal(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        val paddle = PaddleOcr(applicationContext)
+        paddleOcr = paddle
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cue/paddleOcr").setMethodCallHandler(paddle::handle)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cue/galleryVideo").setMethodCallHandler(::mediaCall)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cue/launch").setMethodCallHandler { call, result ->
             if (call.method == "nightMode") {

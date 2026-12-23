@@ -102,6 +102,9 @@ String _sceneName(String rest, String whole) {
   return n.isEmpty ? whole.trim() : n;
 }
 
+// OCR may drop the separator in a heading such as "화장실밤".
+final _joinedTime = RegExp(r'[가-힣]{2,}(?:낮|밤|아침|저녁|새벽)$');
+
 final _numbered = RegExp(r'^(\d+)(?:-\d+)?\s*[.)]\s*(.*)$');
 
 // A numbered heading without a place or time ("47. 몽타주", "114.에필로그")
@@ -141,7 +144,7 @@ List<SceneCandidate> _scenes(List<String> t, Set<int> skip) {
       if (style.numbered) {
         // "1. 장소 / 낮": short, names a place or time, numbers go up
         // (an epilogue may start again from 1).
-        if (t[i].length > 40 || !_placeTime.hasMatch(t[i])) continue;
+        if (t[i].length > 40 || (!_placeTime.hasMatch(t[i]) && !_joinedTime.hasMatch(t[i]))) continue;
         final no = int.parse(RegExp(r'^\d+').firstMatch(t[i])!.group(0)!);
         if (no <= lastNo) drops++;
         lastNo = no;
@@ -278,7 +281,7 @@ ParseResult parseScript(List<String> paragraphs) {
 
 // ── Speaker marks in the original text ─
 
-/// A speaker mark at the start of a paragraph: "민호:", "[유나]", "지훈<tab>",
+/// A speaker mark at the start of a paragraph: "민호:", "[유나]", `지훈<tab>`,
 /// "수아(F)", or a name alone on its line. [end] is where the speech starts
 /// (the whole length for a name alone).
 class SpeakerMark {

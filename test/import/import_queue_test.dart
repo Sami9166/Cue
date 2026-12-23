@@ -18,6 +18,16 @@ void main() {
   setUp(() => c = ProviderContainer());
   tearDown(() => c.dispose());
 
+  test('numbered scene headings survive a missing OCR separator before time', () {
+    final scenes = proposeScenes([
+      '9.사장실.밤',
+      '민규 형님, 확인했습니다.',
+      '10. 킹스 카바래 화장실밤',
+      '승호 미안합니다.',
+    ]);
+    expect(scenes.map((s) => s.start), [0, 2]);
+  });
+
   test('failed extraction is marked with its reason and cannot finish', () async {
     await q().addFiles([
       ImportSource('broken.docx', Uint8List.fromList([1, 2, 3])),

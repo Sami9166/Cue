@@ -1,0 +1,7 @@
+PP-OCRv5 mobile detection and Korean recognition models
+Copyright PaddlePaddle Authors. Licensed under Apache License 2.0.
+ONNX model representations distributed by RapidOCR.
+https://github.com/PaddlePaddle/PaddleOCR
+https://www.modelscope.cn/models/RapidAI/RapidOCR
+ch_PP-OCRv5_det_mobile.onnx SHA256 4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae
+korean_PP-OCRv5_rec_mobile.onnx SHA256 cd6e2ea50f6943ca7271eb8c56a877a5a90720b7047fe9c41a2e541a25773c9b

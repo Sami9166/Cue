@@ -16,6 +16,11 @@ import Photos
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "CuePaddleOcr") {
+      let channel = FlutterMethodChannel(name: "cue/paddleOcr", binaryMessenger: registrar.messenger())
+      let paddle = PaddleOcr()
+      channel.setMethodCallHandler { call, reply in paddle.handle(call, reply) }
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "CueGalleryVideo") {
       let channel = FlutterMethodChannel(name: "cue/galleryVideo", binaryMessenger: registrar.messenger())
       channel.setMethodCallHandler { call, reply in
@@ -786,5 +791,78 @@ private final class SupertonicOnnx {
       result.append(contentsOf: chunk)
     }
     return result
+  }
+}
+
+// AppDelegate's bridging header exposes the existing ONNX Runtime pod.
+// All sessions are used on the serial queue.
+private final class PaddleOcr {
+  private let worker = DispatchQueue(label: "cue.paddle-ocr")
+  private var env: ORTEnv?
+  private var sessions = [String: ORTSession]()
+
+  private func invalid() -> NSError {
+    NSError(domain: "CuePaddleOcr", code: 1)
+  }
+
+  private func session(_ model: String) throws -> ORTSession {
+    if let session = sessions[model] { return session }
+    guard model == "det" || model == "rec" else { throw invalid() }
+    let key = FlutterDartProject.lookupKey(forAsset: "assets/ocr/\(model).onnx")
+    guard let path = Bundle.main.path(forResource: key, ofType: nil) else { throw invalid() }
+    if env == nil { env = try ORTEnv(loggingLevel: .warning) }
+    guard let env = env else { throw invalid() }
+    let options = try ORTSessionOptions()
+    try options.setIntraOpNumThreads(2)
+    let session = try ORTSession(env: env, modelPath: path, sessionOptions: options)
+    sessions[model] = session
+    return session
+  }
+
+  func handle(_ call: FlutterMethodCall, _ reply: @escaping FlutterResult) {
+    guard call.method == "run" else { reply(FlutterMethodNotImplemented); return }
+    guard let args = call.arguments as? [String: Any], let model = args["model"] as? String,
+          let input = args["input"] as? FlutterStandardTypedData,
+          let shape = args["shape"] as? [Int], shape.count == 4,
+          shape.allSatisfy({ $0 > 0 }), shape.reduce(1, *) * 4 == input.data.count else {
+      reply(FlutterError(code: "paddle_args", message: nil, details: nil)); return
+    }
+    worker.async {
+      do {
+        let response: [String: Any] = try autoreleasepool {
+          let tensor = try ORTValue(tensorData: NSMutableData(data: input.data), elementType: .float,
+                                    shape: shape.map { NSNumber(value: $0) })
+          guard let output = try self.session(model).run(withInputs: ["x": tensor],
+              outputNames: ["fetch_name_0"], runOptions: nil)["fetch_name_0"] else { throw self.invalid() }
+          let dims = try output.tensorTypeAndShapeInfo().shape.map { $0.intValue }
+          let data = try output.tensorData() as Data
+          if model == "det" {
+            return ["shape": dims, "values": FlutterStandardTypedData(float32: data)]
+          }
+          guard dims.count == 3, dims[0] == 1, dims[1] > 0, dims[2] > 0,
+                data.count == dims[1] * dims[2] * 4 else { throw self.invalid() }
+          let steps = dims[1], classes = dims[2]
+          var tokens = [Int32](repeating: 0, count: steps)
+          var scores = [Float](repeating: 0, count: steps)
+          data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            let values = bytes.bindMemory(to: Float.self)
+            for t in 0..<steps {
+              let offset = t * classes
+              var best = 0
+              for c in 1..<classes where values[offset + c] > values[offset + best] { best = c }
+              tokens[t] = Int32(best)
+              scores[t] = values[offset + best]
+            }
+          }
+          let tokenData = tokens.withUnsafeBufferPointer { Data(buffer: $0) }
+          let scoreData = scores.withUnsafeBufferPointer { Data(buffer: $0) }
+          return ["tokens": FlutterStandardTypedData(int32: tokenData),
+                  "scores": FlutterStandardTypedData(float32: scoreData)]
+        }
+        DispatchQueue.main.async { reply(response) }
+      } catch {
+        DispatchQueue.main.async { reply(FlutterError(code: "paddle_error", message: error.localizedDescription, details: nil)) }
+      }
+    }
   }
 }
