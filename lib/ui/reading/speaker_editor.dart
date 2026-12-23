@@ -21,6 +21,7 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
   bool _unassigned = false;
 
   Script? _cachedScript;
+  Future<Script?>? _fullScript;
   final _names = <String, String>{};
 
   // Resolve each scene just like the reader, even for script-wide edits.
@@ -45,12 +46,27 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
     Map<String, String> sceneNames,
   ) async {
     if (_saving) return;
-    _loadCast(state.script);
+    Script? script;
+    try {
+      script = await (_fullScript ??= ref.read(
+        scriptProvider(widget.scriptId).future,
+      ));
+    } catch (_) {
+      _fullScript = null;
+      if (mounted) toast(context, '대본을 불러오지 못했어요.');
+      return;
+    }
+    if (!mounted) return;
+    if (script == null) {
+      toast(context, '대본을 찾을 수 없어요.');
+      return;
+    }
+    _loadCast(script);
     final name = sceneNames[p.id];
     final same = <String>{
       p.id,
       if (name != null)
-        for (final other in state.script.paragraphs)
+        for (final other in script.paragraphs)
           if (other.speakerOverride == null && _names[other.id] == name)
             other.id,
     };
@@ -73,6 +89,8 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
           .read(readingProvider(widget.scriptId).notifier)
           .setSpeaker(ids, change.role);
       if (!mounted) return;
+      _fullScript = null;
+      _cachedScript = null;
       refreshData(ref);
       if (change.all) toast(context, '대사 ${ids.length}줄의 배역을 바꿨어요.');
     } catch (_) {
@@ -97,7 +115,8 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
     return Scaffold(
       appBar: CueBar(
         title: '배역 수정',
-        sub: '씬 ${(state.sceneIndex + 1).toString().padLeft(2, '0')}  ${state.scene.name}',
+        sub:
+            '씬 ${(state.sceneIndex + 1).toString().padLeft(2, '0')}  ${state.scene.name}',
         onBack: () => Navigator.pop(context),
       ),
       body: SafeArea(

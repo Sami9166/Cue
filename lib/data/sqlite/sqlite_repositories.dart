@@ -101,6 +101,60 @@ class SqliteScriptRepository implements ScriptRepository {
   }
 
   @override
+  Future<Script?> getScriptOutline(String id) async {
+    final db = await _db;
+    final head = await db.rawQuery(_q(sql.selectScript, 'selectScript'), [id]);
+    if (head.isEmpty) return null;
+    final s = head.first;
+    return Script(
+      id: s['id'] as String,
+      title: s['title'] as String,
+      sourceName: s['source_name'] as String,
+      sourceFormat: s['source_format'] as String,
+      missedPages: (jsonDecode(s['missed_pages'] as String) as List)
+          .cast<int>(),
+      appendWarnings: (jsonDecode(s['append_warnings'] as String) as List)
+          .cast<String>(),
+      createdAt: _time(s['created_at']),
+      lastOpenedAt: _timeOrNull(s['last_opened_at']),
+      lastSceneId: s['last_scene_id'] as String?,
+      display: DialogueDisplay.fromCode(_int(s['display_mode'])),
+      hideNotes: _bool(s['hide_notes']),
+      paragraphs: const [],
+      scenes: [
+        for (final r in await db.rawQuery(
+          _q(sql.selectScenes, 'selectScenes'),
+          [id],
+        ))
+          Scene(
+            id: r['id'] as String,
+            seq: _int(r['seq']),
+            name: r['name'] as String,
+            startParagraphId: r['start_paragraph_id'] as String,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<List<Paragraph>> paragraphsForScene(
+    String scriptId,
+    String sceneId,
+  ) async => [
+    for (final r in await (await _db).rawQuery(
+      _q(sql.selectSceneParagraphs, 'selectSceneParagraphs'),
+      [sceneId, scriptId],
+    ))
+      Paragraph(
+        id: r['id'] as String,
+        seq: _int(r['seq']),
+        text: r['text'] as String,
+        picked: _bool(r['picked']),
+        speakerOverride: r['speaker_override'] as String?,
+      ),
+  ];
+
+  @override
   Future<Script> createScript(NewScript n) async {
     final title = n.title.trim();
     if (title.isEmpty) throw const RepositoryException('대본 이름을 입력해 주세요.');
@@ -453,6 +507,52 @@ class SqliteAnnotationRepository implements AnnotationRepository {
   final Future<Database> _db;
 
   @override
+  Future<SceneAnnotations> annotationsForScene(
+    String scriptId,
+    String sceneId,
+  ) async {
+    final db = await _db;
+    final args = [scriptId, sceneId, scriptId];
+    return (
+      highlights: [
+        for (final r in await db.rawQuery(
+          _q(sql.selectSceneHighlights, 'selectSceneHighlights'),
+          args,
+        ))
+          _highlight(r),
+      ],
+      memos: [
+        for (final r in await db.rawQuery(
+          _q(sql.selectSceneMemos, 'selectSceneMemos'),
+          args,
+        ))
+          _memo(r),
+      ],
+      inks: [
+        for (final r in await db.rawQuery(
+          _q(sql.selectSceneInk, 'selectSceneInk'),
+          args,
+        ))
+          InkStroke(
+            id: r['id'] as String,
+            scriptId: r['script_id'] as String,
+            paragraphId: r['paragraph_id'] as String,
+            points: [
+              for (final p in jsonDecode(r['points'] as String) as List)
+                InkPoint((p[0] as num).toDouble(), (p[1] as num).toDouble()),
+            ],
+            colorValue: _int(r['color_value']),
+            width: (r['width'] as num).toDouble(),
+            canvasWidth: (r['canvas_width'] as num).toDouble(),
+            fontSize: (r['font_size'] as num).toDouble(),
+            lineSpacing: (r['line_spacing'] as num).toDouble(),
+            createdAt: _time(r['created_at']),
+          ),
+      ],
+    );
+  }
+
+  @override
   Future<List<Highlight>> highlightsFor(String scriptId) async => [
     for (final r in await (await _db).rawQuery(
       _q(sql.selectHighlights, 'selectHighlights'),
@@ -595,6 +695,84 @@ class SqliteAnnotationRepository implements AnnotationRepository {
       await txn.rawDelete('DELETE FROM ink_strokes WHERE script_id = ?', [
         scriptId,
       ]);
+      for (final h in highlights) {
+        await txn.rawInsert(sql.insertHighlight, [
+          h.id,
+          h.scriptId,
+          h.paragraphId,
+          h.start,
+          h.end,
+          _ms(h.createdAt),
+          h.colorIndex,
+          _flag(h.underline),
+        ]);
+      }
+      for (final s in inks) {
+        await txn.rawInsert(sql.insertInk, [
+          s.id,
+          s.scriptId,
+          s.paragraphId,
+          jsonEncode([
+            for (final p in s.points) [p.x, p.y],
+          ]),
+          s.colorValue,
+          s.width,
+          s.canvasWidth,
+          s.fontSize,
+          s.lineSpacing,
+          _ms(s.createdAt),
+        ]);
+      }
+    });
+  }
+
+  @override
+  Future<void> replaceSceneMarks(
+    String scriptId,
+    String sceneId,
+    List<Highlight> highlights,
+    List<InkStroke> inks,
+  ) async {
+    final invalidHighlight = highlights.any(
+      (h) =>
+          h.scriptId != scriptId ||
+          h.end <= h.start ||
+          h.colorIndex < 0 ||
+          h.colorIndex > 3,
+    );
+    final invalidInk = inks.any(
+      (s) =>
+          s.scriptId != scriptId ||
+          s.points.isEmpty ||
+          [
+            s.width,
+            s.canvasWidth,
+            s.fontSize,
+            s.lineSpacing,
+          ].any((v) => !v.isFinite || v <= 0) ||
+          s.points.any((p) => !p.x.isFinite || !p.y.isFinite),
+    );
+    if (invalidHighlight || invalidInk) {
+      throw const RepositoryException('필기 데이터를 복원할 수 없어요.');
+    }
+
+    final db = await _db;
+    await db.transaction((txn) async {
+      final rows = await txn.rawQuery(
+        _q(sql.selectSceneParagraphs, 'selectSceneParagraphs'),
+        [sceneId, scriptId],
+      );
+      final ids = {for (final row in rows) row['id']};
+      if (highlights.any((h) => !ids.contains(h.paragraphId)) ||
+          inks.any((s) => !ids.contains(s.paragraphId))) {
+        throw const RepositoryException('필기할 대사를 찾을 수 없어요.');
+      }
+      final args = [scriptId, sceneId, scriptId];
+      await txn.rawDelete(
+        _q(sql.deleteSceneHighlights, 'deleteSceneHighlights'),
+        args,
+      );
+      await txn.rawDelete(_q(sql.deleteSceneInk, 'deleteSceneInk'), args);
       for (final h in highlights) {
         await txn.rawInsert(sql.insertHighlight, [
           h.id,

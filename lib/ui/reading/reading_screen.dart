@@ -180,10 +180,12 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       final prepared = await _prepareVoicePack(request);
       if (prepared == null || !_voiceRequestCurrent(request)) return;
       final showSettings = settings || prepared.downloaded;
+      final fullScript = await ref.read(scriptProvider(widget.scriptId).future);
+      if (fullScript == null || !_voiceRequestCurrent(request)) return;
       final options = await VoiceOptions.load(
         prepared.pack,
         widget.scriptId,
-        s.script.paragraphs,
+        fullScript.paragraphs,
         persistAssignments: !showSettings,
       );
       if (!mounted || !_voiceRequestCurrent(request)) {

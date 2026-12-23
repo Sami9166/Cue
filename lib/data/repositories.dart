@@ -36,6 +36,12 @@ abstract interface class ScriptRepository {
 
   Future<Script?> getScript(String id);
 
+  /// Script metadata and scene boundaries without loading every paragraph.
+  Future<Script?> getScriptOutline(String id);
+
+  /// Paragraphs between this scene's start and the next scene's start.
+  Future<List<Paragraph>> paragraphsForScene(String scriptId, String sceneId);
+
   /// Assigns ids and stores everything atomically. Throws on blank title.
   Future<Script> createScript(NewScript script);
 
@@ -199,6 +205,8 @@ abstract interface class ScheduleRepository {
 }
 
 abstract interface class AnnotationRepository {
+  Future<SceneAnnotations> annotationsForScene(String scriptId, String sceneId);
+
   Future<List<Highlight>> highlightsFor(String scriptId);
 
   Future<Highlight> addHighlight({
@@ -219,6 +227,14 @@ abstract interface class AnnotationRepository {
   /// Restores annotation history in one transaction, retaining stable ids.
   Future<void> replaceMarks(
     String scriptId,
+    List<Highlight> highlights,
+    List<InkStroke> inks,
+  );
+
+  /// Replaces only marks attached to paragraphs in [sceneId].
+  Future<void> replaceSceneMarks(
+    String scriptId,
+    String sceneId,
     List<Highlight> highlights,
     List<InkStroke> inks,
   );
@@ -244,3 +260,9 @@ abstract interface class AnnotationRepository {
 
   Future<void> deleteMemo(String id);
 }
+
+typedef SceneAnnotations = ({
+  List<Highlight> highlights,
+  List<Memo> memos,
+  List<InkStroke> inks,
+});

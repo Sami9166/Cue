@@ -40,7 +40,7 @@
 // ── Schema ──────────────────────────────────────────────────────────────────
 
 /// Bump this when tables change, and add the steps to [migrations].
-const schemaVersion = 10;
+const schemaVersion = 12;
 
 /// Run in order on a brand-new database (CREATE TABLE, CREATE INDEX, ...).
 const createTables = <String>[
@@ -191,11 +191,34 @@ const createTables = <String>[
   createTakesLiveCreatedIndex,
   createTakeNotesLiveTakeIndex,
   createScenesScriptSeqIndex,
+  ...listIndexes,
+  createParagraphsScriptSeqIndex,
+  createHighlightsScriptParagraphIndex,
+  createMemosLiveScriptParagraphIndex,
+  createInkScriptParagraphIndex,
 ];
 
-const createTakesLiveCreatedIndex = 'CREATE INDEX takes_live_created ON takes(created_at DESC, id DESC) WHERE trashed_at IS NULL';
-const createTakeNotesLiveTakeIndex = 'CREATE INDEX take_notes_live_take ON take_notes(take_id) WHERE trashed_at IS NULL';
-const createScenesScriptSeqIndex = 'CREATE INDEX scenes_script_seq ON scenes(script_id, seq)';
+const listIndexes = [
+  'CREATE INDEX live_scene_takes ON takes(scene_id, take_no, id) WHERE trashed_at IS NULL',
+  'CREATE INDEX live_script_takes ON takes(script_id) WHERE trashed_at IS NULL',
+  'CREATE INDEX IF NOT EXISTS live_memos_script_paragraph ON memos(script_id, paragraph_id) WHERE trashed_at IS NULL',
+  'CREATE INDEX live_scripts ON scripts(last_opened_at DESC, created_at DESC, id) WHERE trashed_at IS NULL',
+];
+
+const createTakesLiveCreatedIndex =
+    'CREATE INDEX takes_live_created ON takes(created_at DESC, id DESC) WHERE trashed_at IS NULL';
+const createTakeNotesLiveTakeIndex =
+    'CREATE INDEX take_notes_live_take ON take_notes(take_id) WHERE trashed_at IS NULL';
+const createScenesScriptSeqIndex =
+    'CREATE INDEX scenes_script_seq ON scenes(script_id, seq)';
+const createParagraphsScriptSeqIndex =
+    'CREATE INDEX IF NOT EXISTS paragraphs_script_seq ON paragraphs(script_id, seq)';
+const createHighlightsScriptParagraphIndex =
+    'CREATE INDEX IF NOT EXISTS highlights_script_paragraph ON highlights(script_id, paragraph_id)';
+const createMemosLiveScriptParagraphIndex =
+    'CREATE INDEX IF NOT EXISTS live_memos_script_paragraph ON memos(script_id, paragraph_id) WHERE trashed_at IS NULL';
+const createInkScriptParagraphIndex =
+    'CREATE INDEX IF NOT EXISTS ink_script_paragraph ON ink_strokes(script_id, paragraph_id)';
 
 const addImportBatch = 'ALTER TABLE import_jobs ADD COLUMN batch_id TEXT';
 
@@ -268,7 +291,19 @@ const migrations = <int, List<String>>{
     'ALTER TABLE events ADD COLUMN trashed_at INTEGER',
     'ALTER TABLE todos ADD COLUMN trashed_at INTEGER',
   ],
-  9: [createTakesLiveCreatedIndex, createTakeNotesLiveTakeIndex, createScenesScriptSeqIndex],
+  9: [
+    createTakesLiveCreatedIndex,
+    createTakeNotesLiveTakeIndex,
+    createScenesScriptSeqIndex,
+  ],
+  10: listIndexes,
+  11: [
+    'DROP INDEX IF EXISTS live_script_memos',
+    createParagraphsScriptSeqIndex,
+    createHighlightsScriptParagraphIndex,
+    createMemosLiveScriptParagraphIndex,
+    createInkScriptParagraphIndex,
+  ],
 };
 
 // ── Scripts ─────────────────────────────────────────────────────────────────
@@ -344,6 +379,55 @@ const selectParagraphs = '''
         ORDER BY seq
     ''';
 
+const _sceneParagraphIds = '''
+        SELECT p.id
+        FROM paragraphs p
+        JOIN scenes current_scene
+          ON current_scene.id = ? AND current_scene.script_id = p.script_id
+        WHERE p.script_id = ?
+          AND p.seq >= (
+            SELECT start_paragraph.seq
+            FROM paragraphs start_paragraph
+            WHERE start_paragraph.id = current_scene.start_paragraph_id
+          )
+          AND p.seq < COALESCE((
+            SELECT next_start.seq
+            FROM scenes next_scene
+            JOIN paragraphs next_start
+              ON next_start.id = next_scene.start_paragraph_id
+            WHERE next_scene.script_id = current_scene.script_id
+              AND next_scene.seq > current_scene.seq
+            ORDER BY next_scene.seq
+            LIMIT 1
+          ), 9223372036854775807)
+    ''';
+
+/// Params: scene_id, script_id
+/// Columns: id, seq, text, picked, speaker_override — one scene only
+const selectSceneParagraphs = '''
+        SELECT p.id, p.seq, p.text, p.picked, p.speaker_override
+        FROM paragraphs p
+        JOIN scenes current_scene
+          ON current_scene.id = ? AND current_scene.script_id = p.script_id
+        WHERE p.script_id = ?
+          AND p.seq >= (
+            SELECT start_paragraph.seq
+            FROM paragraphs start_paragraph
+            WHERE start_paragraph.id = current_scene.start_paragraph_id
+          )
+          AND p.seq < COALESCE((
+            SELECT next_start.seq
+            FROM scenes next_scene
+            JOIN paragraphs next_start
+              ON next_start.id = next_scene.start_paragraph_id
+            WHERE next_scene.script_id = current_scene.script_id
+              AND next_scene.seq > current_scene.seq
+            ORDER BY next_scene.seq
+            LIMIT 1
+          ), 9223372036854775807)
+        ORDER BY p.seq
+    ''';
+
 /// Params: script_id
 /// Columns: id, seq, name, start_paragraph_id   — ordered by seq
 const selectScenes = '''
@@ -409,6 +493,14 @@ const selectHighlights = '''
         WHERE script_id = ?
     ''';
 
+/// Params: script_id, scene_id, script_id — one scene only
+const selectSceneHighlights =
+    '''
+        SELECT id, script_id, paragraph_id, start, end, created_at, color_index, underline
+        FROM highlights
+        WHERE script_id = ? AND paragraph_id IN ($_sceneParagraphIds)
+    ''';
+
 /// Params: id, script_id, paragraph_id, start, end, created_at
 const insertHighlight = '''
         INSERT INTO highlights (
@@ -431,6 +523,14 @@ const deleteHighlight = '''
 
 const selectInk =
     'SELECT * FROM ink_strokes WHERE script_id = ? ORDER BY created_at, id';
+
+/// Params: script_id, scene_id, script_id — one scene only
+const selectSceneInk =
+    '''
+        SELECT * FROM ink_strokes
+        WHERE script_id = ? AND paragraph_id IN ($_sceneParagraphIds)
+        ORDER BY created_at, id
+    ''';
 const insertInk = '''INSERT INTO ink_strokes
   (id, script_id, paragraph_id, points, color_value, width, canvas_width, font_size, line_spacing, created_at)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''';
@@ -443,6 +543,31 @@ const selectMemos = '''
         SELECT id, script_id, paragraph_id, start, end, quote, body, remind_before_shoot, created_at, updated_at
         FROM memos
         WHERE trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM scripts s WHERE s.id = memos.script_id AND s.trashed_at IS NOT NULL) AND script_id = ?
+    ''';
+
+/// Params: script_id, scene_id, script_id — live memos in one scene
+const selectSceneMemos =
+    '''
+        SELECT id, script_id, paragraph_id, start, end, quote, body, remind_before_shoot, created_at, updated_at
+        FROM memos
+        WHERE trashed_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM scripts s WHERE s.id = memos.script_id AND s.trashed_at IS NOT NULL)
+          AND script_id = ?
+          AND paragraph_id IN ($_sceneParagraphIds)
+    ''';
+
+/// Params: script_id, scene_id, script_id — clear marks in one scene
+const deleteSceneHighlights =
+    '''
+        DELETE FROM highlights
+        WHERE script_id = ? AND paragraph_id IN ($_sceneParagraphIds)
+    ''';
+
+/// Params: script_id, scene_id, script_id — clear ink in one scene
+const deleteSceneInk =
+    '''
+        DELETE FROM ink_strokes
+        WHERE script_id = ? AND paragraph_id IN ($_sceneParagraphIds)
     ''';
 
 /// Params: limit

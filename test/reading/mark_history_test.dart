@@ -17,8 +17,8 @@ class _DelayedScripts extends SqliteScriptRepository {
   final loading = Completer<void>();
 
   @override
-  Future<Script?> getScript(String id) async {
-    final script = await super.getScript(id);
+  Future<Script?> getScriptOutline(String id) async {
+    final script = await super.getScriptOutline(id);
     final pending = release;
     if (pending != null) {
       loading.complete();
