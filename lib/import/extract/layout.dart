@@ -45,6 +45,14 @@ String _base(String name) => name.split('(').first.replaceAll(' ', '');
 
 final _nameLike = RegExp(r'^[가-힣A-Za-z0-9 .]{1,12}(\([^)]{1,12}\))?$');
 
+final _nameStart = RegExp(r'^[가-힣A-Za-z]');
+
+bool _separatedName(Row r) =>
+    r.runs.length >= 2 &&
+    _nameLike.hasMatch(r.runs.first.text.trim()) &&
+    _nameStart.hasMatch(r.runs.first.text.trim()) &&
+    r.runs[1].left - r.runs.first.right >= r.height * 1.5;
+
 double _quantile(List<double> xs, double q) {
   if (xs.isEmpty) return 0;
   final s = [...xs]..sort();
@@ -62,11 +70,21 @@ List<List<Row>> _withoutRepeats(List<List<Row>> pages) {
     }
   }
   final many = math.max(5, pages.length / 2);
+  List<Run> keep(Row row) {
+    final runs = row.runs.where((r) => seen[spot(r, row)]! < many).toList();
+    // A name or a short reply may recur at the same height across pages.
+    // If one half of a name/body pair survives, keep the other half too.
+    if (_separatedName(row) && (runs.contains(row.runs.first) || runs.contains(row.runs[1]))) {
+      return [for (final (i, run) in row.runs.indexed) if (i < 2 || runs.contains(run)) run];
+    }
+    return runs;
+  }
+
   return [
     for (final p in pages)
       [
         for (final row in p)
-          if (row.runs.where((r) => seen[spot(r, row)]! < many).toList() case final kept when kept.isNotEmpty)
+          if (keep(row) case final kept when kept.isNotEmpty)
             Row(kept, row.top, row.height, spaceAfter: row.spaceAfter),
       ],
   ];
@@ -114,15 +132,32 @@ List<String> laidOutPages(List<List<Row>> pages) {
   for (final r in rows.where(besides)) {
     sideNames[_base(r.runs.first.text)] = (sideNames[_base(r.runs.first.text)] ?? 0) + 1;
   }
-  final columns = !centredLayout &&
-      sideNames.values.where((n) => n >= 2).length >= 2 &&
-      sideNames.values.fold(0, (a, b) => a + b) >= 8;
   final firsts = <int, int>{};
   for (final r in rows.where(besides)) {
     final x = (r.left * 100).round();
     firsts[x] = (firsts[x] ?? 0) + 1;
   }
   final nameCol = firsts.isEmpty ? -1 : firsts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+  // Repetition identifies the format; a one-line role in the same columns
+  // still has a speaker mark when the name and body are clearly separated.
+  bool aligned(Row r) =>
+      besides(r) &&
+      ((r.left * 100).round() - nameCol).abs() <= 1 &&
+      _separatedName(r);
+  final alignedRows = rows.where(aligned).toList();
+  final alignedNames = <String, int>{};
+  for (final r in alignedRows) {
+    final name = _base(r.runs.first.text);
+    alignedNames[name] = (alignedNames[name] ?? 0) + 1;
+  }
+  final sideCount = sideNames.values.fold(0, (a, b) => a + b);
+  final established = sideNames.values.where((n) => n >= 2).length >= 2 && sideCount >= 8;
+  // Short audition excerpts need fewer rows when both columns agree.
+  final compact = alignedRows.length >= 3 &&
+      alignedNames.length >= 2 &&
+      alignedNames.values.any((n) => n >= 2) &&
+      alignedRows.length * 3 >= sideCount * 2;
+  final columns = !centredLayout && (established || compact);
   // A name in the name column printed a little off its dialogue's row.
   final paired = <Row>{};
   List<Row> pair(List<Row> page) {
@@ -147,7 +182,7 @@ List<String> laidOutPages(List<List<Row>> pages) {
     return out;
   }
 
-  bool isSpeaker(Row r) => paired.contains(r) || columns && besides(r) && sideNames[_base(r.runs.first.text)]! >= 2;
+  bool isSpeaker(Row r) => paired.contains(r) || columns && (aligned(r) || besides(r) && sideNames[_base(r.runs.first.text)]! >= 2);
 
   // Dialogue starts where the row under a name starts.
   final under = <int, int>{};
