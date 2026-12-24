@@ -54,6 +54,16 @@ void main() {
     Future<void> tap(String text) async {
       await tester.tap(find.text(text).last);
       await tester.pumpAndSettle();
+      if (text == '왔어?' || text == '민호: 왔어?') {
+        // Opening the editor fetches the full script asynchronously.
+        for (var i = 0; i < 100 && find.text('배역 선택').evaluate().isEmpty; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('배역 선택'), findsOneWidget);
+      }
     }
 
     Future<void> save(String action, String? expected) async {

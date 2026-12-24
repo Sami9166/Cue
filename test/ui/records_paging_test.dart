@@ -111,7 +111,21 @@ void main() {
     expect(enabled('삭제'), isTrue);
     expect(enabled('비교하기'), isFalse);
     Future<void> tapBox(int i) async {
-      await tester.tap(find.byType(Checkbox).at(i));
+      final label = find.text('영상 $i');
+      final scrollable = find.byType(Scrollable).first;
+      tester.state<ScrollableState>(scrollable).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(label, 120, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      final row = find.ancestor(
+        of: label,
+        matching: find.byType(MergeSemantics),
+      ).first;
+      final box = find.descendant(of: row, matching: find.byType(Checkbox));
+      expect(box, findsOneWidget);
+      await tester.ensureVisible(box);
+      await tester.pumpAndSettle();
+      await tester.tap(box);
       await tester.pumpAndSettle();
     }
     await tapBox(2);
