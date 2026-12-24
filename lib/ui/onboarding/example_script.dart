@@ -6,7 +6,7 @@ import '../../domain/script.dart';
 import '../../parse/script_parser.dart';
 import 'onboarding_sample.dart';
 
-const _exampleScriptKey = 'onboarding.exampleScriptId';
+const _exampleScriptKey = 'onboarding.exampleScriptId.v2';
 
 /// The example script, added once and reused after. Its practice lines are
 /// picked and its first scene is marked opened, ready to read.
