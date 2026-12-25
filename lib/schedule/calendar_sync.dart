@@ -50,8 +50,7 @@ class CalendarSync {
       for (final i in await _phone.read(from, to))
         if (!ours.contains(i.eventId)) i.toEvent(),
     ];
-    await _repo.replacePhoneEvents(events);
-    return events.length;
+    return _repo.replacePhoneEvents(events);
   });
 
   /// Writes Cue events into [calendarId]: new ones are added, changed ones

@@ -193,10 +193,11 @@ abstract interface class ScheduleRepository {
   Future<void> clearPhoneDelete(String phoneEventId);
 
   /// Same order as [eventsBetween].
-  Future<List<PhoneEvent>> phoneEventsBetween(String fromDay, String toDay);
+  Future<List<PhoneEvent>> phoneEventsBetween(String fromDay, String toDay, {bool includeHidden = false});
 
-  /// Replaces every stored phone event with [events].
-  Future<void> replacePhoneEvents(List<PhoneEvent> events);
+  /// Replaces the phone snapshot, retaining local dismissals. Returns the
+  /// number of visible events.
+  Future<int> replacePhoneEvents(List<PhoneEvent> events);
 
   /// In the order they were added.
   Future<List<Todo>> todosFor(String day);

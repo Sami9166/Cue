@@ -8,6 +8,7 @@ enum TrashKind {
   memo('memos', '대본 메모'),
   takeNote('take_notes', '테이크 메모'),
   event('events', '일정'),
+  phoneEvent('dismissed_phone_events', '일정'),
   todo('todos', '할 일');
 
   const TrashKind(this.table, this.label);
@@ -37,15 +38,32 @@ class Trash {
     final cutoff = (now ?? DateTime.now())
         .subtract(trashLifetime)
         .millisecondsSinceEpoch;
-    await db.transaction((txn) async {
-      for (final kind in TrashKind.values) {
-        await txn.delete(
-          kind.table,
-          where: sql.expiredTrash,
-          whereArgs: [cutoff],
-        );
-      }
-    });
+    await db.transaction((txn) => _purgeExpired(txn, cutoff));
+  }
+
+  static Future<void> _purgeExpired(DatabaseExecutor txn, int cutoff) async {
+    for (final kind in TrashKind.values) {
+      await _purge(txn, kind, sql.expiredTrash, [cutoff]);
+    }
+  }
+
+  static Future<void> _purge(
+    DatabaseExecutor txn,
+    TrashKind kind,
+    String where, [
+    List<Object?>? args,
+  ]) async {
+    if (kind == TrashKind.phoneEvent) {
+      // Expiry removes the trash entry, not the dismissal of the original.
+      await txn.update(
+        kind.table,
+        {'title': '', 'trashed_at': null},
+        where: where,
+        whereArgs: args,
+      );
+    } else {
+      await txn.delete(kind.table, where: where, whereArgs: args);
+    }
   }
 
   Future<int> count() async {
@@ -75,6 +93,10 @@ class Trash {
     final batch = (await _db).batch();
     final now = DateTime.now().millisecondsSinceEpoch;
     for (final (kind, id) in targets) {
+      if (kind == TrashKind.phoneEvent) {
+        batch.rawInsert(sql.dismissPhoneEvent, [now, id]);
+        continue;
+      }
       batch.update(
         kind.table,
         {'trashed_at': now},
@@ -89,18 +111,20 @@ class Trash {
     final db = await _db;
     return db.transaction((txn) async {
       // A restored child must not outlive an expired parent.
-      for (final kind in TrashKind.values) {
-        await txn.delete(
-          kind.table,
-          where: sql.expiredTrash,
-          whereArgs: [_cutoff(DateTime.now())],
-        );
+      final cutoff = _cutoff(DateTime.now());
+      await _purgeExpired(txn, cutoff);
+      if (entry.kind == TrashKind.phoneEvent) {
+        return await txn.delete(
+              entry.kind.table,
+              where: sql.restoreTrashId,
+              whereArgs: [entry.id, cutoff],
+            ) != 0;
       }
       return await txn.update(
             entry.kind.table,
             {'trashed_at': null},
             where: sql.restoreTrashId,
-            whereArgs: [entry.id, _cutoff(DateTime.now())],
+            whereArgs: [entry.id, cutoff],
           ) !=
           0;
     });
@@ -109,7 +133,7 @@ class Trash {
   Future<void> empty() async {
     await (await _db).transaction((txn) async {
       for (final kind in TrashKind.values) {
-        await txn.delete(kind.table, where: sql.onlyTrash);
+        await _purge(txn, kind, sql.onlyTrash);
       }
     });
   }

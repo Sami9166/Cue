@@ -23,7 +23,7 @@ Future<bool> confirmTrashMove(
     TrashKind.script => '대본을',
     TrashKind.take => '테이크를',
     TrashKind.memo || TrashKind.takeNote => '메모를',
-    TrashKind.event => '일정을',
+    TrashKind.event || TrashKind.phoneEvent => '일정을',
     TrashKind.todo => '할 일을',
   };
   return confirmSheet(
@@ -407,7 +407,7 @@ class _TrashTile extends StatelessWidget {
       TrashKind.script => 'book',
       TrashKind.take => 'play',
       TrashKind.memo || TrashKind.takeNote => 'comment',
-      TrashKind.event => 'calendar',
+      TrashKind.event || TrashKind.phoneEvent => 'calendar',
       TrashKind.todo => 'check',
     };
     final expires = entry.expires;

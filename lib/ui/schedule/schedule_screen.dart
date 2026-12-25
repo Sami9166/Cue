@@ -261,18 +261,20 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     context.push('/script/${s.id}/read/$index');
   }
 
-  /// A phone event: link a script to it, which makes it a Cue event.
+  /// A phone event: link a script or remove just this instance from Cue.
   Future<void> _phoneItem(ScheduleItem it) async {
     final p = it.phone;
     if (p == null) return;
     final repo = ref.read(scheduleRepositoryProvider);
     // Every instance of a repeating event shares one phone row; linking one
     // would hide and rewrite them all.
-    final all = await repo.phoneEventsBetween('0000-01-01', '9999-12-31');
+    final all = await repo.phoneEventsBetween(
+      '0000-01-01', '9999-12-31', includeHidden: true,
+    );
     final repeats = all.where((x) => x.eventId == p.eventId).length > 1;
     if (!mounted) return;
     final d = dayOf(p.day);
-    final link = await showCueSheet<bool>(
+    final action = await showCueSheet<int>(
       context,
       (c) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -287,16 +289,34 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
             ].join('\n'),
             style: cue(14.5, height: 1.5, color: CueColors.flip(const Color(0xFF4B4E48))),
           ),
-          if (!repeats) ...[
-            const SizedBox(height: 22),
-            CueCta('대본 연결하기', onPressed: () => Navigator.pop(c, true)),
-          ],
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              Expanded(
+                child: CueButton('삭제', height: 54, onPressed: () => Navigator.pop(c, 1)),
+              ),
+              if (!repeats) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: CueButton.primary('대본 연결하기', height: 54, onPressed: () => Navigator.pop(c, 0)),
+                ),
+              ],
+            ],
+          ),
           const SizedBox(height: 6),
         ],
       ),
     );
-    if (link != true || !mounted) return;
-    _after(await showEventSheet(context, ref, day: d, from: p));
+    if (action == null || !mounted) return;
+    if (action == 0) {
+      _after(await showEventSheet(context, ref, day: d, from: p));
+    } else {
+      await moveToTrash(
+        context, ref, TrashKind.phoneEvent, p.id,
+        details: 'Cue에서만 삭제해요.\n기기 캘린더의 원본은 그대로 남아요.',
+      );
+    }
   }
 
   Future<void> _calendarMenu() async {

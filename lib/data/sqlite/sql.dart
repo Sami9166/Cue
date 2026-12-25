@@ -34,13 +34,13 @@
 //   • Deleting a script keeps its events but clears their script_id and
 //     scene_id (ON DELETE SET NULL works). A deleted scene clears scene_id.
 //   • phone_events is a copy of the phone calendar, replaced as a whole on
-//     every 받기. Nothing points at it.
+//     every 받기. Hidden instance IDs are independent of this snapshot.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── Schema ──────────────────────────────────────────────────────────────────
 
 /// Bump this when tables change, and add the steps to [migrations].
-const schemaVersion = 12;
+const schemaVersion = 13;
 
 /// Run in order on a brand-new database (CREATE TABLE, CREATE INDEX, ...).
 const createTables = <String>[
@@ -176,6 +176,7 @@ const createTables = <String>[
         place TEXT
     )
     ''',
+  createDismissedPhoneEvents,
   // pending phone deletes: phone calendar events for deletion on the next sync(Only events created by this application)
   '''
     CREATE TABLE pending_phone_deletes(
@@ -197,6 +198,16 @@ const createTables = <String>[
   createMemosLiveScriptParagraphIndex,
   createInkScriptParagraphIndex,
 ];
+
+// An instance stays hidden after its seven-day trash entry expires. Only the
+// ID remains then; a refresh never changes the user's local dismissal.
+const createDismissedPhoneEvents = '''
+    CREATE TABLE dismissed_phone_events(
+        id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL,
+        trashed_at INTEGER
+    )
+    ''';
 
 const listIndexes = [
   'CREATE INDEX live_scene_takes ON takes(scene_id, take_no, id) WHERE trashed_at IS NULL',
@@ -304,6 +315,7 @@ const migrations = <int, List<String>>{
     createMemosLiveScriptParagraphIndex,
     createInkScriptParagraphIndex,
   ],
+  12: [createDismissedPhoneEvents],
 };
 
 // ── Scripts ─────────────────────────────────────────────────────────────────
@@ -896,13 +908,25 @@ const deletePendingPhoneDelete = '''
         DELETE FROM pending_phone_deletes WHERE phone_event_id = ?
     ''';
 
-/// Params: from_day, to_day   (inclusive)
+const visiblePhoneEvent = '''
+        NOT EXISTS (SELECT 1 FROM dismissed_phone_events d WHERE d.id = phone_events.id)
+    ''';
+
+/// Params: from_day, to_day (inclusive), include_hidden (0 or 1)
 /// Columns: id, title, day, start_minute, place   — same order as [selectEventsBetween]
 const selectPhoneEventsBetween = '''
         SELECT id, title, day, start_minute, place
         FROM phone_events
-        WHERE day BETWEEN ? AND ?
+        WHERE day BETWEEN ? AND ? AND (? = 1 OR $visiblePhoneEvent)
         ORDER BY day ASC, start_minute ASC
+    ''';
+
+const countVisiblePhoneEvents = 'SELECT COUNT(*) FROM phone_events WHERE $visiblePhoneEvent';
+
+/// Params: trashed_at, instance_id
+const dismissPhoneEvent = '''
+        INSERT OR IGNORE INTO dismissed_phone_events (id, title, trashed_at)
+        SELECT id, title, ? FROM phone_events WHERE id = ?
     ''';
 
 /// Params: none   — empties phone_events before a new 받기 is stored
@@ -993,6 +1017,8 @@ const selectTrash = '''
     JOIN takes t ON t.id = n.take_id LEFT JOIN scripts s ON s.id = t.script_id
     WHERE n.trashed_at IS NOT NULL AND t.trashed_at IS NULL AND s.trashed_at IS NULL
   UNION ALL SELECT 'event', id, title, trashed_at FROM events
+    WHERE trashed_at IS NOT NULL
+  UNION ALL SELECT 'phoneEvent', id, title, trashed_at FROM dismissed_phone_events
     WHERE trashed_at IS NOT NULL
   UNION ALL SELECT 'todo', id, text, trashed_at FROM todos
     WHERE trashed_at IS NOT NULL

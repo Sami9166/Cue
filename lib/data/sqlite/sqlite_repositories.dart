@@ -1349,11 +1349,12 @@ class SqliteScheduleRepository implements ScheduleRepository {
   @override
   Future<List<PhoneEvent>> phoneEventsBetween(
     String fromDay,
-    String toDay,
-  ) async => [
+    String toDay, {
+    bool includeHidden = false,
+  }) async => [
     for (final r in await (await _db).rawQuery(
       _q(sql.selectPhoneEventsBetween, 'selectPhoneEventsBetween'),
-      [fromDay, toDay],
+      [fromDay, toDay, includeHidden ? 1 : 0],
     ))
       PhoneEvent(
         id: r['id'] as String,
@@ -1365,8 +1366,8 @@ class SqliteScheduleRepository implements ScheduleRepository {
   ];
 
   @override
-  Future<void> replacePhoneEvents(List<PhoneEvent> events) async {
-    await (await _db).transaction((txn) async {
+  Future<int> replacePhoneEvents(List<PhoneEvent> events) async {
+    return (await _db).transaction((txn) async {
       await txn.rawDelete(_q(sql.deletePhoneEvents, 'deletePhoneEvents'));
       final batch = txn.batch();
       for (final e in events) {
@@ -1379,6 +1380,7 @@ class SqliteScheduleRepository implements ScheduleRepository {
         ]);
       }
       await batch.commit(noResult: true);
+      return Sqflite.firstIntValue(await txn.rawQuery(sql.countVisiblePhoneEvents))!;
     });
   }
 

@@ -76,8 +76,9 @@ class CueEvent {
       );
 }
 
-/// An event received from the phone calendar. Read-only in Cue; replaced as a
-/// whole on every 받기. [id] is the phone's instance key (event id + start).
+/// An event received from the phone calendar, replaced on every 받기. Cue can
+/// dismiss an instance locally without writing to the original calendar.
+/// [id] is the phone's instance key (event id + start).
 class PhoneEvent {
   const PhoneEvent({required this.id, required this.title, required this.day, this.startMinute, this.place});
 
