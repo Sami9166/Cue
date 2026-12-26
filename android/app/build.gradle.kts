@@ -39,7 +39,8 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 24 // flutter_rhwp requires 24
-        if (voiceEngine == "supertonic-onnx") {
+        // With --split-per-abi, --target-platform picks the ABIs instead; Gradle rejects both.
+        if (voiceEngine == "supertonic-onnx" && !project.hasProperty("split-per-abi")) {
             ndk { abiFilters.addAll(listOf("arm64-v8a", "x86_64")) }
         }
         targetSdk = flutter.targetSdkVersion
