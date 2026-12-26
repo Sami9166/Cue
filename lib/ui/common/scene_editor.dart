@@ -125,9 +125,15 @@ class SceneEditorState extends State<SceneEditor> {
     // Anything changed since, typing included, would be lost by an undo.
     if (_undo != null && !identical(boundaries, _undoable)) _closeUndo();
     // Stay on the same paragraph when ones above it are split or joined.
+    // A split paragraph's key goes to its last part, so the anchor follows the
+    // key before it: its own first part has to stay at the top.
     if (_anchor > 0 && old.keys != null && keys != null && _anchor < old.keys!.length) {
-      final i = keys!.indexOf(old.keys![_anchor]);
-      if (i > 0) _anchor = i;
+      final before = keys!.indexOf(old.keys![_anchor - 1]), own = keys!.indexOf(old.keys![_anchor]);
+      if (before >= 0) {
+        _anchor = before + 1;
+      } else if (own > 0) {
+        _anchor = own;
+      }
     }
     if (_anchor >= paragraphs.length) _anchor = paragraphs.isEmpty ? 0 : paragraphs.length - 1;
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -33,6 +35,11 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
   final _ctrls = <TextEditingController>[];
   final _nodes = <FocusNode>[];
 
+  /// What a split just moved out of its field. Keys already on their way when
+  /// the field was cut still come with it in front.
+  String _moved = '';
+  Timer? _movedTimer;
+
   ImportDraft? get _draft => queueItemById(ref.read(importQueueProvider), widget.itemId)?.draft;
 
   @override
@@ -55,6 +62,7 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
 
   @override
   void dispose() {
+    _movedTimer?.cancel();
     _title.dispose();
     for (final c in _ctrls) {
       c.dispose();
@@ -87,19 +95,21 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
   }
 
   /// Replaces paragraph [i] with [parts] (none deletes it) in the draft and
-  /// keeps the fields in step.
-  void _replace(int i, List<String> parts) {
+  /// keeps the fields in step. The field being typed in must live on: moving
+  /// focus to another one loses the letters typed meanwhile. So a split adds
+  /// the new fields above it, and a join says which other field to [drop].
+  void _replace(int i, List<String> parts, {int? drop}) {
     final d = _draft!;
     final paras = [...d.paragraphs]..replaceRange(i, i + 1, parts);
     if (parts.isEmpty) {
-      final c = _ctrls.removeAt(i), n = _nodes.removeAt(i);
+      final c = _ctrls.removeAt(drop ?? i), n = _nodes.removeAt(drop ?? i);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         c.dispose();
         n.dispose();
       });
     } else {
-      _ctrls.insertAll(i + 1, [for (final t in parts.skip(1)) _ctrl(t)]);
-      _nodes.insertAll(i + 1, [for (var k = 1; k < parts.length; k++) FocusNode()]);
+      _ctrls.insertAll(i, [for (final t in parts.take(parts.length - 1)) _ctrl(t)]);
+      _nodes.insertAll(i, [for (var k = 1; k < parts.length; k++) FocusNode()]);
     }
     ref.read(importQueueProvider.notifier).update(widget.itemId, (d) => d.copyWith(
           paragraphs: paras,
@@ -114,27 +124,29 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
     _busy = false;
   }
 
-  void _focus(int i) => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && i < _nodes.length) _nodes[i].requestFocus();
-      });
-
   void _onEdit(TextEditingController c) {
     final i = _ctrls.indexOf(c);
     final d = _draft;
     if (_busy || i < 0 || d == null || i >= d.paragraphs.length) return;
     final text = c.text, sel = c.selection.baseOffset;
     if (!text.contains(_z)) return _backspace(d, i, text);
-    final body = text.replaceAll(_z, '');
+    var body = text.replaceAll(_z, '');
     // Cursor in body coordinates; typing before the marker puts it back in front.
-    final at = sel < 0 ? body.length : text.substring(0, sel).replaceAll(_z, '').length;
-    if (!text.startsWith(_z) || sel == 0) _set(c, body, at);
+    var at = sel < 0 ? body.length : text.substring(0, sel).replaceAll(_z, '').length;
+    final late = _moved.isNotEmpty && body.startsWith(_moved);
+    if (late) {
+      body = body.substring(_moved.length);
+      at = (at - _moved.length).clamp(0, body.length);
+    }
+    if (late || !text.startsWith(_z) || sel == 0) _set(c, body, at);
     if (body.contains('\n')) {
       final parts = body.split('\n');
-      final last = parts.length - 1;
-      _set(c, parts.first, parts.first.length);
+      final cut = body.lastIndexOf('\n') + 1;
+      _moved = '${late ? _moved : ''}${body.substring(0, cut)}';
+      _movedTimer?.cancel();
+      _movedTimer = Timer(const Duration(milliseconds: 50), () => _moved = '');
       _replace(i, parts);
-      _set(_ctrls[i + last], parts[last], (at - body.lastIndexOf('\n') - 1).clamp(0, parts[last].length));
-      return _focus(i + last);
+      return _set(c, parts.last, (at - cut).clamp(0, parts.last.length));
     }
     if (body != d.paragraphs[i]) _replace(i, [body]);
   }
@@ -145,17 +157,15 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
     final starts = [for (final b in d.boundaries) b.start];
     if (i > 0 && !starts.contains(i)) {
       final prev = d.paragraphs[i - 1];
-      _set(_ctrls[i - 1], prev + rest, prev.length);
-      _nodes[i - 1].requestFocus();
-      _replace(i, []);
+      _replace(i, [], drop: i - 1);
       _replace(i - 1, [prev + rest]);
-      return;
+      return _set(_ctrls[i - 1], prev + rest, prev.length);
     }
     final end = starts.firstWhere((s) => s > i, orElse: () => d.paragraphs.length);
     if (rest.isEmpty && i + 1 < end) {
-      _nodes[i + 1].requestFocus();
-      _replace(i, []);
-      return;
+      final next = d.paragraphs[i + 1];
+      _replace(i, [], drop: i + 1);
+      return _set(_ctrls[i], next, 0);
     }
     _set(_ctrls[i], rest, 0);
   }
