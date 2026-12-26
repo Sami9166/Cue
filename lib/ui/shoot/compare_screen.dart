@@ -444,6 +444,13 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
     await _scrubTo(p, (n.positionMs - s.mark!).clamp(p.minT, p.maxT));
   }
 
+  Future<void> _closeEditor() async {
+    if (_editText.text.trim().isNotEmpty && !await confirmDiscard(context)) {
+      return;
+    }
+    if (mounted) setState(() => _editing = null);
+  }
+
   Future<void> _saveNote() async {
     final (s, n) = _editing!;
     if (_savingNote) return;
@@ -567,7 +574,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
     return PopScope(
       canPop: !writing,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _editing = null);
+        if (!didPop) _closeEditor();
       },
       child: CoachMarks(
         targets: _coach,
@@ -846,7 +853,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
               size: 20,
               extent: 44,
               color: CueColors.onDarkSoft,
-              onPressed: () => setState(() => _editing = null),
+              onPressed: _closeEditor,
             ),
             const SizedBox(width: 4),
             CueButton.primary(

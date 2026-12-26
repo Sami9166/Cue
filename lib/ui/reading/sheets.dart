@@ -26,60 +26,102 @@ class MemoDeleted extends MemoSheetResult {
 }
 
 /// 구절 메모: 새 메모의 촬영 전 다시 보기는 기본으로 꺼져 있다.
-Future<MemoSheetResult?> showMemoSheet(BuildContext context, {required String quote, String body = '', bool remind = false, bool existing = false}) {
-  final ctrl = TextEditingController(text: body);
-  var r = remind;
-  return showCueSheet<MemoSheetResult>(
-    context,
-    (c) => StatefulBuilder(
-      builder: (c, set) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SheetTitle('구절 메모'),
-          Container(
+Future<MemoSheetResult?> showMemoSheet(BuildContext context, {required String quote, String body = '', bool remind = false, bool existing = false}) =>
+    showCueSheet<MemoSheetResult>(context, (_) => _MemoSheet(quote, body, remind, existing), drag: false);
+
+class _MemoSheet extends StatefulWidget {
+  const _MemoSheet(this.quote, this.body, this.remind, this.existing);
+  final String quote, body;
+  final bool remind, existing;
+  @override
+  State<_MemoSheet> createState() => _MemoSheetState();
+}
+
+class _MemoSheetState extends State<_MemoSheet> {
+  late final _ctrl = TextEditingController(text: widget.body);
+  late bool _remind = widget.remind;
+  bool _wholeQuote = false;
+
+  String get _text => _ctrl.text.trim();
+
+  /// A new memo without text has nothing to lose.
+  bool get _changed => widget.existing ? _text != widget.body.trim() || _remind != widget.remind : _text.isNotEmpty;
+
+  // Memos saved empty before this rule stay editable.
+  bool get _canSave => _text.isNotEmpty || (widget.existing && widget.body.trim().isEmpty);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope<MemoSheetResult>(
+    // Saving and deleting pop with a result; only leaving is asked about.
+    canPop: !_changed,
+    onPopInvokedWithResult: (didPop, _) async {
+      if (didPop) return;
+      if (await confirmDiscard(context) && context.mounted) Navigator.pop(context);
+    },
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SheetTitle('구절 메모'),
+        GestureDetector(
+          onTap: () => setState(() => _wholeQuote = !_wholeQuote),
+          child: Container(
             padding: const EdgeInsets.all(14),
             margin: const EdgeInsets.only(bottom: 14),
             decoration: BoxDecoration(color: CueColors.blue, borderRadius: BorderRadius.circular(CueRadius.sm)),
-            child: Text('“$quote”', style: cue(16, height: 1.7)),
-          ),
-          SizedBox(
-            height: 130,
-            child: TextField(
-              controller: ctrl,
-              autofocus: !existing,
-              expands: true,
-              maxLines: null,
-              textAlignVertical: TextAlignVertical.top,
-              style: cue(15.5, height: 1.8),
-              decoration: cueInput(hint: '메모 쓰기'),
+            child: Text(
+              '“${widget.quote}”',
+              maxLines: _wholeQuote ? null : 3,
+              overflow: _wholeQuote ? null : TextOverflow.ellipsis,
+              style: cue(16, height: 1.7),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6, bottom: 10),
-            child: CueCheck(label: '촬영 전에 다시 보기', value: r, onChanged: (v) => set(() => r = v)),
+        ),
+        SizedBox(
+          height: 130,
+          child: TextField(
+            controller: _ctrl,
+            autofocus: !widget.existing,
+            expands: true,
+            maxLines: null,
+            textAlignVertical: TextAlignVertical.top,
+            onChanged: (_) => setState(() {}),
+            style: cue(15.5, height: 1.8),
+            decoration: cueInput(hint: '메모 쓰기'),
           ),
-          Row(
-            children: [
-              Expanded(
-                child: existing
-                    ? CueButton(
-                        '삭제',
-                        icon: 'trash',
-                        onPressed: () async {
-                          if (await confirmTrashMove(c, TrashKind.memo) && c.mounted) {
-                            Navigator.pop(c, const MemoDeleted());
-                          }
-                        },
-                      )
-                    : CueButton('닫기', onPressed: () => Navigator.pop(c)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: CueButton.primary('저장', onPressed: () => Navigator.pop(c, MemoSaved(MemoInput(ctrl.text.trim(), r))))),
-            ],
-          ),
-        ],
-      ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 10),
+          child: CueCheck(label: '촬영 전에 다시 보기', value: _remind, onChanged: (v) => setState(() => _remind = v)),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: widget.existing
+                  ? CueButton(
+                      '삭제',
+                      icon: 'trash',
+                      onPressed: () async {
+                        if (await confirmTrashMove(context, TrashKind.memo) && context.mounted) {
+                          Navigator.pop(context, const MemoDeleted());
+                        }
+                      },
+                    )
+                  : CueButton('닫기', onPressed: () => Navigator.maybePop(context)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: CueButton.primary('저장', onPressed: _canSave ? () => Navigator.pop(context, MemoSaved(MemoInput(_text, _remind))) : null),
+            ),
+          ],
+        ),
+      ],
     ),
   );
 }

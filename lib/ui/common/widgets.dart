@@ -736,9 +736,13 @@ class CueSwitch extends StatelessWidget {
 /// `.sheet`: bottom sheet with a grab handle, 22px top corners.
 Future<T?> showCueSheet<T>(
   BuildContext context,
-  Widget Function(BuildContext) builder,
-) => showModalBottomSheet<T>(
+  Widget Function(BuildContext) builder, {
+  // Dragging a sheet down skips PopScope, so a sheet that asks before it
+  // closes turns it off.
+  bool drag = true,
+}) => showModalBottomSheet<T>(
   context: context,
+  enableDrag: drag,
   // Over the tab bar, not under it.
   useRootNavigator: true,
   isScrollControlled: true,
@@ -763,17 +767,20 @@ Future<T?> showCueSheet<T>(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Center(
-            child: Container(
-              width: 38,
-              height: 4,
-              margin: const EdgeInsets.only(top: 4, bottom: 12),
-              decoration: BoxDecoration(
-                color: CueColors.switchOff,
-                borderRadius: BorderRadius.circular(2),
+          if (drag)
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                margin: const EdgeInsets.only(top: 4, bottom: 12),
+                decoration: BoxDecoration(
+                  color: CueColors.switchOff,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            const SizedBox(height: 12),
           builder(c),
         ],
       ),
@@ -982,6 +989,15 @@ Future<bool> confirmSheet(
       ),
     ) ??
     false;
+
+/// Asks before unsaved writing is thrown away.
+Future<bool> confirmDiscard(BuildContext context) => confirmSheet(
+  context,
+  title: '저장하지 않고 나갈까요?',
+  body: '',
+  confirm: '나가기',
+  danger: true,
+);
 
 /// Dashed rounded outline (`border: 1.5px dashed`), used by the import drop box.
 class DashedBox extends StatelessWidget {
