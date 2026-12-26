@@ -330,12 +330,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           SheetOption(
-            '기기 캘린더에서 가져오기',
+            '캘린더에서 가져오기',
             icon: 'receive',
             onTap: () => Navigator.pop(c, 0),
           ),
           SheetOption(
-            '기기 캘린더로 내보내기',
+            '캘린더로 내보내기',
             icon: 'send',
             last: name == null,
             onTap: () => Navigator.pop(c, 1),
@@ -368,7 +368,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
       refreshSchedule(ref);
       toast(context, switch (n) {
         null => '기기 캘린더 접근을 허용해 주세요.',
-        0 => '가져올 새 일정이 없어요.',
+        0 => '새 일정이 없어요.',
         _ => '일정 $n개를 가져왔어요.',
       });
     } on CalendarException catch (e) {
@@ -386,7 +386,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
       }
       final cals = await phone.calendars();
       if (!mounted) return;
-      if (cals.isEmpty) return toast(context, '일정을 추가할 수 있는 캘린더가 없어요.');
+      if (cals.isEmpty) return toast(context, '저장할 캘린더가 없어요.');
       var id = await sync.savedCalendarId();
       if (choose || id == null || !cals.any((c) => c.id == id)) {
         if (!mounted) return;

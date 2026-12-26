@@ -221,7 +221,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
         setState(() {
           _saving = false;
           _alreadySaved = video;
-          _error = '갤러리에 저장했어요. 테이크에는 추가하지 못했어요.';
+          _error = '갤러리에만 저장됐어요.';
         });
     }
   }
@@ -329,7 +329,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                                   child: Padding(
                                     padding: const EdgeInsets.all(16),
                                     child: Text(
-                                      '미리보기 없이도 영상을 저장할 수 있어요.',
+                                      '미리보기를 불러오지 못했어요.\n저장은 할 수 있어요.',
                                       textAlign: TextAlign.center,
                                       style: cue(
                                         14,
@@ -416,7 +416,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                                 ),
                               const SizedBox(height: 16),
                               Text(
-                                '설명 (선택)',
+                                '설명',
                                 style: cue(13, color: CueColors.muted),
                               ),
                               const SizedBox(height: 7),
@@ -476,7 +476,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                                 _saving
                                     ? '저장 중'
                                     : _alreadySaved != null
-                                    ? '테이크 다시 저장'
+                                    ? '테이크에 추가'
                                     : '저장',
                                 height: 44,
                                 fontSize: 14,
@@ -490,7 +490,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                       if (_free && _prep != _Prep.failed) ...[
                         const SizedBox(height: 8),
                         CueButton(
-                          '저장하고 보내기',
+                          '저장하고 공유',
                           icon: 'share',
                           height: 44,
                           fontSize: 14,

@@ -96,11 +96,11 @@ class _ResceneScreenState extends ConsumerState<ResceneScreen> {
     final s = _script;
     if (s == null) return const Scaffold(appBar: CueBar(title: '씬 다시 나누기'), body: SizedBox.shrink());
     final screen = Scaffold(
-      appBar: const CueBar(title: '씬 다시 나누기'),
+      appBar: CueBar(title: '씬 다시 나누기', sub: '씬 ${_b.length}개'),
       body: SceneEditor(coach: _coach, paragraphs: [for (final p in s.paragraphs) p.text], boundaries: _b, onChanged: (b) => setState(() => _b = b)),
       bottomNavigationBar: FootBar(children: [
-        CueButton('씬 구분 되돌리기', onPressed: () => setState(() => _b = _initial)),
-        CueButton.primary('씬 ${_b.length}개 저장', onPressed: _saving ? null : _save),
+        CueButton('처음으로 되돌리기', onPressed: () => setState(() => _b = _initial)),
+        CueButton.primary('저장', onPressed: _saving ? null : _save),
       ]),
     );
     return CoachMarks(targets: _coach, guide: _saving ? null : CoachGuide.scene, child: screen);

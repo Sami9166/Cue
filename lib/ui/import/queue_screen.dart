@@ -176,7 +176,7 @@ class _BatchState extends ConsumerState<_Batch> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       CueSwitch(
         title: '한 대본으로 합치기',
-        sub: together ? '위에서부터 순서대로 이어 붙여요.' : '대본을 각각 저장해요.',
+        sub: together ? '위에서부터 이어 붙여요.' : null,
         value: together,
         onChanged: (v) => ref.read(_batchOptionsProvider.notifier).setOptions(batchId, _BatchOptions(together: v, order: sorted.map((item) => item.id).toList())),
       ),

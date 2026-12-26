@@ -159,7 +159,7 @@ class SqliteScriptRepository implements ScriptRepository {
   @override
   Future<Script> createScript(NewScript n) async {
     final title = n.title.trim();
-    if (title.isEmpty) throw const RepositoryException('대본 이름을 입력해 주세요.');
+    if (title.isEmpty) throw const RepositoryException('대본 제목을 입력해 주세요.');
     if (n.paragraphs.isEmpty) throw const RepositoryException('본문이 비어 있어요.');
     final scriptId = _uuid.v4();
     final paraIds = [for (final _ in n.paragraphs) _uuid.v4()];
@@ -288,7 +288,7 @@ class SqliteScriptRepository implements ScriptRepository {
   @override
   Future<void> renameScript(String id, String title) async {
     final t = title.trim();
-    if (t.isEmpty) throw const RepositoryException('대본 이름을 입력해 주세요.');
+    if (t.isEmpty) throw const RepositoryException('대본 제목을 입력해 주세요.');
     final n = await (await _db).rawUpdate(
       _q(sql.updateScriptTitle, 'updateScriptTitle'),
       [t, id],

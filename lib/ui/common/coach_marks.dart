@@ -8,21 +8,20 @@ import '../../app/theme.dart';
 import 'widgets.dart';
 
 enum CoachPoint {
-  selectItems('여러 개 선택하기', '대본이나 메모를 길게 눌러 선택하세요.'),
-  selectTakes('테이크 선택', '길게 눌러 선택하세요. 같은 씬에서 두 개를 고르면 비교할 수 있어요.'),
-  edit('대본 수정하기', '수정할 대사나 지문을 누르세요.'),
-  split('씬 나누기', '문단 사이를 누르면 새 씬이 시작돼요.'),
-  merge('두 씬 합치기', '×를 누르면 위 씬과 합쳐져요.'),
-  pick('내 대사 고르기', '가리고 싶은 대사를 고르세요.'),
-  tools('대본에 필기하기', '도구를 고른 뒤 대본에 표시하세요.'),
-  mic('상대역 목소리 듣기', '누르면 상대역 대사가 나와요. 길게 눌러 목소리를 바꾸세요.'),
-  highlight('형광펜으로 표시하기', '길게 눌러 색을 고르세요.\n반대로 그으면 지워져요.'),
-  memo('대사에 메모 남기기', '대사를 누르면 한 줄이 선택돼요. 일부만 고를 땐 드래그하세요.'),
-  ink('손으로 필기하기', '한 손가락으로 쓰고, 두 손가락으로 스크롤하세요.'),
-  shoot('촬영하기', '누르면 촬영이 시작돼요. 다시 누르면 멈춰요.'),
-  shootMic('상대역 음성', '누르면 음성이 켜져요. 길게 누르면 설정이 열려요.'),
-  matchA('', '같은 대사가 시작될 때 각 영상의 ‘여기 맞추기’를 누르세요.'),
-  sound('', 'A와 B 중 소리를 들을 영상을 고르세요.'),
+  selectItems('여러 개 선택하기', '길게 눌러 선택하세요.'),
+  selectTakes('테이크 선택', '같은 씬의 테이크 두 개를 골라\n비교하세요.'),
+  edit('대본 수정하기', '대사나 지문을 눌러 수정하세요.'),
+  split('씬 나누기', '문단 사이를 눌러 씬을 나누세요.'),
+  merge('두 씬 합치기', '×를 눌러 위 씬과 합치세요.'),
+  pick('내 대사 고르기', '내 대사를 선택하세요.'),
+  tools('대본에 필기하기', '형광펜, 밑줄, 손필기를\n사용할 수 있어요.'),
+  mic('상대역 목소리 듣기', '길게 누르면 목소리를 바꿀 수 있어요.'),
+  highlight('형광펜으로 표시하기', '길게 눌러 색을 바꾸고,\n반대로 그어 지우세요.'),
+  memo('대사에 메모 남기기', '한 줄은 탭, 일부는 드래그하세요.'),
+  ink('손으로 필기하기', '한 손가락으로 쓰고\n두 손가락으로 이동하세요.'),
+  shootMic('상대역 음성', '길게 눌러 음성을 설정하세요.'),
+  matchA('', '같은 대사에서 시작점을 지정하세요.'),
+  sound('', '소리를 들을 영상을 고르세요.'),
   matchB('', ''),
   hint('', '');
 
@@ -37,7 +36,7 @@ enum CoachGuide {
   reading([CoachPoint.pick, CoachPoint.tools, CoachPoint.mic]),
   tools([CoachPoint.highlight, CoachPoint.memo]),
   ink([CoachPoint.ink]),
-  camera([CoachPoint.shoot, CoachPoint.shootMic]),
+  camera([CoachPoint.shootMic]),
   compare([CoachPoint.matchA, CoachPoint.sound]);
 
   const CoachGuide(this.steps);

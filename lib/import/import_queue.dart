@@ -48,7 +48,7 @@ class ImportDraft {
   final List<String> paragraphs;
   final List<Boundary> boundaries;
 
-  /// The scenes the parser found, for "씬 구분 되돌리기".
+  /// The scenes the parser found, for "처음으로 되돌리기".
   final List<Boundary> proposal;
 
   ImportDraft copyWith({String? title, List<String>? paragraphs, List<Boundary>? boundaries, List<Boundary>? proposal}) => ImportDraft(
@@ -277,7 +277,7 @@ class ImportQueue extends Notifier<List<QueueItem>> {
   /// Returns the new item's ID.
   String addPasted(String title, String text) {
     final t = title.trim();
-    if (t.isEmpty) throw ArgumentError('대본 이름을 입력해 주세요.');
+    if (t.isEmpty) throw ArgumentError('대본 제목을 입력해 주세요.');
     final paras = splitParagraphs([text]);
     if (paras.isEmpty) throw ArgumentError('붙여넣은 텍스트가 없어요.');
     final id = _ids.v4();

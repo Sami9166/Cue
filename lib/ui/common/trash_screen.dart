@@ -312,7 +312,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
       toast(
         context,
         entry.expires.isAfter(DateTime.now())
-            ? '복원할 항목을 찾을 수 없어요.'
+            ? '이미 삭제된 항목이에요.'
             : '복원 기한이 지났어요.',
       );
     } else if (entry.kind == TrashKind.event) {

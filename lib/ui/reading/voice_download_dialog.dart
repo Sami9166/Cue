@@ -105,7 +105,7 @@ class _VoiceDownloadDialogState extends State<_VoiceDownloadDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '한 번만 받아 두면 인터넷 없이도 상대역 대사를 들을 수 있어요. (약 106MB)',
+              '한 번만 받으면 인터넷 없이 쓸 수 있어요.',
               style: cue(14, color: CueColors.muted, height: 1.5),
             ),
             if (!busy)
@@ -122,7 +122,7 @@ class _VoiceDownloadDialogState extends State<_VoiceDownloadDialog> {
             if (_failed) ...[
               const SizedBox(height: 12),
               Text(
-                '다운로드하지 못했어요. 인터넷 연결과 저장 공간을 확인해 주세요.',
+                '인터넷 연결과 저장 공간을 확인해 주세요.',
                 style: cue(13, color: CueColors.error, height: 1.5),
               ),
             ],
@@ -145,7 +145,7 @@ class _VoiceDownloadDialogState extends State<_VoiceDownloadDialog> {
           if (!busy)
             TextButton(
               onPressed: _start,
-              child: Text(_failed ? '다시 시도' : '다운로드'),
+              child: Text(_failed ? '다시 시도' : '다운로드 (106MB)'),
             ),
         ],
       ),

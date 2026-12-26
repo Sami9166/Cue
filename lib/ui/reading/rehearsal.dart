@@ -618,7 +618,7 @@ String _voiceExcerpt(List<Turn> turns, String name) {
       return String.fromCharCodes(line.runes.take(72)).trim();
     }
   }
-  return '안녕하세요. 만나서 반가워요.';
+  return '오늘은 좀 늦었네. 많이 기다렸어?';
 }
 
 Future<String?> _pickVoice(
@@ -892,14 +892,14 @@ Future<bool?> voiceSheet(
                 ),
               Divider(height: 20, color: CueColors.line),
               if (!recording)
-                toggle('대사 자동 넘기기', automatic, (v) => set(() => automatic = v)),
+                toggle('자동 넘기기', automatic, (v) => set(() => automatic = v)),
               if (recording || automatic)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('내 대사 후 대기 시간', style: cue(15)),
+                      Text('내 대사 후 대기', style: cue(15)),
                       const SizedBox(height: 8),
                       SegmentedButton<int>(
                         showSelectedIcon: false,
@@ -929,7 +929,7 @@ Future<bool?> voiceSheet(
               ],
               const SizedBox(height: 12),
               CueButton.primary(
-                editing ? '적용하기' : '음성 켜기',
+                editing ? '적용' : '음성 켜기',
                 onPressed: () {
                   options.choices
                     ..clear()

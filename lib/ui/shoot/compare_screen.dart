@@ -687,7 +687,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            '기준 ${clockLabel(s.mark ?? 0)} / 현재 ${clockLabel(s.pos)}',
+                            '시작 ${clockLabel(s.mark ?? 0)} / 현재 ${clockLabel(s.pos)}',
                             style: cue(13, color: const Color(0xFFD7E4CA)),
                           ),
                         ),
@@ -763,8 +763,8 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                             alignment: Alignment.center,
                             child: Text(
                               s.mark == null
-                                  ? '여기 맞추기'
-                                  : '✓ ${clockLabel(s.mark!)} 맞춤',
+                                  ? '시작점 지정'
+                                  : '✓ ${clockLabel(s.mark!)}',
                               style: cue(
                                 13,
                                 weight: s.mark == null
@@ -879,7 +879,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
             textAlignVertical: TextAlignVertical.top,
             cursorColor: CueColors.lime,
             style: cue(15, height: 1.5, color: Colors.white),
-            decoration: cueInput(hint: '메모 쓰기', dark: true),
+            decoration: cueInput(hint: '메모를 입력하세요', dark: true),
           ),
         ),
       ],
@@ -899,7 +899,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
     final children = <Widget>[];
     if (p == null) {
       final hint = a.mark == null && b.mark == null
-          ? '같은 대사가 시작될 때 ‘여기 맞추기’를 누르세요.'
+          ? '같은 대사에서 시작점을 지정하세요.'
           : '${a.mark == null ? 'A' : 'B'}도 같은 대사에 맞추세요.';
       children.addAll([
         Expanded(
@@ -920,11 +920,11 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
         p.maxT,
       );
       children.addAll([
-        _DarkPill(icon: 'restart', label: '다시 맞추기', onTap: _unlink),
+        _DarkPill(icon: 'restart', label: '시작점 초기화', onTap: _unlink),
         const SizedBox(width: 8),
         Semantics(
           button: true,
-          label: _playing ? '같이 멈춤' : '같이 재생',
+          label: _playing ? '일시정지' : '같이 재생',
           child: Material(
             color: CueColors.lime,
             borderRadius: BorderRadius.circular(CueRadius.md),

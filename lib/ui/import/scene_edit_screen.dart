@@ -161,7 +161,7 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
 
   Future<void> _save(ImportDraft d) async {
     if (_saving) return;
-    if (d.title.trim().isEmpty) return toast(context, '대본 이름을 입력해 주세요.');
+    if (d.title.trim().isEmpty) return toast(context, '대본 제목을 입력해 주세요.');
     // Blank lines are fine while typing; they are not kept.
     var paras = d.paragraphs, scenes = d.boundaries, proposal = d.proposal;
     for (var i = paras.length - 1; i >= 0; i--) {
@@ -171,7 +171,7 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
       proposal = BoundaryOps.resplit(proposal, i, 0, paras.length);
     }
     if (paras.isEmpty) return toast(context, '본문이 비어 있어요.');
-    if (scenes.length < d.boundaries.length) return toast(context, '내용이 없는 씬이 있어요.');
+    if (scenes.length < d.boundaries.length) return toast(context, '빈 씬이 있어요.');
     if (paras.length != d.paragraphs.length) {
       ref.read(importQueueProvider.notifier).update(widget.itemId, (d) => d.copyWith(paragraphs: paras, boundaries: scenes, proposal: proposal));
       d = _draft!;
@@ -196,7 +196,7 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
       if (target != null) {
         toast(context, '씬 ${d.boundaries.length}개를 이어 붙였어요.');
       } else if (more) {
-        toast(context, '대본을 가져왔어요.');
+        toast(context, '대본을 저장했어요.');
       }
       // Rebuild the stack on top of the library so system back never leaves the app.
       final router = GoRouter.of(context);
@@ -222,7 +222,7 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
     final q = ref.read(importQueueProvider.notifier);
     if (_ctrls.length != d.paragraphs.length) _sync(d.paragraphs);
     final screen = Scaffold(
-      appBar: const CueBar(title: '씬 나누기'),
+      appBar: CueBar(title: '씬 나누기', sub: '씬 ${d.boundaries.length}개'),
       body: AbsorbPointer(absorbing: _saving, child: SceneEditor(
         coach: _coach,
         paragraphs: d.paragraphs,
@@ -240,7 +240,7 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
           for (final warning in item!.sourceWarnings) Text(warning),
           if (item.missedPages.isNotEmpty) Text(missedPageMessage(item.missedPages)),
           CueField(
-            label: '대본 이름 *',
+            label: '대본 제목',
             controller: _title,
             fieldKey: const Key('draftTitle'),
             onChanged: (v) => q.update(widget.itemId, (d) => d.copyWith(title: v.trim())),
@@ -249,8 +249,8 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
       )),
       bottomNavigationBar: FootBar(
         children: [
-          CueButton('씬 구분 되돌리기', onPressed: () => q.update(widget.itemId, (d) => d.copyWith(boundaries: d.proposal))),
-          CueButton.primary(item.targetId == null ? '씬 ${d.boundaries.length}개로 저장' : '씬 ${d.boundaries.length}개 추가', onPressed: _saving ? null : () => _save(d)),
+          CueButton('처음으로 되돌리기', onPressed: () => q.update(widget.itemId, (d) => d.copyWith(boundaries: d.proposal))),
+          CueButton.primary(item.targetId == null ? '저장' : '이어 붙이기', onPressed: _saving ? null : () => _save(d)),
         ],
       ),
     );

@@ -125,7 +125,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                       children: [
                         if (pending > 0)
                           CueButton(
-                            '올리기 계속하기 ($pending개)',
+                            '올리던 대본 $pending개',
                             onPressed: () => context.push('/import/queue'),
                           ),
                         Padding(

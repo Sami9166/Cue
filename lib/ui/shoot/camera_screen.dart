@@ -329,7 +329,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     }
     final enabled = _voiceEnabled && _canUseVoice;
     if ((settings || !enabled) && _turns.isEmpty) {
-      toast(context, '이 씬에는 읽을 대사가 없어요.');
+      toast(context, '이 씬에는 대사가 없어요.');
       return;
     }
     if ((settings || !enabled) && !_turns.any((t) => t.mine)) {
@@ -337,7 +337,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       return;
     }
     if ((settings || !enabled) && !_turns.any((t) => !t.mine)) {
-      toast(context, '리딩에서 상대역 대사를 한 줄 이상 남겨 주세요.');
+      toast(context, '상대역 대사가 없어요.');
       return;
     }
     final epoch = _activityEpoch;
@@ -532,7 +532,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         _voiceCapture = true;
       } catch (_) {
         if (mounted) {
-          toast(context, '촬영 중 상대역 음성을 준비하지 못했어요.');
+          toast(context, '상대역 음성을 준비하지 못했어요.');
           setState(() => _phase = _Phase.ready);
         }
         return;
@@ -722,7 +722,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                             ),
                           ),
                           if (_phase == _Phase.denied)
-                            _message('설정에서 카메라와 마이크를 허용해 주세요.', settings: true),
+                            _message('카메라와 마이크 권한이 필요해요.', settings: true),
                           if (_phase == _Phase.failed)
                             _message('카메라를 열지 못했어요.', retry: _start)
                           else if (_scriptFailed)
@@ -1128,7 +1128,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
             onPressed: ready && _cams.length > 1 ? _switchCamera : null,
           );
     final shutter = Semantics(
-      key: _coach[CoachPoint.shoot],
       button: true,
       enabled: ready || recording,
       label: recording ? '촬영 종료' : '촬영 시작',

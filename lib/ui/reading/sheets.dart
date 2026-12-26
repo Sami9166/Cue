@@ -25,7 +25,7 @@ class MemoDeleted extends MemoSheetResult {
   const MemoDeleted();
 }
 
-/// 구절 메모: 새 메모의 촬영 전 다시 보기는 기본으로 꺼져 있다.
+/// 대사 메모: 새 메모의 촬영 전 다시 보기는 기본으로 꺼져 있다.
 Future<MemoSheetResult?> showMemoSheet(BuildContext context, {required String quote, String body = '', bool remind = false, bool existing = false}) =>
     showCueSheet<MemoSheetResult>(context, (_) => _MemoSheet(quote, body, remind, existing), drag: false);
 
@@ -68,7 +68,7 @@ class _MemoSheetState extends State<_MemoSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SheetTitle('구절 메모'),
+        const SheetTitle('대사 메모'),
         GestureDetector(
           onTap: () => setState(() => _wholeQuote = !_wholeQuote),
           child: Container(
@@ -93,7 +93,7 @@ class _MemoSheetState extends State<_MemoSheet> {
             textAlignVertical: TextAlignVertical.top,
             onChanged: (_) => setState(() {}),
             style: cue(15.5, height: 1.8),
-            decoration: cueInput(hint: '메모 쓰기'),
+            decoration: cueInput(hint: '메모를 입력하세요'),
           ),
         ),
         Padding(
@@ -113,7 +113,7 @@ class _MemoSheetState extends State<_MemoSheet> {
                         }
                       },
                     )
-                  : CueButton('닫기', onPressed: () => Navigator.maybePop(context)),
+                  : CueButton('취소', onPressed: () => Navigator.maybePop(context)),
             ),
             const SizedBox(width: 8),
             Expanded(

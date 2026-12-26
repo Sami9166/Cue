@@ -197,8 +197,8 @@ Future<EventSheetResult?> showEventSheet(
                                   final confirmed = event.hasProtectedPhoneEvent
                                       ? await confirmSheet(
                                           c,
-                                          title: '캘린더와의 연결을 끊을까요?',
-                                          body: '이 일정을 Cue 휴지통으로 옮겨요.\n기기 캘린더에는 그대로 남아요.',
+                                          title: '일정 연결을 해제할까요?',
+                                          body: '기기 캘린더에서는 지워지지 않아요.',
                                           confirm: '연결 해제',
                                           danger: true,
                                         )
@@ -217,7 +217,7 @@ Future<EventSheetResult?> showEventSheet(
                                               : '휴지통으로 옮겼어요.',
                                           reminderWarning: warning == null
                                               ? null
-                                              : '이 일정의 알림이 울릴 수 있어요.',
+                                              : '기존 알림이 남아 있을 수 있어요.',
                                         ),
                                       );
                                   } catch (_) {

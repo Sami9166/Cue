@@ -141,9 +141,9 @@ class _SceneEditorState extends State<SceneEditor> {
             ),
           ),
           if (k > 0) ...[
-            CueIconButton('up', tooltip: '경계를 위로', size: 17, extent: 48, onPressed: canUp ? () => _apply(context, BoundaryOps.move(boundaries, k, -1, n)) : null),
-            CueIconButton('down', tooltip: '경계를 아래로', size: 17, extent: 48, onPressed: canDown ? () => _apply(context, BoundaryOps.move(boundaries, k, 1, n)) : null),
-            CueIconButton('close', key: k == 1 ? (coach?[CoachPoint.merge]) : null, tooltip: '경계 삭제', size: 17, extent: 48, onPressed: () => _apply(context, BoundaryOps.remove(boundaries, k), done: '씬을 합쳤어요.')),
+            CueIconButton('up', tooltip: '시작 위치 위로', size: 17, extent: 48, onPressed: canUp ? () => _apply(context, BoundaryOps.move(boundaries, k, -1, n)) : null),
+            CueIconButton('down', tooltip: '시작 위치 아래로', size: 17, extent: 48, onPressed: canDown ? () => _apply(context, BoundaryOps.move(boundaries, k, 1, n)) : null),
+            CueIconButton('close', key: k == 1 ? (coach?[CoachPoint.merge]) : null, tooltip: '위 씬과 합치기', size: 17, extent: 48, onPressed: () => _apply(context, BoundaryOps.remove(boundaries, k), done: '씬을 합쳤어요.')),
           ],
         ]),
       ]),
