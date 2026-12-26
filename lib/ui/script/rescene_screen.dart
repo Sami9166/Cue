@@ -26,6 +26,7 @@ class _ResceneScreenState extends ConsumerState<ResceneScreen> {
   List<Boundary> _b = const [];
   bool _saving = false;
   final _coach = CoachTargets();
+  final _editor = GlobalKey<SceneEditorState>();
 
   @override
   void initState() {
@@ -96,8 +97,8 @@ class _ResceneScreenState extends ConsumerState<ResceneScreen> {
     final s = _script;
     if (s == null) return const Scaffold(appBar: CueBar(title: '씬 다시 나누기'), body: SizedBox.shrink());
     final screen = Scaffold(
-      appBar: CueBar(title: '씬 다시 나누기', sub: '씬 ${_b.length}개'),
-      body: SceneEditor(coach: _coach, paragraphs: [for (final p in s.paragraphs) p.text], boundaries: _b, onChanged: (b) => setState(() => _b = b)),
+      appBar: CueBar(title: '씬 다시 나누기', actions: [SceneCountButton(_b.length, editor: _editor, enabled: !_saving)]),
+      body: SceneEditor(key: _editor, coach: _coach, paragraphs: [for (final p in s.paragraphs) p.text], boundaries: _b, onChanged: (b) => setState(() => _b = b)),
       bottomNavigationBar: FootBar(children: [
         CueButton('처음으로 되돌리기', onPressed: () => setState(() => _b = _initial)),
         CueButton.primary('저장', onPressed: _saving ? null : _save),

@@ -27,6 +27,7 @@ const _z = '\u200B';
 class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
   bool _saving = false;
   final _coach = CoachTargets();
+  final _editor = GlobalKey<SceneEditorState>();
   bool _busy = false;
   late final TextEditingController _title;
   final _ctrls = <TextEditingController>[];
@@ -222,8 +223,9 @@ class _SceneEditScreenState extends ConsumerState<SceneEditScreen> {
     final q = ref.read(importQueueProvider.notifier);
     if (_ctrls.length != d.paragraphs.length) _sync(d.paragraphs);
     final screen = Scaffold(
-      appBar: CueBar(title: '씬 나누기', sub: '씬 ${d.boundaries.length}개'),
+      appBar: CueBar(title: '씬 나누기', actions: [SceneCountButton(d.boundaries.length, editor: _editor, enabled: !_saving)]),
       body: AbsorbPointer(absorbing: _saving, child: SceneEditor(
+        key: _editor,
         coach: _coach,
         paragraphs: d.paragraphs,
         boundaries: d.boundaries,
