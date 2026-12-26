@@ -15,7 +15,9 @@ class PagedList<T> extends StatefulWidget {
     this.header = const [],
     this.padding = EdgeInsets.zero,
     this.shrinkWrap = false,
+    this.controller,
   });
+  final ScrollController? controller;
   final Object revision;
   final int count;
   final Future<List<T>> Function(int offset) load;
@@ -39,6 +41,7 @@ class _PagedListState<T> extends State<PagedList<T>> {
   @override
   Widget build(BuildContext context) => ListView.builder(
     shrinkWrap: widget.shrinkWrap,
+    controller: widget.controller,
     primary: false,
     padding: widget.padding,
     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,

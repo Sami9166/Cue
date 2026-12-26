@@ -150,6 +150,9 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
   }
 
   @override
+  ScrollController get listScroll => _scroll;
+
+  @override
   void dispose() {
     _searchTimer?.cancel();
     _scroll.dispose();
@@ -277,54 +280,59 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
             Expanded(
               child: Builder(builder: (context) {
                 final children = <Widget>[
-                  listControl(Padding(
-                    padding: const EdgeInsets.only(top: 12, bottom: 8),
-                    child: Row(
-                      children: [
-                        if (!_takesTab) ...[
-                          Expanded(
-                            child: CueSearchField(
-                              controller: _search,
-                              hint: '대사나 메모 검색',
-                              onChanged: (_) {
-                                setState(() {});
-                                _searchTimer?.cancel();
-                                _searchTimer = Timer(const Duration(milliseconds: 250), () {
-                                  if (mounted) _loadNotes(reset: true);
-                                });
-                              },
+                  hideWhileSelecting(Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12, bottom: 8),
+                        child: Row(
+                          children: [
+                            if (!_takesTab) ...[
+                              Expanded(
+                                child: CueSearchField(
+                                  controller: _search,
+                                  hint: '대사나 메모 검색',
+                                  onChanged: (_) {
+                                    setState(() {});
+                                    _searchTimer?.cancel();
+                                    _searchTimer = Timer(const Duration(milliseconds: 250), () {
+                                      if (mounted) _loadNotes(reset: true);
+                                    });
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                            ] else
+                              const Spacer(),
+                            PopupMenuButton<bool>(
+                              tooltip: '보기 방식',
+                              initialValue: _byScript,
+                              onSelected: _setMode,
+                              color: CueColors.surface,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(CueRadius.md)),
+                              itemBuilder: (_) => [PopupMenuItem(value: false, child: Text('날짜별', style: cue(14))), PopupMenuItem(value: true, child: Text('대본별', style: cue(14)))],
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 44),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(_byScript ? '대본별' : '날짜별', style: cue(14)),
+                                    const SizedBox(width: 4),
+                                    const CueIcon('down', size: 16),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 14),
-                        ] else
-                          const Spacer(),
-                        PopupMenuButton<bool>(
-                          tooltip: '보기 방식',
-                          initialValue: _byScript,
-                          onSelected: _setMode,
-                          color: CueColors.surface,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(CueRadius.md)),
-                          itemBuilder: (_) => [PopupMenuItem(value: false, child: Text('날짜별', style: cue(14))), PopupMenuItem(value: true, child: Text('대본별', style: cue(14)))],
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 44),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(_byScript ? '대본별' : '날짜별', style: cue(14)),
-                                const SizedBox(width: 4),
-                                const CueIcon('down', size: 16),
-                              ],
-                            ),
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                      if (_takesTab)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: CueButton('갤러리에서 올리기', icon: 'plus', onPressed: _importing ? null : _importTake),
+                        ),
+                    ],
                   )),
-                  if (_takesTab)
-                    listControl(Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: CueButton('갤러리에서 올리기', icon: 'plus', onPressed: _importing ? null : _importTake),
-                    )),
                   ?notice,
                   if ((_takesTab && _pageLoading) || (!_takesTab && _notesLoading)) const Center(child: CircularProgressIndicator()),
                   if (items.isEmpty && notice == null && !((_takesTab && _pageLoading) || (!_takesTab && _notesLoading)))

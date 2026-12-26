@@ -470,11 +470,10 @@ class FootBar extends StatelessWidget {
 }
 
 class CueSearchField extends StatelessWidget {
-  const CueSearchField({super.key, required this.controller, required this.hint, required this.onChanged, this.readOnly = false});
+  const CueSearchField({super.key, required this.controller, required this.hint, required this.onChanged});
   final TextEditingController controller;
   final String hint;
   final ValueChanged<String> onChanged;
-  final bool readOnly;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -487,7 +486,6 @@ class CueSearchField extends StatelessWidget {
       Expanded(
         child: TextField(
           controller: controller,
-          readOnly: readOnly,
           onChanged: onChanged,
           textInputAction: TextInputAction.search,
           style: cue(14),
@@ -499,7 +497,7 @@ class CueSearchField extends StatelessWidget {
           ),
         ),
       ),
-      if (!readOnly && controller.text.isNotEmpty)
+      if (controller.text.isNotEmpty)
         CueIconButton('close', tooltip: '검색어 지우기', size: 18, onPressed: () {
           controller.clear();
           onChanged('');

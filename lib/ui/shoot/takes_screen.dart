@@ -101,6 +101,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
                 ],
               ),
         body: PagedList<TakeListEntry>(
+          controller: listScroll,
           revision: (revision, scene.id),
           count: scene.takes,
           load: (offset) => store.sceneTakes(scene.id, offset),
@@ -112,7 +113,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
           ),
           padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
           header: [
-            listControl(
+            hideWhileSelecting(
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

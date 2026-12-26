@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -78,6 +80,38 @@ mixin ItemSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 
   bool get selecting => _selecting;
+
+  /// The list under selection. Screens with their own controller override it.
+  final _listScroll = ScrollController();
+  ScrollController get listScroll => _listScroll;
+  final _controls = GlobalKey();
+  double _controlsHeight = 0;
+
+  @override
+  void dispose() {
+    _listScroll.dispose();
+    super.dispose();
+  }
+
+  /// Controls at the top of the list, gone while selecting.
+  Widget hideWhileSelecting(Widget child) =>
+      SizedBox(key: _controls, child: selecting ? null : child);
+
+  /// Keeps the rows where they are when [hideWhileSelecting] comes and goes.
+  void _setSelecting(bool on) {
+    if (_selecting == on) return;
+    _selecting = on;
+    if (!listScroll.hasClients) return;
+    final at = listScroll.offset;
+    if (on) {
+      // Scrolled well past, the controls are not laid out and nothing moves.
+      _controlsHeight = _controls.currentContext?.size?.height ?? 0;
+      if (at > 0) listScroll.jumpTo(max(0, at - _controlsHeight));
+    } else if (at > 0 && _controls.currentContext != null) {
+      listScroll.jumpTo(at + _controlsHeight);
+    }
+  }
+
   bool isSelected(TrashKind kind, String id) => _targets.contains((kind, id));
 
   void cancelSelection() {
@@ -86,13 +120,13 @@ mixin ItemSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   void _clearSelection() {
     _targets.clear();
-    _selecting = false;
+    _setSelecting(false);
     _total = null;
   }
 
   void startSelection() {
     FocusScope.of(context).unfocus();
-    setState(() => _selecting = true);
+    setState(() => _setSelecting(true));
   }
 
   Widget listControl(Widget child) => IgnorePointer(
@@ -169,7 +203,7 @@ mixin ItemSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         onLongPress: () {
           FocusScope.of(context).unfocus();
           setState(() {
-            _selecting = true;
+            _setSelecting(true);
             _targets.add(key);
           });
         },

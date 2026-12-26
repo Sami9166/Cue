@@ -93,6 +93,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               ),
             Expanded(
               child: PagedList<ScriptSummary>(
+                controller: listScroll,
                 revision: (store, q),
                 count: count,
                 load: (offset) async {
@@ -118,20 +119,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                 header: [
                   if (ref.watch(importWarningProvider))
                     const Text('올리기 기록을 저장하거나 불러오지 못했어요.'),
-                  if (pending > 0)
-                    listControl(
-                      CueButton(
-                        '올리기 계속하기 ($pending개)',
-                        onPressed: () => context.push('/import/queue'),
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4, bottom: 12),
-                    child: CueSearchField(
-                      controller: _search,
-                      hint: '대본 제목 검색',
-                      readOnly: selecting,
-                      onChanged: (v) => setState(() => _query = v),
+                  hideWhileSelecting(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (pending > 0)
+                          CueButton(
+                            '올리기 계속하기 ($pending개)',
+                            onPressed: () => context.push('/import/queue'),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4, bottom: 12),
+                          child: CueSearchField(
+                            controller: _search,
+                            hint: '대본 제목 검색',
+                            onChanged: (v) => setState(() => _query = v),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   if (notice != null)

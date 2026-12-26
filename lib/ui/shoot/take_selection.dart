@@ -45,8 +45,6 @@ mixin TakeSelection<T extends ConsumerStatefulWidget>
           hint = '같은 씬의 테이크를 고르세요.';
         }
       }
-    } else if (ids.length > 2) {
-      hint = '비교하려면 두 개만 선택하세요.';
     }
     final enabled = pair.length == 2 && hint == null && !selectionBusy;
     return FootBar(
@@ -61,15 +59,18 @@ mixin TakeSelection<T extends ConsumerStatefulWidget>
         Row(
           children: [
             Expanded(flex: 2, child: deleteAction('테이크', icon: 'trash')),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 4,
-              child: CueButton(
-                '비교하기',
-                kind: enabled ? CueButtonKind.primary : CueButtonKind.normal,
-                onPressed: enabled ? () => _compare(pair) : null,
+            // Only two can be compared; more can only be deleted.
+            if (ids.length <= 2) ...[
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 4,
+                child: CueButton(
+                  ids.length < 2 ? '비교하기 ${ids.length}/2' : '비교하기',
+                  kind: enabled ? CueButtonKind.primary : CueButtonKind.normal,
+                  onPressed: enabled ? () => _compare(pair) : null,
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ],
