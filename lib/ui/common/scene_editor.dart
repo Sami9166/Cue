@@ -7,7 +7,7 @@ import 'widgets.dart';
 
 /// Dashed scene boundaries between paragraphs (design 5.3). Used by import and
 /// by "씬 다시 나누기".
-class SceneEditor extends StatelessWidget {
+class SceneEditor extends StatefulWidget {
   const SceneEditor({super.key, required this.paragraphs, required this.boundaries, required this.onChanged, this.header, this.paragraph, this.keys, this.coach});
   final CoachTargets? coach;
   final List<String> paragraphs;
@@ -21,13 +21,60 @@ class SceneEditor extends StatelessWidget {
 
   static TextStyle get textStyle => cue(13.5, height: 1.65, color: CueColors.flip(const Color(0xFF3B3E39)));
 
-  void _apply(BuildContext context, BoundaryResult r) {
+  @override
+  State<SceneEditor> createState() => _SceneEditorState();
+}
+
+class _SceneEditorState extends State<SceneEditor> {
+  CoachTargets? get coach => widget.coach;
+  List<String> get paragraphs => widget.paragraphs;
+  List<Boundary> get boundaries => widget.boundaries;
+  Widget Function(int i)? get paragraph => widget.paragraph;
+  List<Key>? get keys => widget.keys;
+
+  /// The open undo toast, and the boundaries it undoes.
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undo;
+  List<Boundary>? _undoable;
+
+  /// With [done], the change is announced in a toast that can undo it.
+  void _apply(BuildContext context, BoundaryResult r, {String? done}) {
     switch (r) {
-      case BoundaryOk(:final boundaries):
-        onChanged(boundaries);
+      case BoundaryOk(boundaries: final next):
+        final before = boundaries;
+        _undoable = done == null ? null : next;
+        widget.onChanged(next);
+        if (done == null) return;
+        final bar = actionToast(context, done, '실행 취소', () {
+          if (mounted && identical(_undoable, next)) widget.onChanged(before);
+        });
+        _undo = bar;
+        bar.closed.then((_) {
+          if (identical(_undo, bar)) _undo = null;
+        });
       case BoundaryFail(:final error):
         toast(context, error.message);
     }
+  }
+
+  void _closeUndo() {
+    final bar = _undo;
+    _undo = null;
+    _undoable = null;
+    // Not during a build or a dispose.
+    if (bar != null) WidgetsBinding.instance.addPostFrameCallback((_) => bar.close());
+  }
+
+  @override
+  void didUpdateWidget(SceneEditor old) {
+    super.didUpdateWidget(old);
+    // Anything changed since, typing included, would be lost by an undo.
+    if (_undo != null && !identical(boundaries, _undoable)) _closeUndo();
+  }
+
+  @override
+  void dispose() {
+    _closeUndo();
+    super.dispose();
   }
 
   @override
@@ -45,7 +92,7 @@ class SceneEditor extends StatelessWidget {
         return i < 0 ? null : i + 1;
       },
       itemBuilder: (context, row) {
-        if (row == 0) return header ?? const SizedBox.shrink();
+        if (row == 0) return widget.header ?? const SizedBox.shrink();
         final i = row - 1;
         final k = starts[i];
         return Column(key: keys?[i], crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -53,7 +100,7 @@ class SceneEditor extends StatelessWidget {
           Padding(
             key: i == 0 && paragraph != null ? (coach?[CoachPoint.edit]) : null,
             padding: const EdgeInsets.symmetric(vertical: 3),
-            child: paragraph?.call(i) ?? Text(paragraphs[i], style: textStyle),
+            child: paragraph?.call(i) ?? Text(paragraphs[i], style: SceneEditor.textStyle),
           ),
         ]);
       },
@@ -96,7 +143,7 @@ class SceneEditor extends StatelessWidget {
           if (k > 0) ...[
             CueIconButton('up', tooltip: '경계를 위로', size: 17, extent: 48, onPressed: canUp ? () => _apply(context, BoundaryOps.move(boundaries, k, -1, n)) : null),
             CueIconButton('down', tooltip: '경계를 아래로', size: 17, extent: 48, onPressed: canDown ? () => _apply(context, BoundaryOps.move(boundaries, k, 1, n)) : null),
-            CueIconButton('close', key: k == 1 ? (coach?[CoachPoint.merge]) : null, tooltip: '경계 삭제', size: 17, extent: 48, onPressed: () => _apply(context, BoundaryOps.remove(boundaries, k))),
+            CueIconButton('close', key: k == 1 ? (coach?[CoachPoint.merge]) : null, tooltip: '경계 삭제', size: 17, extent: 48, onPressed: () => _apply(context, BoundaryOps.remove(boundaries, k), done: '씬을 합쳤어요.')),
           ],
         ]),
       ]),
@@ -108,9 +155,28 @@ class SceneEditor extends StatelessWidget {
         key: first ? (coach?[CoachPoint.split]) : null,
         button: true,
         label: '여기서 씬 나누기',
-        child: InkWell(
-          onTap: () => _apply(context, BoundaryOps.add(boundaries, i, paragraphs.length)),
-          child: SizedBox(height: paragraph == null ? 16 : 20),
+        child: _Gap(onTap: () => _apply(context, BoundaryOps.add(boundaries, i, paragraphs.length), done: '씬을 나눴어요.')),
+      );
+}
+
+class _Gap extends StatefulWidget {
+  const _Gap({required this.onTap});
+  final VoidCallback onTap;
+  @override
+  State<_Gap> createState() => _GapState();
+}
+
+class _GapState extends State<_Gap> {
+  bool _pressed = false;
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: widget.onTap,
+        highlightColor: Colors.transparent,
+        splashColor: Colors.transparent,
+        onHighlightChanged: (v) => setState(() => _pressed = v),
+        child: SizedBox(
+          height: 36,
+          child: Center(child: Container(height: _pressed ? 3 : 1, color: _pressed ? CueColors.lime : CueColors.line)),
         ),
       );
 }

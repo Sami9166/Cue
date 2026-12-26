@@ -35,6 +35,9 @@ abstract final class CueColors {
   static Color get highlight => _pick(0xFFFBEF9B, 0xFF5A5326);
   static Color get deepGreen => _pick(0xFF3F6C22, 0xFFA9D772);
   static const leaf = Color(0xFF7FB23B);
+
+  /// An action on an [ink] surface, such as a toast's.
+  static Color get inkAction => _pick(0xFFB8EE70, 0xFF3F6C22);
   static Color get error => _pick(0xFFA23B2B, 0xFFE87B68);
   static Color get notice => _pick(0xFFF6F2DF, 0xFF2B2A20);
   static Color get noticeText => _pick(0xFF4F4A37, 0xFFD8D1B5);
@@ -106,6 +109,7 @@ ThemeData cueTheme() {
       behavior: SnackBarBehavior.floating,
       backgroundColor: CueColors.ink,
       contentTextStyle: cue(13.5, color: CueColors.paper, height: 1.5),
+      actionTextColor: CueColors.inkAction,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(CueRadius.md)),
     ),
   );

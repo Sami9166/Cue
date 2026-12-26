@@ -17,6 +17,28 @@ void toast(BuildContext context, String message) {
   );
 }
 
+/// A toast with one action. The caller closes the bar when the action no
+/// longer applies.
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason> actionToast(
+  BuildContext context,
+  String message,
+  String action,
+  VoidCallback onAction,
+) {
+  // Nothing may queue ahead: the returned controller only closes the bar on show.
+  final m = ScaffoldMessenger.of(context)
+    ..clearSnackBars()
+    ..removeCurrentSnackBar();
+  return m.showSnackBar(
+    SnackBar(
+      content: Text(message),
+      duration: const Duration(seconds: 5),
+      persist: false,
+      action: SnackBarAction(label: action, onPressed: onAction),
+    ),
+  );
+}
+
 /// Wordmark: script "Cue" over a brush highlighter stroke. [size] is the old type size; the art is 1.1x as tall.
 class CueLogo extends StatelessWidget {
   const CueLogo({super.key, this.size = 36});
