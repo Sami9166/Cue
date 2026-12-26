@@ -16,6 +16,9 @@ typedef ScriptInfo = ({
   int takes,
   List<int> missedPages,
   List<String> appendWarnings,
+
+  /// The scene opened last. Null until one has been opened.
+  ({String id, String name, int index})? last,
 });
 typedef Choice = ({String id, String title});
 
@@ -67,8 +70,10 @@ class ListPages {
       '''
       SELECT title, missed_pages, append_warnings,
         (SELECT COUNT(*) FROM scenes WHERE script_id=s.id) AS scenes,
-        (SELECT COUNT(*) FROM takes WHERE script_id=s.id AND trashed_at IS NULL) AS takes
-      FROM scripts s WHERE id=? AND trashed_at IS NULL''',
+        (SELECT COUNT(*) FROM takes WHERE script_id=s.id AND trashed_at IS NULL) AS takes,
+        sc.id AS last_id, sc.name AS last_name, sc.seq AS last_seq
+      FROM scripts s LEFT JOIN scenes sc ON sc.id=s.last_scene_id AND sc.script_id=s.id
+      WHERE s.id=? AND s.trashed_at IS NULL''',
       [id],
     );
     if (rows.isEmpty) return null;
@@ -82,6 +87,13 @@ class ListPages {
           .cast<int>(),
       appendWarnings: (jsonDecode(r['append_warnings'] as String) as List)
           .cast<String>(),
+      last: r['last_id'] == null
+          ? null
+          : (
+              id: r['last_id'] as String,
+              name: r['last_name'] as String,
+              index: r['last_seq'] as int,
+            ),
     );
   }
 

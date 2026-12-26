@@ -28,14 +28,20 @@ class ScriptScreen extends ConsumerStatefulWidget {
 class _ScriptScreenState extends ConsumerState<ScriptScreen> {
   bool _shoot = false;
 
-  Future<void> _openScene(ScriptInfo s, SceneRow scene) async {
-    final i = scene.index;
-    await ref.read(scriptRepositoryProvider).markOpened(s.id, scene.id);
+  Future<void> _openScene(
+    ScriptInfo s,
+    String sceneId,
+    int i, {
+    bool shoot = false,
+  }) async {
+    await ref.read(scriptRepositoryProvider).markOpened(s.id, sceneId);
     refreshData(ref);
-    if (mounted)
-      context.push(
-        _shoot ? '/script/${s.id}/takes/$i' : '/script/${s.id}/read/$i',
-      );
+    if (!mounted) return;
+    await context.push(
+      shoot ? '/script/${s.id}/takes/$i' : '/script/${s.id}/read/$i',
+    );
+    // Reading may have moved on to another scene.
+    if (mounted) ref.invalidate(scriptInfoProvider(s.id));
   }
 
   Future<void> _menu(ScriptInfo s) async {
@@ -126,47 +132,62 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
           // .summary
           Container(
             constraints: const BoxConstraints(minHeight: 167),
-            padding: const EdgeInsets.fromLTRB(21, 25, 18, 24),
+            padding: EdgeInsets.fromLTRB(
+              21,
+              25,
+              18,
+              s.scenes > 1 && s.last != null ? 10 : 24,
+            ),
             margin: const EdgeInsets.only(top: 4, bottom: 25),
             decoration: BoxDecoration(
               color: CueColors.green,
               borderRadius: BorderRadius.circular(CueRadius.md),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.title,
-                        style: cue(
-                          24,
-                          weight: FontWeight.w700,
-                          height: 1.48,
-                          spacing: -0.9,
-                        ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.title,
+                            style: cue(
+                              24,
+                              weight: FontWeight.w700,
+                              height: 1.48,
+                              spacing: -0.9,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            '씬 ${s.scenes}개',
+                            style: cue(
+                              14,
+                              color: CueColors.flip(const Color(0xFF59664C)),
+                            ),
+                          ),
+                          for (final warning in s.appendWarnings)
+                            Text(
+                              warning,
+                              style: cue(14, color: CueColors.error),
+                            ),
+                          if (s.missedPages.isNotEmpty)
+                            Text(
+                              missedPageMessage(s.missedPages),
+                              style: cue(14, color: CueColors.error),
+                            ),
+                        ],
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        '씬 ${s.scenes}개',
-                        style: cue(
-                          14,
-                          color: CueColors.flip(const Color(0xFF59664C)),
-                        ),
-                      ),
-                      for (final warning in s.appendWarnings)
-                        Text(warning, style: cue(14, color: CueColors.error)),
-                      if (s.missedPages.isNotEmpty)
-                        Text(
-                          missedPageMessage(s.missedPages),
-                          style: cue(14, color: CueColors.error),
-                        ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Doodle('script', width: 104, height: 104),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                const Doodle('script', width: 104, height: 104),
+                if (s.scenes > 1)
+                  if (s.last case final last?) _resume(s, last),
               ],
             ),
           ),
@@ -180,10 +201,46 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
     );
   }
 
+  Widget _resume(ScriptInfo s, ({String id, String name, int index}) last) =>
+      Semantics(
+        container: true,
+        button: true,
+        child: InkWell(
+          onTap: () => _openScene(s, last.id, last.index),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Text(
+                  '이어읽기',
+                  style: cue(
+                    14.5,
+                    weight: FontWeight.w600,
+                    color: CueColors.deepGreen,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${two(last.index + 1)} ${last.name}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: cue(14.5),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                CueIcon('arrow', size: 12, color: CueColors.deepGreen),
+              ],
+            ),
+          ),
+        ),
+      );
+
   Widget _sceneRow(ScriptInfo s, SceneRow scene) {
     final i = scene.index;
-    return InkWell(
-      onTap: () => _openScene(s, scene),
+    final last = !_shoot && s.scenes > 1 && scene.id == s.last?.id;
+    final row = InkWell(
+      onTap: () => _openScene(s, scene.id, i, shoot: _shoot),
       child: Container(
         constraints: const BoxConstraints(minHeight: 80),
         padding: const EdgeInsets.symmetric(vertical: 17),
@@ -194,7 +251,15 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
           children: [
             SizedBox(
               width: s.scenes >= 100 ? 32 : 20,
-              child: Text(two(i + 1), style: cue(13, color: CueColors.muted)),
+              child: Text(
+                two(i + 1),
+                semanticsLabel: last ? '${two(i + 1)}, 읽던 씬' : null,
+                style: cue(
+                  13,
+                  weight: last ? FontWeight.w600 : FontWeight.w400,
+                  color: last ? CueColors.ink : CueColors.muted,
+                ),
+              ),
             ),
             const SizedBox(width: 17),
             Expanded(
@@ -205,7 +270,7 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
                     scene.name,
                     style: cue(
                       15.5,
-                      weight: FontWeight.w500,
+                      weight: last ? FontWeight.w700 : FontWeight.w500,
                       height: 1.65,
                       spacing: -0.3,
                     ),
@@ -243,6 +308,25 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
           ],
         ),
       ),
+    );
+    if (!last) return row;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        row,
+        Positioned(
+          left: -11,
+          top: 22,
+          bottom: 22,
+          child: Container(
+            width: 4,
+            decoration: BoxDecoration(
+              color: CueColors.lime,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
