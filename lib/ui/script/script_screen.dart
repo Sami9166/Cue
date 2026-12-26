@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -25,8 +26,36 @@ class ScriptScreen extends ConsumerStatefulWidget {
   ConsumerState<ScriptScreen> createState() => _ScriptScreenState();
 }
 
+/// Scripts shorter than this fit in a couple of screens.
+const _searchableScenes = 10;
+
 class _ScriptScreenState extends ConsumerState<ScriptScreen> {
   bool _shoot = false;
+  final _search = TextEditingController();
+  bool _searchFocused = false;
+
+  /// Scenes matching the search. Null while nothing is searched for.
+  List<SceneRow>? _found;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _find() async {
+    final q = _search.text;
+    if (q.trim().isEmpty) return setState(() => _found = null);
+    setState(() {}); // the clear button
+    try {
+      final found = await ref
+          .read(listsProvider)
+          .findScenes(widget.scriptId, q);
+      if (mounted && q == _search.text) setState(() => _found = found);
+    } catch (_) {
+      if (mounted) toast(context, '씬을 찾지 못했어요.');
+    }
+  }
 
   Future<void> _openScene(
     ScriptInfo s,
@@ -50,7 +79,7 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
     final repo = ref.read(scriptRepositoryProvider);
     switch (action) {
       case ScriptAction.rename:
-        final v = await promptText(context, title: '대본 이름', initial: s.title);
+        final v = await promptText(context, title: '대본 제목', initial: s.title);
         if (v == null) return;
         try {
           await repo.renameScript(s.id, v);
@@ -115,6 +144,14 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
       );
     }
     final store = ref.watch(listsProvider);
+    ref.listen(listsProvider, (_, _) {
+      if (_found != null) _find();
+    });
+    final searchable = s.scenes >= _searchableScenes;
+    final found = searchable ? _found : null;
+    // Back closes the keyboard but leaves the field focused.
+    final typing =
+        _searchFocused && MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       appBar: CueBar(
         title: '',
@@ -123,14 +160,19 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
         ],
       ),
       body: PagedList<SceneRow>(
-        revision: (store, s.id, _shoot),
-        count: s.scenes,
-        load: (offset) => store.scenes(s.id, offset, shoot: _shoot),
+        revision: (store, s.id, _shoot, found),
+        count: found?.length ?? s.scenes,
+        load: (offset) => found == null
+            ? store.scenes(s.id, offset, shoot: _shoot)
+            : SynchronousFuture(found.skip(offset).take(pageSize).toList()),
         row: (scene, _) => _sceneRow(s, scene),
         padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
         header: [
-          // .summary
-          Container(
+          // .summary: makes room for the results while searching
+          if (searchable && (typing || found != null))
+            const SizedBox(height: 4)
+          else
+            Container(
             constraints: const BoxConstraints(minHeight: 167),
             padding: EdgeInsets.fromLTRB(
               21,
@@ -195,7 +237,31 @@ class _ScriptScreenState extends ConsumerState<ScriptScreen> {
             shoot: _shoot,
             onChanged: (v) => setState(() => _shoot = v),
           ),
-          const SizedBox(height: 9),
+          if (searchable)
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Focus(
+                skipTraversal: true,
+                canRequestFocus: false,
+                onFocusChange: (v) => setState(() => _searchFocused = v),
+                child: CueSearchField(
+                  controller: _search,
+                  hint: '씬 이름이나 번호 검색',
+                  onChanged: (_) => _find(),
+                ),
+              ),
+            )
+          else
+            const SizedBox(height: 9),
+          if (found != null && found.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40),
+              child: Text(
+                '검색 결과가 없어요.',
+                textAlign: TextAlign.center,
+                style: cue(14, color: CueColors.muted),
+              ),
+            ),
         ],
       ),
     );

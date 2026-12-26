@@ -21,6 +21,16 @@ const readerHighlightColors = [
   Color(0xFFFFCBD9),
   Color(0xFFBFE1F8),
 ];
+/// At night: one lightness for all four, so none glares or fades into the page.
+const _nightHighlightColors = [
+  Color(0xFF5A5326),
+  Color(0xFF44591F),
+  Color(0xFF6B3345),
+  Color(0xFF30546D),
+];
+Color readerHighlight(int i) =>
+    CueColors.night ? _nightHighlightColors[i] : readerHighlightColors[i];
+
 const readerPenColors = [
   Color(0xFF20221F),
   Color(0xFF315C9D),
@@ -78,7 +88,9 @@ class ReaderTools extends StatelessWidget {
                   width: 22,
                   height: 22,
                   decoration: BoxDecoration(
-                    color: CueColors.flip(colors[i]),
+                    color: item == ReaderTool.pen
+                        ? CueColors.flip(colors[i])
+                        : readerHighlight(i),
                     shape: BoxShape.circle,
                     border: Border.all(color: CueColors.border),
                   ),
@@ -153,7 +165,7 @@ class ReaderTools extends StatelessWidget {
                           size: 23,
                           filled: selected,
                           color: selected
-                              ? CueColors.flip(readerHighlightColors[colorIndex])
+                              ? readerHighlightColors[colorIndex]
                               : CueColors.ink,
                         )
                       : CueIcon(item.icon, size: 22, color: CueColors.ink),

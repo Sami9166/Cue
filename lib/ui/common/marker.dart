@@ -95,6 +95,26 @@ class MarkedText extends StatelessWidget {
   }
 }
 
+/// The band of [MarkedText] behind a single line of any content.
+class MarkedLine extends StatelessWidget {
+  const MarkedLine({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => CustomPaint(painter: _LinePainter(CueColors.limeSoft), child: child);
+}
+
+class _LinePainter extends CustomPainter {
+  const _LinePainter(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    Rect.fromLTRB(-2, size.height * 0.45, size.width + 2, size.height * 0.9),
+    Paint()..color = color,
+  );
+  @override
+  bool shouldRepaint(_LinePainter old) => old.color != color;
+}
+
 class _LinesPainter extends CustomPainter {
   _LinesPainter(this.text, this.from, this.width, this.scaler, this.dir, this.seed);
   final TextSpan text;

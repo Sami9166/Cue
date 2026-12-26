@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/theme.dart';
 import '../../data/records_page.dart';
-import '../shoot/take_menu.dart';
 import '../shoot/take_selection.dart';
 import '../../data/trash.dart';
 import '../../shoot/compare_clock.dart' show clockLabel;
@@ -17,7 +16,7 @@ import '../common/widgets.dart';
 import '../common/trash_screen.dart';
 import '../shoot/import_gallery_take.dart';
 import '../script/script_screen.dart' show two;
-import '../shoot/common.dart' show shareVideo, TakeThumb, videoExistsProvider;
+import '../shoot/common.dart' show TakeTile, videoExistsProvider;
 
 const _modeKey = 'records.byScript';
 
@@ -34,6 +33,8 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
   bool _takesTab = false;
   bool _importing = false;
   final _search = TextEditingController();
+  final _takeSearch = TextEditingController();
+  bool _bestOnly = false;
   final _scroll = ScrollController();
   final _takePages = <TakeListEntry>[];
   bool _takesRequested = false;
@@ -102,11 +103,14 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
       final store = ref.read(recordsPageStoreProvider);
       final last = _takePages.lastOrNull;
       final page = await store.takes(
+        search: _takeSearch.text,
+        best: _bestOnly,
         beforeCreatedAt: last?.take.createdAt,
         beforeId: last?.take.id,
         byScript: _byScript,
         beforeSource: last?.source,
         beforeScriptId: last?.groupId,
+        beforeSceneSeq: last?.sceneSeq,
       );
       if (!mounted || generation != _pageGeneration) return;
       setState(() {
@@ -133,6 +137,14 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     }
   }
 
+  void _searchLater(VoidCallback load) {
+    setState(() {});
+    _searchTimer?.cancel();
+    _searchTimer = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) load();
+    });
+  }
+
   Future<void> _importTake() async {
     if (_importing) return;
     setState(() => _importing = true);
@@ -157,6 +169,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     _searchTimer?.cancel();
     _scroll.dispose();
     _search.dispose();
+    _takeSearch.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -192,6 +205,22 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
     } catch (_) {}
   }
 
+  /// The group already names the script or the day, so a take adds the other.
+  List<String> _details(TakeListEntry t, DateTime now) {
+    if (_byScript) return [_timeLabel(t.take.createdAt, now), if (t.tally.isNotEmpty) t.tally];
+    return [
+      // Not after the scene: its name can fill the line.
+      [t.source, if (t.tally.isNotEmpty) t.tally].join(', '),
+      if (t.sceneIndex >= 0) '씬 ${two(t.sceneIndex + 1)} ${t.sceneName ?? ''}',
+    ];
+  }
+
+  String _place(NoteListEntry n) => [
+    if (!_byScript || n.scriptId.isEmpty) n.source,
+    if (n.scriptId.isNotEmpty && n.sceneIndex >= 0) '씬 ${two(n.sceneIndex + 1)}',
+    if (n.isMemo && n.speakerName.isNotEmpty) n.speakerName,
+  ].join(', ');
+
   @override
   Widget build(BuildContext context) {
     ref.listen(recordsRevisionProvider, (_, _) {
@@ -200,29 +229,30 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
       if (_takesRequested) _loadTakes(reset: true);
       _loadNotes(reset: true);
     });
+    final now = DateTime.now();
     final takes = _takePages;
     final notice = _takesTab
         ? (_pageError == null ? null : TextButton(onPressed: () => _loadTakes(reset: _takePages.isEmpty), child: const Text('다시 시도')))
         : (_notesError == null ? null : TextButton(onPressed: () => _loadNotes(reset: _notePages.isEmpty), child: const Text('다시 시도')));
     // Script memos and video time notes share the memo tab (design 5.7).
-    final query = _search.text.trim().toLowerCase();
+    final query = (_takesTab ? _takeSearch : _search).text.trim().toLowerCase();
     final items = _takesTab
         ? [
             for (final t in takes)
               _Item(t.groupId, t.source, t.take.createdAt,
-                selectionRow(TrashKind.take, t.take.id, _TakeRow(t, selecting: selecting), first: t == takes.first)),
+                selectionRow(TrashKind.take, t.take.id, TakeTile(t, details: _details(t, now), selecting: selecting), first: t == takes.first),
+                scene: !_byScript || t.take.isFree ? null : t.sceneIndex < 0 ? '씬 없음' : '씬 ${two(t.sceneIndex + 1)} ${t.sceneName ?? ''}'),
           ]
         : [
             for (final n in _notePages)
               _Item(n.scriptId, n.source, n.date,
                 selectionRow(n.isMemo ? TrashKind.memo : TrashKind.takeNote, n.id,
-                  n.isMemo ? _MemoCard(n) : _VideoNoteRow(n), first: n == _notePages.first)),
+                  n.isMemo ? _MemoCard(n, place: _place(n)) : _VideoNoteRow(n, place: _place(n)), first: n == _notePages.first)),
           ];
     final groups = <String, List<_Item>>{};
     for (final i in items) {
       (groups[_byScript ? i.scriptId : _dayKey(i.date)] ??= []).add(i);
     }
-    final now = DateTime.now();
     return CoachMarks(
       targets: selectionCoach,
       guide: selecting || items.isEmpty ? null : _takesTab ? CoachGuide.takes : CoachGuide.selection,
@@ -240,7 +270,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
               selectionHeader(() async {
                 final store = ref.read(recordsPageStoreProvider);
                 if (_takesTab) {
-                  return (await store.takeIds()).map((id) => (TrashKind.take, id));
+                  return (await store.takeIds(search: _takeSearch.text, best: _bestOnly)).map((id) => (TrashKind.take, id));
                 }
                 final ids = await store.noteIds(query);
                 return ids.map((n) => (n.isMemo ? TrashKind.memo : TrashKind.takeNote, n.id));
@@ -248,8 +278,13 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
             else
               AppHead(
                 title: '노트',
-                trailing: _takesTab && items.isNotEmpty
-                    ? BarTextButton('선택', onPressed: startSelection)
+                trailing: _takesTab
+                    ? Row(
+                        children: [
+                          BarTextButton('＋ 올리기', onPressed: _importing ? null : _importTake),
+                          if (items.isNotEmpty) BarTextButton('선택', onPressed: startSelection),
+                        ],
+                      )
                     : null,
               ),
             listControl(Container(
@@ -284,26 +319,23 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.only(top: 12, bottom: 8),
-                        child: Row(
-                          children: [
-                            if (!_takesTab) ...[
-                              Expanded(
-                                child: CueSearchField(
-                                  controller: _search,
-                                  hint: '대사나 메모 검색',
-                                  onChanged: (_) {
-                                    setState(() {});
-                                    _searchTimer?.cancel();
-                                    _searchTimer = Timer(const Duration(milliseconds: 250), () {
-                                      if (mounted) _loadNotes(reset: true);
-                                    });
-                                  },
-                                ),
+                        padding: const EdgeInsets.only(top: 12, bottom: 12),
+                        child: CueSearchField(
+                          key: ValueKey(_takesTab),
+                          controller: _takesTab ? _takeSearch : _search,
+                          hint: _takesTab ? '테이크 검색' : '대사나 메모 검색',
+                          onChanged: (_) => _searchLater(
+                            _takesTab ? () => _loadTakes(reset: true) : () => _loadNotes(reset: true),
+                          ),
+                          trailing: [
+                            if (_takesTab)
+                              _BestFilter(
+                                on: _bestOnly,
+                                onChanged: (v) {
+                                  _bestOnly = v;
+                                  _loadTakes(reset: true);
+                                },
                               ),
-                              const SizedBox(width: 14),
-                            ] else
-                              const Spacer(),
                             PopupMenuButton<bool>(
                               tooltip: '보기 방식',
                               initialValue: _byScript,
@@ -326,11 +358,6 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                           ],
                         ),
                       ),
-                      if (_takesTab)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: CueButton('갤러리에서 올리기', icon: 'plus', onPressed: _importing ? null : _importTake),
-                        ),
                     ],
                   )),
                   ?notice,
@@ -339,10 +366,10 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 40),
                       child: Text(
-                        _takesTab
-                            ? '아직 테이크가 없어요.'
-                            : query.isNotEmpty
+                        query.isNotEmpty
                             ? '검색 결과가 없어요.'
+                            : _takesTab
+                            ? (_bestOnly ? '베스트 테이크가 없어요.' : '아직 테이크가 없어요.')
                             : '아직 메모가 없어요.',
                         textAlign: TextAlign.center,
                         style: cue(14, color: CueColors.muted),
@@ -351,13 +378,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                   else if (items.isNotEmpty)
                     for (final (k, g) in groups.values.indexed) ...[
                       Container(
-                        margin: EdgeInsets.only(top: k == 0 ? 4 : 16, bottom: 12),
-                        padding: EdgeInsets.only(top: k == 0 ? 0 : 14),
-                        decoration: k == 0 || !_takesTab
-                            ? null
-                            : BoxDecoration(
-                                border: Border(top: BorderSide(color: CueColors.line)),
-                              ),
+                        margin: EdgeInsets.only(top: k == 0 ? 4 : 26, bottom: _takesTab ? 6 : 0),
                         child: Row(
                           children: [
                             Expanded(
@@ -367,7 +388,14 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
                           ],
                         ),
                       ),
-                      for (final i in g) i.child,
+                      for (final (j, i) in g.indexed) ...[
+                        if (i.scene != null && (j == 0 || g[j - 1].scene != i.scene))
+                          Padding(
+                            padding: EdgeInsets.only(top: j == 0 ? 0 : 20),
+                            child: Text(i.scene!, style: cue(14, weight: FontWeight.w600, color: CueColors.deepGreen)),
+                          ),
+                        i.child,
+                      ],
                     ],
                 ];
                 return ListView.builder(
@@ -386,6 +414,29 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
   }
 }
 
+/// Star beside the search: an outline, filled with lime while only best takes show.
+class _BestFilter extends StatelessWidget {
+  const _BestFilter({required this.on, required this.onChanged});
+  final bool on;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Transform.translate(
+    // Hangul sits a little below the middle of its line.
+    offset: const Offset(0, 1.2),
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        if (on) CueIcon('star', size: _size, filled: true, color: CueColors.lime),
+        CueIconButton('star', tooltip: '베스트만 보기', selected: on, size: _size, extent: 44, onPressed: () => onChanged(!on)),
+      ],
+    ),
+  );
+
+  /// As tall as the 14pt label beside it.
+  static const _size = 19.0;
+}
+
 String _dayKey(DateTime d) => '${d.year}-${d.month}-${d.day}';
 
 const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
@@ -401,17 +452,26 @@ String _dayLabel(DateTime d, DateTime now) {
   return d.year == now.year ? md : '${d.year}년 $md';
 }
 
+/// 12월 26일 오후 3:20, with the year once it is over.
+String _timeLabel(DateTime d, DateTime now) =>
+    '${d.year == now.year ? '' : '${d.year}년 '}${d.month}월 ${d.day}일 '
+    '${d.hour < 12 ? '오전' : '오후'} ${d.hour % 12 == 0 ? 12 : d.hour % 12}:${two(d.minute)}';
+
 class _Item {
-  const _Item(this.scriptId, this.title, this.date, this.child);
+  const _Item(this.scriptId, this.title, this.date, this.child, {this.scene});
   final String scriptId;
   final String title;
   final DateTime date;
   final Widget child;
+
+  /// Heading over the takes of one scene, in the by-script order.
+  final String? scene;
 }
 
 class _MemoCard extends StatelessWidget {
-  const _MemoCard(this.r);
+  const _MemoCard(this.r, {required this.place});
   final NoteListEntry r;
+  final String place;
 
   Widget _content(BuildContext context, {bool preview = false}) {
     final quote = TextSpan(
@@ -437,6 +497,7 @@ class _MemoCard extends StatelessWidget {
             overflow: preview ? TextOverflow.ellipsis : TextOverflow.visible,
           ),
         ],
+        if (preview) _Place(place),
       ],
     );
   }
@@ -487,113 +548,65 @@ class _MemoCard extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
     onTap: () => _open(context),
     child: Container(
-      padding: const EdgeInsets.fromLTRB(2, 13, 2, 17),
+      padding: const EdgeInsets.symmetric(vertical: 14),
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
       child: _content(context, preview: true),
     ),
   );
 }
 
-/// `.vnote`: time chip, note, where it was taken.
+/// Where a memo was left: the last line of both kinds.
+class _Place extends StatelessWidget {
+  const _Place(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => text.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: cue(13, color: CueColors.muted)),
+        );
+}
+
+/// `.vnote`: laid out like a script memo, with the marked time for the line.
 class _VideoNoteRow extends StatelessWidget {
-  const _VideoNoteRow(this.n);
+  const _VideoNoteRow(this.n, {required this.place});
   final NoteListEntry n;
+  final String place;
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: () => context.push('/take/${n.takeId}?pos=${n.positionMs}'),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(0, 12, 0, 18),
-      child: Row(
+    child: Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: CueColors.line))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-            decoration: BoxDecoration(color: CueColors.flip(const Color(0xFFEFF0EB)), borderRadius: BorderRadius.circular(6)),
-            child: Text(clockLabel(n.positionMs), style: cue(12)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  n.body.isEmpty ? '시점 표시' : n.body,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: cue(14.5, weight: FontWeight.w500),
+          Row(
+            children: [
+              MarkedLine(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CueIcon('play', size: 11, filled: true, color: CueColors.ink),
+                    const SizedBox(width: 5),
+                    Text(clockLabel(n.positionMs), style: cue(15.5, weight: FontWeight.w600, height: 1.6)),
+                  ],
                 ),
-                const SizedBox(height: 4),
-                Text('${n.source}, ${n.takeTitle}', style: cue(13, color: CueColors.muted)),
-              ],
-            ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(n.takeTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: cue(15.5, weight: FontWeight.w500, height: 1.6)),
+              ),
+            ],
           ),
-          const CueIcon('arrow', size: 12),
+          if (n.body.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(n.body, maxLines: 3, overflow: TextOverflow.ellipsis, style: cue(14.5, height: 1.6)),
+          ],
+          _Place(place),
         ],
       ),
     ),
   );
-}
-
-/// `.take-item` in the 테이크 tab.
-class _TakeRow extends ConsumerWidget {
-  const _TakeRow(this.t, {required this.selecting});
-  final TakeListEntry t;
-  final bool selecting;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final exists = ref.watch(videoExistsProvider(t.take.mediaUri)).value != false;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 13),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: CueColors.line)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              onTap: () => context.push('/take/${t.take.id}'),
-              child: Row(
-                children: [
-                  TakeThumb(t.take.durationMs),
-                  const SizedBox(width: 13),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                t.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: cue(15, weight: FontWeight.w500),
-                              ),
-                            ),
-                            if (t.take.isBest) ...[const SizedBox(width: 5), const CueIcon('star', size: 15, filled: true)],
-                          ],
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          [if (!exists) '영상 파일 없음', if (t.sceneIndex >= 0) '씬 ${two(t.sceneIndex + 1)}', t.source, if (t.tally.isNotEmpty) t.tally].join(', '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: cue(13, color: exists ? CueColors.muted : CueColors.error),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (selecting && exists) const SizedBox(width: 48),
-          if (!selecting) ...[
-            if (exists) CueIconButton('share', tooltip: '공유', onPressed: () => shareVideo(context, ref, t.take.mediaUri)),
-            CueIconButton('more', tooltip: '더보기', onPressed: () => showTakeMenu(context, ref, t.take)),
-          ],
-        ],
-      ),
-    );
-  }
 }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/take.dart';
 import '../parse/script_parser.dart';
+import '../shoot/take_names.dart';
 import 'providers.dart';
 import 'list_pages.dart';
 
@@ -19,16 +20,27 @@ class TakeListEntry {
     this.take,
     this.scriptTitle,
     this.sceneIndex,
-    this.noteCount,
-  );
+    this.noteCount, {
+    this.sceneName,
+    this.sceneSeq,
+  });
   final Take take;
   final String? scriptTitle;
   final int sceneIndex;
   final int noteCount;
-  String get title => take.fileName;
+  final String? sceneName;
+
+  /// Order of the scene in the script. Null without a scene.
+  final int? sceneSeq;
+  String get title => takeLabel(
+    fileName: take.fileName,
+    takeNo: take.takeNo,
+    scriptTitle: scriptTitle,
+    sceneName: sceneName,
+  );
   String get source => scriptTitle ?? '자유 촬영';
   String get groupId => take.scriptId ?? '';
-  String get tally => noteCount > 0 ? '메모 $noteCount' : '';
+  String get tally => noteCount > 0 ? '메모 $noteCount개' : '';
 }
 
 class NoteListEntry {
@@ -42,7 +54,14 @@ class NoteListEntry {
   String get quote => (row['quote'] as String?) ?? '';
   String get paragraphId => (row['paragraph_id'] as String?) ?? '';
   String get takeId => (row['take_id'] as String?) ?? '';
-  String get takeTitle => (row['take_title'] as String?) ?? '';
+  String get takeTitle => takeLabel(
+    fileName: (row['take_title'] as String?) ?? '',
+    takeNo: (row['take_no'] as int?) ?? 0,
+    scriptTitle: row['script_title'] as String?,
+    sceneName: row['scene_name'] as String?,
+  );
+
+  /// -1 for a video note outside a scene.
   int get sceneIndex => (row['scene_index'] as int?) ?? 0;
   int get positionMs => (row['position_ms'] as int?) ?? 0;
   bool get remindBeforeShoot => row['remind'] == 1;
@@ -62,15 +81,20 @@ WITH notes AS (
     p.text AS paragraph_text, p.speaker_override, m.updated_at AS date,
     MAX(0, (SELECT COUNT(*) - 1 FROM scenes sc
        JOIN paragraphs sp ON sp.id = sc.start_paragraph_id
-       WHERE sc.script_id = m.script_id AND sp.seq <= p.seq), 0) AS scene_index
+       WHERE sc.script_id = m.script_id AND sp.seq <= p.seq), 0) AS scene_index,
+    NULL AS take_no, NULL AS scene_name
   FROM memos m JOIN scripts s ON s.id = m.script_id
     JOIN paragraphs p ON p.id = m.paragraph_id
   WHERE m.trashed_at IS NULL AND s.trashed_at IS NULL
   UNION ALL
   SELECT 1, n.id, t.script_id, s.title, n.body, '', NULL, t.id, t.file_name,
-    n.position_ms, 0, NULL, NULL, n.created_at, 0
+    n.position_ms, 0, NULL, NULL, n.created_at,
+    CASE WHEN tc.id IS NULL THEN -1 ELSE
+      (SELECT COUNT(*) FROM scenes q WHERE q.script_id = tc.script_id AND q.seq < tc.seq)
+    END, t.take_no, tc.name
   FROM take_notes n JOIN takes t ON t.id = n.take_id
     LEFT JOIN scripts s ON s.id = t.script_id
+    LEFT JOIN scenes tc ON tc.id = t.scene_id
   WHERE n.trashed_at IS NULL AND t.trashed_at IS NULL
     AND (t.script_id IS NULL OR (s.id IS NOT NULL AND s.trashed_at IS NULL))
 )
@@ -94,7 +118,7 @@ ORDER BY date DESC, (kind || ':' || id) DESC LIMIT ?
 const _takeRows = '''
 SELECT t.id, t.script_id, t.scene_id, t.take_no, t.file_name,
        t.media_uri, t.duration_ms, t.is_best, t.created_at, t.description,
-       s.title AS script_title,
+       s.title AS script_title, sc.name AS scene_name, sc.seq AS scene_seq,
        CASE WHEN sc.id IS NULL THEN -1 ELSE
          (SELECT COUNT(*) FROM scenes p WHERE p.script_id = sc.script_id AND p.seq < sc.seq)
        END AS scene_index,
@@ -112,6 +136,28 @@ $_takeRows
 ORDER BY t.created_at DESC, t.id DESC
 LIMIT ?
 ''';
+
+/// Takes named like the search, from a script or scene like it, or described
+/// so. Also by the short name on screen (see [takeLabel]): 테이크 17, 연습 01.
+({String sql, List<Object?> args}) _takeFilter(String search, bool best) {
+  final q = search.trim().toLowerCase();
+  final compact = q.replaceAll(' ', '');
+  return (
+    sql: '''${best ? ' AND t.is_best = 1' : ''}${q.isEmpty ? '' : '''
+  AND (instr(lower(t.file_name), ?) > 0 OR instr(lower(t.description), ?) > 0
+       OR instr(lower(COALESCE(s.title, '자유 촬영')), ?) > 0
+       OR instr(lower(sc.name), ?) > 0
+       OR (t.file_name LIKE '%\\_' || printf('%02d', t.take_no) ESCAPE '\\'
+           AND t.scene_id IS NOT NULL
+           AND instr(printf('테이크%02d 테이크%d', t.take_no, t.take_no), ?) > 0)
+       OR (t.file_name GLOB '연습_[0-9][0-9]월[0-9][0-9]일_[0-9]*'
+           AND instr('연습' || substr(t.file_name, 11), ?) > 0))'''}''',
+    args: q.isEmpty ? const [] : [q, q, q, q, compact, compact],
+  );
+}
+
+/// Takes without a scene come after the script's scenes.
+const _noScene = 1 << 30;
 
 class RecordsPageStore {
   const RecordsPageStore(this.database);
@@ -174,51 +220,72 @@ class RecordsPageStore {
     return [for (final row in rows) NoteListEntry(row)];
   }
 
-  Future<List<String>> takeIds() async {
+  /// The gallery videos behind the takes, each once.
+  Future<List<String>> takeVideos() async {
     final rows = await (await database).rawQuery('''
-SELECT t.id FROM takes t LEFT JOIN scripts s ON s.id = t.script_id
+SELECT DISTINCT t.media_uri FROM takes t LEFT JOIN scripts s ON s.id = t.script_id
 WHERE t.trashed_at IS NULL
   AND (t.script_id IS NULL OR (s.id IS NOT NULL AND s.trashed_at IS NULL))
-ORDER BY t.created_at DESC, t.id DESC
 ''');
+    return [for (final row in rows) row['media_uri'] as String];
+  }
+
+  Future<List<String>> takeIds({String search = '', bool best = false}) async {
+    final filter = _takeFilter(search, best);
+    final rows = await (await database).rawQuery('''
+SELECT t.id FROM takes t LEFT JOIN scripts s ON s.id = t.script_id
+LEFT JOIN scenes sc ON sc.id = t.scene_id
+WHERE t.trashed_at IS NULL
+  AND (t.script_id IS NULL OR (s.id IS NOT NULL AND s.trashed_at IS NULL))${filter.sql}
+ORDER BY t.created_at DESC, t.id DESC
+''', filter.args);
     return [for (final row in rows) row['id'] as String];
   }
 
   Future<List<TakeListEntry>> takes({
     int limit = 30,
+    String search = '',
+    bool best = false,
     DateTime? beforeCreatedAt,
     String? beforeId,
     bool byScript = false,
     String? beforeSource,
     String? beforeScriptId,
+    int? beforeSceneSeq,
   }) async {
     assert((beforeCreatedAt == null) == (beforeId == null));
     final timestamp = beforeCreatedAt?.millisecondsSinceEpoch;
-    final query = byScript
+    final filter = _takeFilter(search, best);
+    final page = byScript
         ? takeListPageSql
-              .replaceFirst('AND (? IS NULL OR t.created_at < ? OR (t.created_at = ? AND t.id < ?))', '''AND (? IS NULL OR (COALESCE(s.title, '자유 촬영'), COALESCE(t.script_id, '')) > (?, ?)
-        OR ((COALESCE(s.title, '자유 촬영'), COALESCE(t.script_id, '')) = (?, ?)
+              .replaceFirst('AND (? IS NULL OR t.created_at < ? OR (t.created_at = ? AND t.id < ?))', '''AND (? IS NULL OR (COALESCE(s.title, '자유 촬영'), COALESCE(t.script_id, ''), COALESCE(sc.seq, $_noScene)) > (?, ?, ?)
+        OR ((COALESCE(s.title, '자유 촬영'), COALESCE(t.script_id, ''), COALESCE(sc.seq, $_noScene)) = (?, ?, ?)
           AND (t.created_at < ? OR (t.created_at = ? AND t.id < ?))))''')
               .replaceFirst(
                 'ORDER BY t.created_at DESC, t.id DESC',
-                "ORDER BY COALESCE(s.title, '자유 촬영'), COALESCE(t.script_id, ''), t.created_at DESC, t.id DESC",
+                "ORDER BY COALESCE(s.title, '자유 촬영'), COALESCE(t.script_id, ''), COALESCE(sc.seq, $_noScene), t.created_at DESC, t.id DESC",
               )
         : takeListPageSql;
     final rows = await (await database).rawQuery(
-      query,
-      byScript
+      page.replaceFirst('  AND (? IS NULL', '${filter.sql}\n  AND (? IS NULL'),
+      [
+        ...filter.args,
+        ...byScript
           ? [
               timestamp,
               beforeSource,
               beforeScriptId,
+              beforeSceneSeq ?? _noScene,
               beforeSource,
               beforeScriptId,
+              beforeSceneSeq ?? _noScene,
               timestamp,
               timestamp,
               beforeId,
               limit,
             ]
           : [timestamp, timestamp, timestamp, beforeId, limit],
+      ],
     );
     return _entries(rows);
   }
@@ -265,6 +332,8 @@ ORDER BY t.created_at DESC, t.id DESC
           row['script_title'] as String?,
           row['scene_index'] as int,
           row['note_count'] as int,
+          sceneName: row['scene_name'] as String?,
+          sceneSeq: row['scene_seq'] as int?,
         ),
     ];
   }

@@ -23,6 +23,23 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
   Script? _cachedScript;
   Future<Script?>? _fullScript;
   final _names = <String, String>{};
+  final _sceneOf = <String, int>{};
+
+  /// The open toast that can undo the last script-wide change.
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undo;
+
+  void _closeUndo() {
+    final bar = _undo;
+    _undo = null;
+    // Not during a dispose.
+    if (bar != null) WidgetsBinding.instance.addPostFrameCallback((_) => bar.close());
+  }
+
+  @override
+  void dispose() {
+    _closeUndo();
+    super.dispose();
+  }
 
   // Resolve each scene just like the reader, even for script-wide edits.
   void _loadCast(Script script) {
@@ -30,14 +47,43 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
     final starts = {for (final scene in script.scenes) scene.startParagraphId};
     final lines = script.paragraphs;
     _names.clear();
+    _sceneOf.clear();
     var start = 0;
+    var scene = 0;
     for (var i = 1; i <= lines.length; i++) {
       if (i == lines.length || starts.contains(lines[i].id)) {
-        _names.addAll(resolvedSpeakers(lines.sublist(start, i)));
+        final own = lines.sublist(start, i);
+        _names.addAll(resolvedSpeakers(own));
+        for (final p in own) {
+          _sceneOf[p.id] = scene;
+        }
+        scene++;
         start = i;
       }
     }
     _cachedScript = script;
+  }
+
+  /// Saves each group of lines under its role. False if it could not.
+  Future<bool> _assign(List<(Set<String>, String?)> changes) async {
+    setState(() => _saving = true);
+    try {
+      for (final (ids, role) in changes) {
+        await ref
+            .read(readingProvider(widget.scriptId).notifier)
+            .setSpeaker(ids, role);
+      }
+      if (!mounted) return false;
+      _fullScript = null;
+      _cachedScript = null;
+      refreshData(ref);
+      return true;
+    } catch (_) {
+      if (mounted) toast(context, '배역을 저장하지 못했어요.');
+      return false;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _edit(
@@ -46,6 +92,7 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
     Map<String, String> sceneNames,
   ) async {
     if (_saving) return;
+    _closeUndo();
     Script? script;
     try {
       script = await (_fullScript ??= ref.read(
@@ -76,28 +123,43 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
       (_) => _RoleSheet(
         line: p,
         name: name,
-        count: same.length,
+        lines: [
+          for (final other in script!.paragraphs)
+            if (same.contains(other.id))
+              (scene: _sceneOf[other.id] ?? 0, text: _spokenText(other, name)),
+        ],
         choices: choices.toList(),
         otherRoles: _names.values.toSet().difference(choices),
       ),
     );
     if (!mounted || change == null) return;
-    setState(() => _saving = true);
-    try {
-      final ids = change.all ? same : {p.id};
-      await ref
-          .read(readingProvider(widget.scriptId).notifier)
-          .setSpeaker(ids, change.role);
-      if (!mounted) return;
-      _fullScript = null;
-      _cachedScript = null;
-      refreshData(ref);
-      if (change.all) toast(context, '대사 ${ids.length}줄의 배역을 바꿨어요.');
-    } catch (_) {
-      if (mounted) toast(context, '배역을 저장하지 못했어요.');
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    final ids = change.all ? same : {p.id};
+    if (!await _assign([(ids, change.role)]) || !change.all || !mounted) return;
+    final bar = actionToast(
+      context,
+      '대사 ${ids.length}줄의 배역을 바꿨어요.',
+      '실행 취소',
+      () {
+        // Only the edited line can have had a role set by hand before.
+        if (mounted && !_saving)
+          _assign([
+            (ids.difference({p.id}), null),
+            ({p.id}, p.speakerOverride),
+          ]);
+      },
+    );
+    _undo = bar;
+    bar.closed.then((_) {
+      if (identical(_undo, bar)) _undo = null;
+    });
+  }
+
+  static String _spokenText(Paragraph p, String? role) {
+    final start = role == null ? 0 : p.spokenFrom(role);
+    return (start > 0 && start < p.text.length
+            ? p.text.substring(start)
+            : p.text)
+        .trim();
   }
 
   @override
@@ -156,7 +218,6 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
                       itemBuilder: (_, i) {
                         final p = lines[i];
                         final role = names[p.id];
-                        final start = role == null ? 0 : p.spokenFrom(role);
                         final label =
                             role ??
                             (p.isDirection
@@ -179,10 +240,7 @@ class _SpeakerEditorState extends ConsumerState<SpeakerEditor> {
                             ),
                           ),
                           subtitle: Text(
-                            (start > 0 && start < p.text.length
-                                    ? p.text.substring(start)
-                                    : p.text)
-                                .trim(),
+                            _spokenText(p, role),
                             style: cue(15, height: 1.5),
                           ),
                           trailing: CueIcon(
@@ -208,13 +266,16 @@ class _RoleSheet extends StatefulWidget {
     required this.name,
     required this.choices,
     required this.otherRoles,
-    required this.count,
+    required this.lines,
   });
   final Paragraph line;
   final String? name;
   final List<String> choices;
   final Set<String> otherRoles;
-  final int count;
+
+  /// Every line a script-wide change would cover, in script order.
+  final List<({int scene, String text})> lines;
+  int get count => lines.length;
   @override
   State<_RoleSheet> createState() => _RoleSheetState();
 }
@@ -359,15 +420,17 @@ class _RoleSheetState extends State<_RoleSheet> {
         ],
         if (canGroup)
           CueCheck(
-            label: '대본 전체에서 ‘${widget.name}’ 대사 ${widget.count}줄 변경',
+            label: '‘${widget.name}’ 대사 ${widget.count}줄 모두 변경',
             value: _all,
             onChanged: (v) => setState(() => _all = v),
           ),
+        if (canGroup && _all)
+          _ChangePreview(from: widget.name!, to: name, lines: widget.lines),
         if (_direction && p.picked)
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(
-              '지문으로 바꾸면 내 대사에서 빠져요.',
+              '지문은 내 대사에서 제외돼요.',
               style: cue(13, color: CueColors.muted),
             ),
           ),
@@ -397,6 +460,127 @@ class _RoleSheetState extends State<_RoleSheet> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// What a script-wide change covers: the two names and the first lines.
+class _ChangePreview extends StatefulWidget {
+  const _ChangePreview({
+    required this.from,
+    required this.to,
+    required this.lines,
+  });
+  final String from, to;
+  final List<({int scene, String text})> lines;
+  @override
+  State<_ChangePreview> createState() => _ChangePreviewState();
+}
+
+class _ChangePreviewState extends State<_ChangePreview> {
+  static const _short = 3;
+  bool _open = false;
+
+  Widget _line(({int scene, String text}) line) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(
+          '씬 ${(line.scene + 1).toString().padLeft(2, '0')}',
+          style: cue(13, color: CueColors.muted),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            line.text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: cue(14),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = widget.lines;
+    final name = cue(15, weight: FontWeight.w600);
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: EdgeInsets.fromLTRB(14, 12, 14, lines.length > _short ? 0 : 12),
+      decoration: BoxDecoration(
+        color: CueColors.field,
+        borderRadius: BorderRadius.circular(CueRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  widget.from,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: name,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: CueIcon('arrow', size: 11, color: CueColors.muted),
+              ),
+              Flexible(
+                child: Text(
+                  widget.to,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: name,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (_open)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: ListView.builder(
+                shrinkWrap: true,
+                primary: false,
+                padding: EdgeInsets.zero,
+                itemCount: lines.length,
+                itemBuilder: (_, i) => _line(lines[i]),
+              ),
+            )
+          else
+            for (final line in lines.take(_short)) _line(line),
+          if (lines.length > _short)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: InkWell(
+                onTap: () => setState(() => _open = !_open),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: 1,
+                    child: Text(
+                      _open ? '접기' : '${lines.length - _short}줄 더 보기',
+                      style: cue(
+                        13.5,
+                        weight: FontWeight.w600,
+                        color: CueColors.deepGreen,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

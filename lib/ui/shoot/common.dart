@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
+import '../../data/records_page.dart';
 import '../../media/cue_media.dart';
 import '../../shoot/compare_clock.dart';
 import '../common/widgets.dart';
+import 'take_menu.dart';
 
 /// Camera, save, review and compare are landscape-only (design 7).
 class Landscape extends StatefulWidget {
@@ -55,28 +58,127 @@ class _LandscapeState extends State<Landscape> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// `.thumb`: dark 92×54 tile with a play mark and the length.
-class TakeThumb extends StatelessWidget {
-  const TakeThumb(this.durationMs, {super.key, this.width = 92, this.height = 54});
+/// A frame of the take's video. Kept once loaded, so scrolling back is instant.
+final videoThumbProvider = FutureProvider.autoDispose.family<Uint8List?, String>((ref, uri) async {
+  final frame = await videoThumb(uri);
+  if (frame != null && ref.mounted) ref.keepAlive();
+  return frame;
+});
+
+/// `.thumb`: 96×54 frame of the video with its length, and a star on the best
+/// take. The whole frame shows, so a portrait video keeps the face. Without a
+/// frame, a dark tile with a play mark.
+class TakeThumb extends ConsumerWidget {
+  const TakeThumb(this.uri, this.durationMs, {super.key, this.best = false, this.exists = true});
+  final String uri;
   final int durationMs;
-  final double width;
-  final double height;
+  final bool best;
+  final bool exists;
+
+  static const _shade = Color(0xCC171917);
+
   @override
-  Widget build(BuildContext context) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(color: CueColors.thumb, borderRadius: BorderRadius.circular(CueRadius.sm)),
-    child: Stack(
-      children: [
-        const Center(child: CueIcon('play', size: 18, filled: true, color: Color(0xFFE4EDDB))),
-        Positioned(
-          right: 6,
-          bottom: 4,
-          child: Text(clockLabel(durationMs), style: cue(10.5, color: const Color(0xFFCFD7C7))),
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final frame = exists ? ref.watch(videoThumbProvider(uri)).value : null;
+    const mark = Center(child: CueIcon('play', size: 18, filled: true, color: Color(0xFFE4EDDB)));
+    return Container(
+      width: 96,
+      height: 54,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: CueColors.thumb, borderRadius: BorderRadius.circular(CueRadius.sm)),
+      // Keeps the edge of a bright frame on the bright page.
+      foregroundDecoration: BoxDecoration(border: Border.all(color: const Color(0x1420221F)), borderRadius: BorderRadius.circular(CueRadius.sm)),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (frame == null)
+            mark
+          else
+            Image.memory(frame, fit: BoxFit.contain, gaplessPlayback: true, excludeFromSemantics: true, errorBuilder: (_, _, _) => mark),
+          if (best)
+            Positioned(
+              left: 4,
+              top: 4,
+              child: Semantics(
+                label: '베스트',
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: _shade, borderRadius: BorderRadius.circular(5)),
+                  child: CueIcon('star', size: 13, filled: true, color: CueColors.lime),
+                ),
+              ),
+            ),
+          Positioned(
+            right: 4,
+            bottom: 4,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+              decoration: BoxDecoration(color: _shade, borderRadius: BorderRadius.circular(4)),
+              child: Text(clockLabel(durationMs), style: cue(10.5, weight: FontWeight.w500, color: Colors.white)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// `.take-item`: one take in the 노트 list and in a scene. [details] are the
+/// gray lines under its name.
+class TakeTile extends ConsumerWidget {
+  const TakeTile(this.entry, {super.key, required this.details, required this.selecting});
+  final TakeListEntry entry;
+  final List<String> details;
+  final bool selecting;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = entry.take;
+    final exists = ref.watch(videoExistsProvider(t.mediaUri)).value != false;
+    Widget line(String text, Color color) => Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: cue(13, color: color, height: 1.45)),
+    );
+    return Container(
+      constraints: const BoxConstraints(minHeight: 80),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: CueColors.line)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: () => context.push('/take/${t.id}'),
+              child: Row(
+                children: [
+                  TakeThumb(t.mediaUri, t.durationMs, best: t.isBest, exists: exists),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(entry.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: cue(15.5, weight: FontWeight.w600)),
+                        if (!exists) line('원본 영상 없음', CueColors.error),
+                        for (final d in details) line(d, CueColors.muted),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (selecting && exists) const SizedBox(width: 48),
+          if (!selecting) ...[
+            if (exists) CueIconButton('share', tooltip: '${entry.title} 공유', onPressed: () => shareVideo(context, ref, t.mediaUri)),
+            CueIconButton('more', tooltip: '더보기', onPressed: () => showTakeMenu(context, ref, t)),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// `.preview .pl`: round outlined play/pause button on dark video panels.

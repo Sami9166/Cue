@@ -12,13 +12,14 @@ import '../../domain/take.dart';
 import '../../media/cue_media.dart';
 import '../../shoot/compare_clock.dart';
 import '../common/line_text.dart';
+import '../../shoot/take_names.dart';
 import '../common/widgets.dart';
 import '../common/trash_screen.dart';
 import '../script/script_screen.dart' show two;
 import 'common.dart';
 import 'description_sheet.dart';
 
-/// 모니터링 (design 5.6): play, the lines picked for this take, time notes,
+/// 테이크 보기 (design 5.6): play, the lines picked for this take, time notes,
 /// best, share, delete. Free takes have no script and no lines.
 class ReviewScreen extends ConsumerStatefulWidget {
   const ReviewScreen({super.key, required this.takeId, this.initialPositionMs});
@@ -198,7 +199,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         allowPortrait: true,
         showBars: true,
         child: Scaffold(
-          appBar: const CueBar(title: '모니터링', height: 52),
+          appBar: const CueBar(title: '테이크 보기', height: 52),
           body: Center(
             child: _loaded
                 ? Text('테이크를 찾을 수 없어요.', style: cue(14, color: CueColors.muted))
@@ -216,7 +217,12 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         appBar: CueBar(
-          title: _title(t),
+          title: takeLabel(
+            fileName: t.fileName,
+            takeNo: t.takeNo,
+            scriptTitle: s?.title,
+            sceneName: i < 0 ? null : s?.scenes[i].name,
+          ),
           sub: s == null
               ? '자유 촬영'
               : i < 0
@@ -232,7 +238,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               ),
             CueIconButton(
               'star',
-              tooltip: t.isBest ? '베스트 해제' : '베스트 지정',
+              tooltip: t.isBest ? '베스트 해제' : '베스트로 선택',
               semanticLabel: '베스트 테이크',
               selected: t.isBest,
               filled: t.isBest,
@@ -277,7 +283,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                                   if (_missing)
                                     Center(
                                       child: Text(
-                                        '영상 파일 없음',
+                                        '원본 영상 없음',
                                         style: cue(
                                           14,
                                           color: const Color(0xFFA8B19F),
@@ -302,15 +308,6 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                                             playing: ready && v.value.isPlaying,
                                           ),
                                         ),
-                                      ),
-                                    ),
-                                  if (ready && v.value.isPlaying)
-                                    Positioned(
-                                      right: 12,
-                                      top: 10,
-                                      child: Text(
-                                        '● 재생 중',
-                                        style: cue(12, color: CueColors.lime),
                                       ),
                                     ),
                                   Positioned(
@@ -355,8 +352,6 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       ),
     );
   }
-
-  String _title(Take t) => t.fileName;
 
   Widget _side(Script? s, int i) {
     final lines = [
@@ -423,7 +418,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                     constraints: const BoxConstraints(minHeight: 44),
                     child: Center(
                       child: Text(
-                        '+ 여기 표시',
+                        '+ 메모',
                         style: cue(
                           14,
                           color: _missing ? CueColors.muted : CueColors.ink,
@@ -558,7 +553,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
             maxLines: null,
             textAlignVertical: TextAlignVertical.top,
             style: cue(15, height: 1.8),
-            decoration: cueInput(hint: '메모 쓰기'),
+            decoration: cueInput(hint: '메모를 입력하세요'),
           ),
         ),
         const SizedBox(height: 10),

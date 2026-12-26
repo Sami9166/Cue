@@ -386,7 +386,7 @@ class CueButton extends StatelessWidget {
       button: true,
       enabled: onPressed != null,
       child: Opacity(
-        opacity: onPressed == null ? 0.4 : 1,
+        opacity: onPressed != null ? 1 : CueColors.night ? 0.6 : 0.4,
         child: Material(
           color: bg,
           shape: RoundedRectangleBorder(
@@ -470,10 +470,13 @@ class FootBar extends StatelessWidget {
 }
 
 class CueSearchField extends StatelessWidget {
-  const CueSearchField({super.key, required this.controller, required this.hint, required this.onChanged});
+  const CueSearchField({super.key, required this.controller, required this.hint, required this.onChanged, this.trailing = const []});
   final TextEditingController controller;
   final String hint;
   final ValueChanged<String> onChanged;
+
+  /// List controls that share the field's line.
+  final List<Widget> trailing;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -502,6 +505,7 @@ class CueSearchField extends StatelessWidget {
           controller.clear();
           onChanged('');
         }),
+      ...trailing,
     ]),
   );
 }
@@ -1100,7 +1104,7 @@ class _RulePainter extends CustomPainter {
   bool shouldRepaint(_RulePainter old) => old.color != color;
 }
 
-/// Text tab with a lime bar under the selected one (노트, 모니터링).
+/// Text tab with a lime bar under the selected one (노트, 테이크 보기).
 class CueTab extends StatelessWidget {
   const CueTab(
     this.label, {
@@ -1298,6 +1302,48 @@ Widget? asyncNotice(AsyncValue<Object?> v, VoidCallback retry) {
         width: 24,
         height: 24,
         child: CircularProgressIndicator(strokeWidth: 2.4, color: CueColors.lime),
+      ),
+    ),
+  );
+}
+
+/// A sliding switch at the end of a row.
+class CueToggle extends StatelessWidget {
+  const CueToggle({super.key, required this.value, this.onChanged, this.sunMoon = false});
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final bool sunMoon;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    toggled: value,
+    enabled: onChanged != null,
+    child: GestureDetector(
+      onTap: onChanged == null ? null : () => onChanged!(!value),
+      child: SizedBox(
+        width: 48,
+        height: 44,
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            curve: Curves.easeOut,
+            width: 44,
+            height: 26,
+            padding: const EdgeInsets.all(3),
+            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: CueColors.switchOff,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: CueColors.switchThumb(value)),
+              child: sunMoon
+                  ? Icon(value ? Icons.dark_mode_rounded : Icons.light_mode_rounded, size: 14, color: value ? CueColors.onLime : Colors.white)
+                  : null,
+            ),
+          ),
+        ),
       ),
     ),
   );

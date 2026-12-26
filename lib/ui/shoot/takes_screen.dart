@@ -14,7 +14,6 @@ import '../common/trash_screen.dart';
 import 'import_gallery_take.dart';
 import '../script/script_screen.dart' show two;
 import 'common.dart';
-import 'take_menu.dart';
 
 /// Scene takes, with a visible entry to select two for comparison.
 class TakesScreen extends ConsumerStatefulWidget {
@@ -108,7 +107,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
           row: (t, index) => selectionRow(
             TrashKind.take,
             t.take.id,
-            Consumer(builder: (_, ref, _) => _row(t, ref)),
+            _row(t),
             first: index == 0,
           ),
           padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
@@ -169,89 +168,13 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
     );
   }
 
-  // .take-item
-  Widget _row(TakeListEntry r, WidgetRef ref) {
-    final t = r.take;
-    final exists = ref.watch(videoExistsProvider(t.mediaUri)).value != false;
-    final label = r.title;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 13),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: CueColors.line)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              onTap: () => context.push('/take/${t.id}'),
-              child: Row(
-                children: [
-                  TakeThumb(t.durationMs),
-                  const SizedBox(width: 13),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                label,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: cue(15, weight: FontWeight.w500),
-                              ),
-                            ),
-                            if (t.isBest) ...[
-                              const SizedBox(width: 5),
-                              const CueIcon('star', size: 15, filled: true),
-                            ],
-                          ],
-                        ),
-                        if (t.description.isNotEmpty) ...[
-                          const SizedBox(height: 5),
-                          Text(
-                            t.description,
-                            style: cue(14, height: 1.5),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                        if (!exists || r.tally.isNotEmpty) ...[
-                          const SizedBox(height: 5),
-                          Text(
-                            [
-                              if (!exists) '영상 파일 없음',
-                              if (r.tally.isNotEmpty) r.tally,
-                            ].join(', '),
-                            style: cue(
-                              13,
-                              color: exists ? CueColors.muted : CueColors.error,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (selecting && exists) const SizedBox(width: 48),
-          if (!selecting && exists)
-            CueIconButton(
-              'share',
-              tooltip: '$label 공유',
-              onPressed: () => shareVideo(context, ref, t.mediaUri),
-            ),
-          if (!selecting)
-            CueIconButton(
-              'more',
-              tooltip: '더보기',
-              onPressed: () => showTakeMenu(context, ref, r.take),
-            ),
-        ],
-      ),
-    );
-  }
+  // The scene is known here, so the user's own description tells takes apart.
+  Widget _row(TakeListEntry r) => TakeTile(
+    r,
+    selecting: selecting,
+    details: [
+      if (r.take.description.isNotEmpty) r.take.description,
+      if (r.tally.isNotEmpty) r.tally,
+    ],
+  );
 }

@@ -164,7 +164,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       return;
     }
     if (turns.every((t) => t.mine)) {
-      toast(context, '상대역 대사를 한 줄 이상 남겨 주세요.');
+      toast(context, '상대역 대사가 없어요.');
       return;
     }
 
@@ -475,7 +475,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
 
   Future<void> _newMemo(Paragraph p, TextSelection sel) async {
     if (!_ctrl.canMark(p.id, sel.start, sel.end))
-      return toast(context, '가린 대사를 먼저 열어 주세요.');
+      return toast(context, '대사를 펼친 뒤 필기할 수 있어요.');
     final r = await _duringMemo(
       () => showMemoSheet(context, quote: p.text.substring(sel.start, sel.end)),
     );
@@ -637,22 +637,30 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SheetTitle('리딩 메뉴'),
-        // Lines only between the groups: view, voice and range, elsewhere.
-        SheetOption(
-          s.script.hideNotes ? '메모 보이기' : '메모 가리기',
+        // Lines only between the groups: view, edit, practice, elsewhere.
+        // Switches, so the sheet stays open to turn off both.
+        _SheetSwitch(
+          '메모 표시',
           icon: 'comment',
+          value: !s.script.hideNotes,
           last: true,
-          onTap: () {
-            Navigator.pop(c);
-            _save(_ctrl.toggleHideNotes);
+          onChanged: (on) async {
+            try {
+              await _ctrl.setHideNotes(!on);
+              return true;
+            } catch (_) {
+              if (mounted) toast(context, '수정한 내용을 저장하지 못했어요.');
+              return false;
+            }
           },
         ),
-        SheetOption(
-          _hideInk ? '필기 보이기' : '필기 가리기',
+        _SheetSwitch(
+          '필기 표시',
           icon: 'highlight',
-          onTap: () {
-            Navigator.pop(c);
-            setState(() => _hideInk = !_hideInk);
+          value: !_hideInk,
+          onChanged: (on) async {
+            setState(() => _hideInk = !on);
+            return true;
           },
         ),
         SheetOption(
@@ -672,7 +680,6 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         SheetOption(
           '대본 수정',
           icon: 'edit',
-          last: true,
           onTap: () {
             Navigator.pop(c);
             _stopVoice();
@@ -686,6 +693,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         SheetOption(
           '음성 설정',
           icon: 'microphone',
+          last: true,
           onTap: () {
             Navigator.pop(c);
             _save(() => _toggleVoice(s, settings: true));
@@ -694,7 +702,6 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         SheetOption(
           _range == null ? '구간 연습' : '구간 해제',
           icon: 'restart',
-          last: true,
           onTap: () {
             Navigator.pop(c);
             if (_range == null) {
@@ -707,6 +714,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         SheetOption(
           '테이크 목록',
           icon: 'play',
+          last: true,
           onTap: () {
             Navigator.pop(c);
             _stopVoice();
@@ -728,7 +736,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
   );
 
   static String _displayLabel(DialogueDisplay mode) => switch (mode) {
-    DialogueDisplay.visible => '그대로 보기',
+    DialogueDisplay.visible => '전체 보기',
     DialogueDisplay.hint => '첫 어절만 보기',
     DialogueDisplay.hidden => '모두 가리기',
   };
@@ -1210,7 +1218,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       child: Scaffold(
         appBar: _choosingRange
             ? CueBar(
-                title: '구간 고르기',
+                title: '연습 구간 고르기',
                 height: 64,
                 onBack: _cancelRange,
                 actions: [
@@ -1239,7 +1247,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                   ),
                   if (groups.isNotEmpty)
                     PopupMenuButton<int>(
-                      tooltip: '이름으로 선택',
+                      tooltip: '배역별 선택',
                       position: PopupMenuPosition.under,
                       onSelected: (index) {
                         final lines = groups[index].$2;
@@ -1302,7 +1310,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                     semanticLabel: '필기 도구, ${_lastTool.label}',
                     filled: _tool == ReaderTool.highlight,
                     color: _tool == ReaderTool.highlight
-                        ? CueColors.flip(readerHighlightColors[_color])
+                        ? readerHighlightColors[_color]
                         : CueColors.ink,
                     background: _toolsOpen ? CueColors.green : null,
                     onPressed: () {
@@ -1346,7 +1354,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                     ? _bottomActions(
                         CueButton('취소', height: 44, onPressed: _cancelRange),
                         CueButton.primary(
-                          '구간 설정',
+                          '완료',
                           height: 44,
                           onPressed: _draftRange == null ? null : _applyRange,
                         ),
@@ -1443,6 +1451,44 @@ class _RangeBracket extends CustomPainter {
   @override
   bool shouldRepaint(_RangeBracket oldDelegate) =>
       oldDelegate.first != first || oldDelegate.last != last;
+}
+
+/// A sheet row with a sliding switch. [onChanged] returns false to slide back.
+class _SheetSwitch extends StatefulWidget {
+  const _SheetSwitch(
+    this.label, {
+    required this.icon,
+    required this.value,
+    required this.onChanged,
+    this.last = false,
+  });
+  final String label, icon;
+  final bool value, last;
+  final Future<bool> Function(bool) onChanged;
+  @override
+  State<_SheetSwitch> createState() => _SheetSwitchState();
+}
+
+class _SheetSwitchState extends State<_SheetSwitch> {
+  late bool _on = widget.value;
+
+  Future<void> _toggle() async {
+    final on = !_on;
+    setState(() => _on = on);
+    if (!await widget.onChanged(on) && mounted && _on == on)
+      setState(() => _on = !on);
+  }
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: SheetOption(
+      widget.label,
+      icon: widget.icon,
+      last: widget.last,
+      trailing: CueToggle(value: _on, onChanged: (_) => _toggle()),
+      onTap: _toggle,
+    ),
+  );
 }
 
 /// Previous and next scene, fixed above the bottom actions.
@@ -1608,7 +1654,7 @@ class _Para extends StatelessWidget {
                       text: p.text.substring(split, from),
                       style: TextStyle(
                         decoration: TextDecoration.underline,
-                        decorationColor: CueColors.limeSoft,
+                        decorationColor: CueColors.pickLine,
                         decorationThickness: 3,
                       ),
                     ),
@@ -1682,12 +1728,16 @@ TextSpan _spans(
       TextSpan(
         text: segment.text,
         style: TextStyle(
+          // Gray directions fade into a mark at night.
+          color: color != null && CueColors.night && base.color == CueColors.muted
+              ? CueColors.ink
+              : null,
           fontWeight: segment.start < split ? FontWeight.w600 : null,
           backgroundColor: rangeSelected
               ? CueColors.green
               : color == null
               ? null
-              : CueColors.flip(readerHighlightColors[color.colorIndex]),
+              : readerHighlight(color.colorIndex),
           decoration:
               underline || memo || (picked && segment.start >= underlineFrom)
               ? TextDecoration.underline
@@ -1699,7 +1749,7 @@ TextSpan _spans(
               ? CueColors.ink
               : memo
               ? CueColors.deepGreen
-              : CueColors.limeSoft,
+              : CueColors.pickLine,
           decorationThickness: underline || memo ? 2 : 3,
         ),
       ),

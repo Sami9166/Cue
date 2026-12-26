@@ -3,11 +3,14 @@ import 'dart:io';
 import 'package:flutter/cupertino.dart' show CupertinoDatePicker, CupertinoDatePickerMode, CupertinoTextThemeData, CupertinoTheme, CupertinoThemeData;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 
 import '../../app/theme.dart';
 import '../../app/theme_mode.dart';
 import '../../data/providers.dart';
+import '../../data/records_page.dart';
+import '../../media/cue_media.dart';
 import '../../schedule/dday_reminders.dart';
 import '../common/coach_marks.dart';
 import '../common/trash_screen.dart';
@@ -30,6 +33,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
   List<int> _leads = DdayReminders.defaultLeads;
   bool _savingReminders = false;
   int? _takes;
+
+  /// Size of the takes' gallery videos. Null until measured, or if one can't be.
+  int? _takeBytes;
+  String? _version;
   int? _dataBytes;
   int? _voiceBytes;
   bool _deletingVoice = false;
@@ -70,7 +77,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
         _leads = leads;
       });
     }
-    await Future.wait([_loadDevice(), _loadTakes(), _loadData(), _loadVoice()]);
+    await Future.wait([_loadDevice(), _loadTakes(), _loadTakeBytes(), _loadData(), _loadVoice(), _loadVersion()]);
   }
 
   Future<void> _loadTakes() async {
@@ -80,6 +87,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
     } catch (_) {
       // The row stays empty if the records can't be read.
     }
+  }
+
+  Future<void> _loadTakeBytes() async {
+    int? total = 0;
+    try {
+      for (final uri in await ref.read(recordsPageStoreProvider).takeVideos()) {
+        total = total! + await videoBytes(uri);
+        if (!mounted) return;
+      }
+    } catch (_) {
+      // Part of the total would read as all of it.
+      total = null;
+    }
+    if (mounted) setState(() => _takeBytes = total);
+  }
+
+  Future<void> _loadVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) setState(() => _version = info.version);
+    } catch (_) {}
   }
 
   /// The SQLite file with its journal: scripts, notes, ink and take records.
@@ -241,7 +269,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
           const _Section('알림'),
           _Row(
             title: '일정 알림',
-            trailing: _Toggle(
+            trailing: CueToggle(
               value: remindersOn,
               onChanged: _reminders == null || _savingReminders ? null : _setReminders,
             ),
@@ -268,11 +296,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
           const _Section('화면'),
           _Row(
             title: '테마',
-            trailing: _Toggle(value: CueColors.night, onChanged: _setDark, sunMoon: true),
+            trailing: CueToggle(value: CueColors.night, onChanged: _setDark, sunMoon: true),
             onTap: () => _setDark(!CueColors.night),
           ),
           const _Section('저장 공간'),
-          _Row(title: '테이크', trailing: _Value(_takes == null ? '' : '$_takes개')),
           _Row(
             title: '음성 모델',
             trailing: voice == null
@@ -300,6 +327,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
               if (mounted) _load();
             },
           ),
+          const _Section('갤러리'),
+          _Row(
+            title: _takes == null ? '테이크' : '테이크 $_takes개',
+            trailing: _Value(_takeBytes == null || _takes == 0 ? '' : _size(_takeBytes!)),
+          ),
           const _Section('앱 정보'),
           _Row(
             title: '오픈소스 라이선스',
@@ -311,6 +343,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
             trailing: const CueIcon('arrow', size: 12),
             onTap: () => CoachMarks.reset(context),
           ),
+          if (_version != null) _Row(title: '버전', trailing: _Value(_version!)),
         ],
       ),
     );
@@ -319,6 +352,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
 
 String _size(int bytes) {
   const mb = 1024 * 1024;
+  if (bytes >= 1000 * mb) return '${(bytes / (1024 * mb)).toStringAsFixed(1)}GB';
   if (bytes >= 100 * mb) return '${(bytes / mb).round()}MB';
   if (bytes >= mb) return '${(bytes / mb).toStringAsFixed(1)}MB';
   return '${(bytes / 1024).ceil()}KB';
@@ -382,43 +416,3 @@ class _Value extends StatelessWidget {
 }
 
 /// The same track and knob as [CueSwitch], label-less for a settings row.
-class _Toggle extends StatelessWidget {
-  const _Toggle({required this.value, this.onChanged, this.sunMoon = false});
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-  final bool sunMoon;
-  @override
-  Widget build(BuildContext context) => Semantics(
-    toggled: value,
-    enabled: onChanged != null,
-    child: GestureDetector(
-      onTap: onChanged == null ? null : () => onChanged!(!value),
-      child: SizedBox(
-        width: 48,
-        height: 44,
-        child: Center(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            curve: Curves.easeOut,
-            width: 44,
-            height: 26,
-            padding: const EdgeInsets.all(3),
-            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            decoration: BoxDecoration(
-              color: CueColors.switchOff,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: CueColors.switchThumb(value)),
-              child: sunMoon
-                  ? Icon(value ? Icons.dark_mode_rounded : Icons.light_mode_rounded, size: 14, color: value ? CueColors.onLime : Colors.white)
-                  : null,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}

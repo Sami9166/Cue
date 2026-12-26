@@ -26,7 +26,10 @@ abstract final class CueColors {
   static Color get ink => _pick(0xFF20221F, 0xFFD3D7CE);
   static Color get muted => _pick(0xFF676B65, 0xFF8E9389);
   static Color get lime => _pick(0xFFB8EE70, 0xFF9CCB5C);
-  static Color get limeSoft => _pick(0xFFD4F5A9, 0xFF4A6B2C); // picked-line underline in scripts
+  static Color get limeSoft => _pick(0xFFD4F5A9, 0xFF4A6B2C);
+
+  /// Underline of the picked lines in a script.
+  static Color get pickLine => _pick(0xFFD4F5A9, 0xFF6E9A45);
   static Color get blue => _pick(0xFFCFE2EE, 0xFF223038);
   static Color get green => _pick(0xFFEDF5D8, 0xFF263020);
   static Color get cream => _pick(0xFFF1E9DA, 0xFF2F2A22);

@@ -18,6 +18,40 @@ Future<File> originalIosVideo(String uri) async {
   return File.fromUri(Uri.parse(url));
 }
 
+/// Size of a take's video, 0 once it is gone from the gallery. Never asks for
+/// permission; throws when the video can't be read.
+Future<int> videoBytes(String uri) async {
+  if (Platform.isAndroid) {
+    final content = isImportedVideo(uri) ? _importedId(uri) : uri;
+    return (await galleryVideoChannel.invokeMethod<int>('size', content))!;
+  }
+  final state = await PhotoManager.getPermissionState(
+    requestOption: const PermissionRequestOption(androidPermission: AndroidPermission(type: RequestType.video, mediaLocation: false)),
+  );
+  // Limited access hides videos, which would count as gone.
+  if (state != PermissionState.authorized) throw const MediaException('갤러리 권한을 허용해 주세요.');
+  final asset = await AssetEntity.fromId(isImportedVideo(uri) ? _importedId(uri) : uri);
+  return await asset?.fileSize ?? 0;
+}
+
+/// A small JPEG frame of a take's video, or null when there is none to show.
+/// Never asks for permission. Android keeps the frames in the app's cache.
+Future<Uint8List?> videoThumb(String uri) async {
+  try {
+    if (Platform.isAndroid) {
+      return await galleryVideoChannel.invokeMethod<Uint8List>('thumb', isImportedVideo(uri) ? _importedId(uri) : uri);
+    }
+    final state = await PhotoManager.getPermissionState(
+      requestOption: const PermissionRequestOption(androidPermission: AndroidPermission(type: RequestType.video, mediaLocation: false)),
+    );
+    if (!state.hasAccess) return null;
+    final asset = await AssetEntity.fromId(isImportedVideo(uri) ? _importedId(uri) : uri);
+    return await asset?.thumbnailDataWithSize(const ThumbnailSize(360, 360));
+  } catch (_) {
+    return null;
+  }
+}
+
 class SavedVideo {
   const SavedVideo(this.uri, this.name);
 

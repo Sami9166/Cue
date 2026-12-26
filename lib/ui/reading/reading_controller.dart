@@ -204,10 +204,12 @@ class ReadingController extends AsyncNotifier<ReadingState> {
     _emit(_s.copyWith(script: script, displayMode: mode, revealed: const {}));
   }
 
-  Future<void> toggleHideNotes() async {
+  Future<void> toggleHideNotes() => setHideNotes(!_s.script.hideNotes);
+
+  Future<void> setHideNotes(bool hide) async {
     await ref
         .read(scriptRepositoryProvider)
-        .setToggles(scriptId, hideNotes: !_s.script.hideNotes);
+        .setToggles(scriptId, hideNotes: hide);
     final script = await _reload();
     _emit(_s.copyWith(script: script));
   }

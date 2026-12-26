@@ -5,15 +5,21 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.os.Build
 import android.os.Bundle
+import android.util.Size
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private var rehearsal: Rehearsal? = null
@@ -76,6 +82,48 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Two at a time, so a long list doesn't decode every video at once.
+    private val thumbs = Executors.newFixedThreadPool(2)
+
+    override fun onDestroy() {
+        thumbs.shutdown()
+        super.onDestroy()
+    }
+
+    /** A frame that fits 360x360, made once and then read from the cache. */
+    private fun videoThumb(uri: Uri): ByteArray? {
+        val folder = File(cacheDir, "take_thumbs").apply { mkdirs() }
+        val name = MessageDigest.getInstance("SHA-256").digest(uri.toString().toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val file = File(folder, "$name.jpg")
+        if (file.length() > 0) return file.readBytes()
+        val frame = (if (Build.VERSION.SDK_INT >= 29) {
+            try { contentResolver.loadThumbnail(uri, Size(360, 360), null) } catch (_: Exception) { null }
+        } else null) ?: middleFrame(uri) ?: return null
+        val bytes = ByteArrayOutputStream().also { frame.compress(Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
+        frame.recycle()
+        val part = File.createTempFile(name, null, folder)
+        part.writeBytes(bytes)
+        if (!part.renameTo(file)) part.delete()
+        return bytes
+    }
+
+    private fun middleFrame(uri: Uri): Bitmap? {
+        val reader = MediaMetadataRetriever()
+        try {
+            reader.setDataSource(this, uri)
+            val ms = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val full = reader.getFrameAtTime(ms * 500, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return null
+            val scale = 360f / maxOf(full.width, full.height)
+            if (scale >= 1f) return full
+            val small = Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true)
+            full.recycle()
+            return small
+        } finally {
+            reader.release()
+        }
+    }
+
     private var videoPicker: MethodChannel.Result? = null
 
     private fun mediaCall(call: io.flutter.plugin.common.MethodCall, reply: MethodChannel.Result) {
@@ -123,6 +171,22 @@ class MainActivity : FlutterActivity() {
                     runOnUiThread { reply.error("videoUnavailable", null, null) }
                 }
             }.start()
+            "size" -> Thread {
+                try {
+                    val size = contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
+                    runOnUiThread {
+                        if (size < 0) reply.error("sizeUnavailable", null, null) else reply.success(size)
+                    }
+                } catch (_: java.io.FileNotFoundException) {
+                    runOnUiThread { reply.success(0L) }
+                } catch (_: Exception) {
+                    runOnUiThread { reply.error("videoUnavailable", null, null) }
+                }
+            }.start()
+            "thumb" -> thumbs.execute {
+                val frame = try { videoThumb(uri) } catch (_: Exception) { null }
+                runOnUiThread { reply.success(frame) }
+            }
             "share" -> {
                 try {
                     val send = Intent(Intent.ACTION_SEND).apply {

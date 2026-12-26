@@ -104,27 +104,46 @@ class ListPages {
     int limit = pageSize,
   }) async {
     // Scene seq is zero-based and reassigned on every split.
-    const stats = '''
-      ,(SELECT COUNT(*) FROM takes t WHERE t.scene_id=sc.id AND t.trashed_at IS NULL) AS takes
-      ,EXISTS(SELECT 1 FROM takes t WHERE t.scene_id=sc.id AND t.trashed_at IS NULL AND t.is_best=1) AS best''';
     final rows = await (await db).rawQuery(
       '''
-      SELECT sc.id, sc.name, sc.seq ${shoot ? stats : ''}
+      SELECT sc.id, sc.name, sc.seq ${shoot ? _takeStats : ''}
       FROM scenes sc JOIN scripts s ON s.id=sc.script_id
       WHERE sc.script_id=? AND sc.seq>=? AND s.trashed_at IS NULL ORDER BY sc.seq LIMIT ?''',
       [id, start, limit],
     );
-    return [
-      for (final r in rows)
-        (
-          id: r['id'] as String,
-          name: r['name'] as String,
-          index: r['seq'] as int,
-          takes: r['takes'] as int? ?? 0,
-          best: r['best'] == 1,
-        ),
-    ];
+    return _sceneRows(rows);
   }
+
+  /// Scenes whose name holds [q], or whose number it is ("32", "씬 32").
+  Future<List<SceneRow>> findScenes(String id, String q) async {
+    final text = q.trim().toLowerCase();
+    final number = RegExp(r'^(?:씬\s*)?0*(\d+)$').firstMatch(text)?.group(1);
+    final rows = await (await db).rawQuery(
+      '''
+      SELECT sc.id, sc.name, sc.seq $_takeStats
+      FROM scenes sc JOIN scripts s ON s.id=sc.script_id
+      WHERE sc.script_id=? AND s.trashed_at IS NULL
+        AND (instr(lower(sc.name), ?) > 0 OR CAST(sc.seq + 1 AS TEXT) = ?)
+      ORDER BY sc.seq''',
+      [id, text, number],
+    );
+    return _sceneRows(rows);
+  }
+
+  static const _takeStats = '''
+      ,(SELECT COUNT(*) FROM takes t WHERE t.scene_id=sc.id AND t.trashed_at IS NULL) AS takes
+      ,EXISTS(SELECT 1 FROM takes t WHERE t.scene_id=sc.id AND t.trashed_at IS NULL AND t.is_best=1) AS best''';
+
+  static List<SceneRow> _sceneRows(List<Map<String, Object?>> rows) => [
+    for (final r in rows)
+      (
+        id: r['id'] as String,
+        name: r['name'] as String,
+        index: r['seq'] as int,
+        takes: r['takes'] as int? ?? 0,
+        best: r['best'] == 1,
+      ),
+  ];
 
   static const _where =
       'FROM scripts s WHERE s.trashed_at IS NULL AND instr(s.title, ?) > 0';
