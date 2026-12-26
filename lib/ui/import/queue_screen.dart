@@ -78,6 +78,28 @@ class _StepLine extends StatelessWidget {
   }
 }
 
+/// 대본 읽는 중, with the pages read so far.
+class _ReadProgress extends StatelessWidget {
+  const _ReadProgress(this.done, this.total, this.unit);
+  final int done, total;
+  final String unit;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: LinearProgressIndicator(value: total == 0 ? 0 : done / total, minHeight: 6, color: CueColors.lime, backgroundColor: CueColors.line),
+      ),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(child: Text('대본 읽는 중', style: cue(13.5, weight: FontWeight.w500))),
+        Text('$done / $total$unit', style: cue(13.5, color: CueColors.muted)),
+      ]),
+    ]),
+  );
+}
+
 // Keep choices through navigation and app restarts while imports are pending.
 class _BatchOptions {
   const _BatchOptions({this.together = false, this.order = const []});
@@ -185,10 +207,15 @@ class _Row extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final q = ref.read(importQueueProvider.notifier);
-    final first = item.ext == 'hwp' ? 'HWPX로 변환' : item.ext == 'pdf' || item.ext == '사진' ? '글자 읽기' : '문단 나누기';
+    final first = item.ext == 'hwp' ? 'HWPX로 변환' : item.ext == 'pdf' || item.ext == '사진' ? '대본 읽기' : '문단 나누기';
+    final progress = item.status == QueueStatus.extracting
+        ? ref.watch(importProgressProvider.select((all) => all[item.id]))
+        : null;
     final steps = switch (item.status) {
       QueueStatus.waiting => [const _StepLine('대기 중', _Step.wait)],
-      QueueStatus.extracting => [_StepLine(first, _Step.now)],
+      QueueStatus.extracting => [
+        if (progress == null) _StepLine(first, _Step.now) else _ReadProgress(progress.done, progress.total, item.ext == '사진' ? '장' : '쪽'),
+      ],
       QueueStatus.ready => [
         _StepLine(first, _Step.done),
         if (item.missedPages.isNotEmpty)

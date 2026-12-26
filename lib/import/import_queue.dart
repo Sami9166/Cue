@@ -114,6 +114,17 @@ String _ext(String name) {
 
 QueueItem? queueItemById(List<QueueItem> items, String id) => items.where((item) => item.id == id).firstOrNull;
 
+/// Pages read so far, by item ID. Kept out of [QueueItem], whose every change
+/// is written to the database.
+final importProgressProvider = NotifierProvider<ImportProgress, Map<String, ({int done, int total})>>(ImportProgress.new);
+
+class ImportProgress extends Notifier<Map<String, ({int done, int total})>> {
+  @override
+  Map<String, ({int done, int total})> build() => const {};
+  void set(String id, int done, int total) => state = {...state, id: (done: done, total: total)};
+  void clear(String id) => state = {...state}..remove(id);
+}
+
 class ImportQueue extends Notifier<List<QueueItem>> {
   @override
   List<QueueItem> build() => const [];
@@ -219,7 +230,8 @@ class ImportQueue extends Notifier<List<QueueItem>> {
     try {
       if (item.ext == '사진') {
         final images = Stream.fromIterable(List.generate(files.length, (i) => i)).asyncMap(read);
-        final blocks = await readImageText(images);
+        _progress(id, 0, files.length);
+        final blocks = await readImageText(images, onProgress: (done) => _progress(id, done, files.length));
         _provideText(id, await worker.split(blocks));
       } else {
         await _extract(id, ImportSource.lazy(item.fileName, () => read(0)), worker);
@@ -229,8 +241,14 @@ class ImportQueue extends Notifier<List<QueueItem>> {
       _fail(id, e.reason);
     } catch (_) {
       _fail(id, item.ext == '사진' ? ExtractionFailure.recognitionFailed : ExtractionFailure.corrupt);
+    } finally {
+      if (ref.mounted) ref.read(importProgressProvider.notifier).clear(id);
     }
   });
+
+  void _progress(String id, int done, int total) {
+    if (ref.mounted) ref.read(importProgressProvider.notifier).set(id, done, total);
+  }
 
   Future<void> _extract(String id, ImportSource source, ImportWorker worker) async {
     final bytes = await source.read();
@@ -243,7 +261,7 @@ class ImportQueue extends Notifier<List<QueueItem>> {
           paragraphs = await PdfExtractor(split: worker.split).extract(bytes);
         } on ExtractionException catch (e) {
           if (e.reason != ExtractionFailure.scannedPdf) rethrow;
-          final blocks = await readPdfText(bytes, onMissed: missed.add);
+          final blocks = await readPdfText(bytes, onMissed: missed.add, onProgress: (done, total) => _progress(id, done, total));
           paragraphs = await worker.split(blocks);
         }
       case 'hwp':

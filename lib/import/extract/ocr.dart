@@ -12,12 +12,17 @@ import 'paddle_ocr.dart';
 
 /// On-device Korean text recognition (ML Kit) for photos of paper scripts. Nothing leaves the phone. Each text block becomes one
 /// paragraph, its wrapped lines joined with a space.
-Future<List<String>> readImageText(Stream<Uint8List> images) =>
+Future<List<String>> readImageText(
+  Stream<Uint8List> images, {
+  void Function(int done)? onProgress,
+}) =>
     _withRecognizer((read) async {
       final out = <String>[];
+      var done = 0;
       await for (final image in images) {
         checkSize(image);
         out.addAll(_blocks(await read(image)));
+        onProgress?.call(++done);
       }
       return out;
     });
@@ -37,13 +42,15 @@ const _ocrLongSide = 1600;
 Future<List<String>> readPdfText(
   Uint8List bytes, {
   void Function(int pageNumber)? onMissed,
+  void Function(int done, int total)? onProgress,
 }) async {
   await pdfrxFlutterInitialize();
   final doc = await PdfDocument.openData(bytes);
   try {
     final out = <List<Row>>[];
     var missed = 0;
-    for (final page in doc.pages) {
+    for (final (done, page) in doc.pages.indexed) {
+      onProgress?.call(done, doc.pages.length);
       final raw = await (page.isLoaded ? page : await page.ensureLoaded())
           .loadText();
       if (raw != null && !looksScanned(raw.fullText)) {
@@ -90,6 +97,7 @@ Future<List<String>> readPdfText(
         onMissed?.call(page.pageNumber);
       }
     }
+    onProgress?.call(doc.pages.length, doc.pages.length);
     if (out.isEmpty && missed > 0) {
       throw const ExtractionException(ExtractionFailure.recognitionFailed);
     }
