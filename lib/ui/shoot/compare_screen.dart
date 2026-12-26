@@ -659,7 +659,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                           children: [
                             Text(
                               '$k 테이크 ${two(s.take.takeNo)}${s.take.isBest ? ' ★' : ''}',
-                              style: cue(12.5, color: Colors.white),
+                              style: cue(14, color: Colors.white),
                             ),
                             if (soundHere) ...[
                               const SizedBox(width: 5),
@@ -688,7 +688,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                           ),
                           child: Text(
                             '시작 ${clockLabel(s.mark ?? 0)} / 현재 ${clockLabel(s.pos)}',
-                            style: cue(13, color: const Color(0xFFD7E4CA)),
+                            style: cue(14, color: const Color(0xFFD7E4CA)),
                           ),
                         ),
                       ),
@@ -712,7 +712,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Text(
               s.take.description,
-              style: cue(13, color: CueColors.onDarkSoft, height: 1.4),
+              style: cue(14, color: CueColors.onDarkSoft, height: 1.4),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -766,7 +766,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                                   ? '시작점 지정'
                                   : '✓ ${clockLabel(s.mark!)}',
                               style: cue(
-                                13,
+                                14,
                                 weight: s.mark == null
                                     ? FontWeight.w400
                                     : FontWeight.w600,
@@ -799,7 +799,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
     return [
       Expanded(
         child: n == null
-            ? Text('메모 없음', style: cue(12, color: const Color(0xFF7D8676)))
+            ? Text('메모 없음', style: cue(14, color: const Color(0xFF7D8676)))
             : Align(
                 alignment: Alignment.centerLeft,
                 child: _NotePill(
@@ -908,7 +908,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
             height: 48,
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text(hint, style: cue(13, color: CueColors.onDark, height: 1.5)),
+              child: Text(hint, style: cue(14, color: CueColors.onDark, height: 1.5)),
             ),
           ),
         ),
@@ -948,11 +948,11 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
         ),
         const SizedBox(width: 8),
         SizedBox(
-          width: 64,
+          width: 74,
           child: Text(
             signedLabel(t),
             textAlign: TextAlign.right,
-            style: cue(12.5, color: CueColors.onDarkSoft),
+            style: cue(14, color: CueColors.onDarkSoft),
           ),
         ),
         Expanded(
@@ -1057,7 +1057,7 @@ class _NotePill extends StatelessWidget {
                   Text(
                     time!,
                     style: cue(
-                      13,
+                      14,
                       color: color != null || outlined ? fg : CueColors.onDark,
                     ),
                   ),
@@ -1068,7 +1068,7 @@ class _NotePill extends StatelessWidget {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: cue(13, color: fg),
+                    style: cue(14, color: fg),
                   ),
                 ),
               ],
@@ -1143,7 +1143,7 @@ class _NoteListState extends State<_NoteList> {
                         child: Text(
                           clockLabel(n.positionMs),
                           style: cue(
-                            12.5,
+                            14,
                             height: 1.68,
                             color: n.id == widget.current?.id
                                 ? CueColors.lime
@@ -1249,7 +1249,7 @@ class _SoundToggle extends StatelessWidget {
                     Text(
                       label,
                       style: cue(
-                        13,
+                        14,
                         weight: soundA == v ? FontWeight.w600 : FontWeight.w400,
                         color: soundA == v
                             ? CueColors.onLime

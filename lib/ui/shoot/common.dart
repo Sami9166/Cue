@@ -116,7 +116,7 @@ class TakeThumb extends ConsumerWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
               decoration: BoxDecoration(color: _shade, borderRadius: BorderRadius.circular(4)),
-              child: Text(clockLabel(durationMs), style: cue(10.5, weight: FontWeight.w500, color: Colors.white)),
+              child: Text(clockLabel(durationMs), style: cue(12, weight: FontWeight.w500, color: Colors.white)),
             ),
           ),
         ],
@@ -207,7 +207,7 @@ class TimeLine extends StatelessWidget {
   final bool dark;
   @override
   Widget build(BuildContext context) {
-    final label = cue(12.5, color: dark ? CueColors.onDark : CueColors.muted);
+    final label = cue(dark ? 14 : 12.5, color: dark ? CueColors.onDark : CueColors.muted);
     return SizedBox(
       height: 36,
       child: Row(
