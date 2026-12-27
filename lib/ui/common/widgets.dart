@@ -1167,7 +1167,7 @@ class Doodle extends StatelessWidget {
   final Color? color;
   final double? width;
   final double? height;
-  static const _people = {'reading-side', 'unboxing'};
+  static const _people = {'reading-side'};
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
