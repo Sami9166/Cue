@@ -34,9 +34,10 @@ class DdayReminders {
 
   bool get _supported => !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
+  /// Android never raises an existing channel, so the banner needed a new id.
+  static const _silentChannel = 'cue_dday_silent_v1';
   static const _details = NotificationDetails(
-    // Same id as the old native channel, so the user's channel choices stay.
-    android: AndroidNotificationDetails('cue_dday_silent_v1', 'D-day 알림', importance: Importance.low, priority: Priority.low, icon: 'ic_notification_cue'),
+    android: AndroidNotificationDetails('cue_dday_v2', 'D-day 알림', importance: Importance.high, priority: Priority.high, playSound: false, enableVibration: false, icon: 'ic_notification_cue'),
     iOS: DarwinNotificationDetails(presentSound: false),
   );
 
@@ -57,6 +58,9 @@ class DdayReminders {
             await _onOpen?.call();
           },
         );
+        await _plugin
+            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+            ?.deleteNotificationChannel(channelId: _silentChannel);
         final launch = await _plugin.getNotificationAppLaunchDetails();
         if (launch?.didNotificationLaunchApp ?? false) _openedDay = launch!.notificationResponse?.payload;
         return true;
