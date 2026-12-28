@@ -27,11 +27,13 @@ mixin TakeSelection<T extends ConsumerStatefulWidget>
         final take = loaded ?? lookup?.value;
         if (take == null) {
           hint = lookup?.isLoading == true ? '불러오는 중…' : '테이크를 찾을 수 없어요.';
-        } else if (ref.watch(videoExistsProvider(take.mediaUri)).value ==
-            false) {
-          hint = '원본 영상이 없어요.';
         } else {
-          pair.add(take);
+          final status = ref.watch(videoAvailabilityProvider(take.mediaUri)).value;
+          if (status == VideoAvailability.available) {
+            pair.add(take);
+          } else {
+            hint = status?.label ?? '영상 확인 중…';
+          }
         }
       }
     }
@@ -70,10 +72,10 @@ mixin TakeSelection<T extends ConsumerStatefulWidget>
     var ready = false;
     await runSelectionAction(() async {
       for (final take in pair) {
-        final missing = await videoMissing(ref, take.mediaUri);
+        final status = await recheckVideoAvailability(ref, take.mediaUri);
         if (!mounted) return;
-        if (missing) {
-          toast(context, '원본 영상이 없어요.');
+        if (status != VideoAvailability.available) {
+          toast(context, status.label);
           return;
         }
       }

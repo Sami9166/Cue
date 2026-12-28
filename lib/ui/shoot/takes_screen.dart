@@ -48,7 +48,7 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
   // The user may have deleted videos in the gallery app meanwhile.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) ref.invalidate(videoExistsProvider);
+    if (state == AppLifecycleState.resumed) ref.invalidate(videoAvailabilityProvider);
   }
 
   bool _importing = false;

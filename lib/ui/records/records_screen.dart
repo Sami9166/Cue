@@ -16,7 +16,7 @@ import '../common/widgets.dart';
 import '../common/trash_screen.dart';
 import '../shoot/import_gallery_take.dart';
 import '../script/script_screen.dart' show two;
-import '../shoot/common.dart' show TakeTile, videoExistsProvider;
+import '../shoot/common.dart' show TakeTile, videoAvailabilityProvider;
 
 const _modeKey = 'records.byScript';
 
@@ -158,7 +158,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> with WidgetsBindi
   // The user may have deleted videos in the gallery app meanwhile.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) ref.invalidate(videoExistsProvider);
+    if (state == AppLifecycleState.resumed) ref.invalidate(videoAvailabilityProvider);
   }
 
   @override

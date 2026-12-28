@@ -34,7 +34,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   Script? _script;
   List<TakeNote> _notes = const [];
   VideoPlayerController? _video;
-  bool _missing = false;
+  VideoAvailability? _availability;
   bool _loaded = false;
   bool _notesTab = false;
 
@@ -62,20 +62,18 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         ? null
         : await ref.read(scriptRepositoryProvider).getScript(t.scriptId!);
     final notes = await takes.notesFor(t.id);
-    var exists = true;
-    try {
-      exists = await ref.read(cueMediaProvider).exists(t.mediaUri);
-    } catch (_) {}
+    if (!mounted) return;
+    final status = await recheckVideoAvailability(ref, t.mediaUri);
     if (!mounted) return;
     setState(() {
       _take = t;
       _script = s;
       _notesTab = t.lineIds.isEmpty;
       _notes = notes;
-      _missing = !exists;
+      _availability = status;
       _loaded = true;
     });
-    if (exists) _openVideo(t);
+    if (status == VideoAvailability.available) _openVideo(t);
   }
 
   Future<void> _openVideo(Take t) async {
@@ -86,8 +84,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       v = await ref
           .read(cueMediaProvider)
           .player(t.mediaUri, mixWithOthers: false);
-    } on MediaException {
-      if (mounted) setState(() => _missing = true);
+    } catch (_) {
+      if (mounted) setState(() => _availability = VideoAvailability.unavailable);
       return;
     }
     if (!mounted) {
@@ -106,7 +104,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
           if (mounted) setState(() {});
         })
         .catchError((Object _) {
-          if (mounted) setState(() => _missing = true);
+          if (mounted) setState(() => _availability = VideoAvailability.unavailable);
         });
   }
 
@@ -135,7 +133,15 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   final _editText = TextEditingController();
 
   Future<void> _editNote(TakeNote n) async {
-    await _video?.seekTo(Duration(milliseconds: n.positionMs));
+    final v = _video;
+    if (_availability == VideoAvailability.available && v != null && v.value.isInitialized) {
+      try {
+        await v.seekTo(Duration(milliseconds: n.positionMs));
+      } catch (_) {
+        if (mounted) setState(() => _availability = VideoAvailability.unavailable);
+      }
+    }
+    if (!mounted) return;
     setState(() {
       _editing = n;
       _editText.text = n.body;
@@ -171,7 +177,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
   Future<void> _editDescription() async {
     final t = _take!;
-    await _video?.pause();
+    final v = _video;
+    if (v != null && v.value.isInitialized && !v.value.hasError) await v.pause();
     if (!mounted) return;
     final value = await editTakeDescription(
       context,
@@ -210,7 +217,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     }
     final i = s?.scenes.indexWhere((x) => x.id == t.sceneId) ?? -1;
     final v = _video;
-    final ready = v != null && v.value.isInitialized;
+    final ready = _availability == VideoAvailability.available && v != null && v.value.isInitialized && !v.value.hasError;
     return Landscape(
       allowPortrait: true,
       showBars: true,
@@ -230,7 +237,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               : '씬 ${two(i + 1)} ${s.scenes[i].name}',
           height: 52,
           actions: [
-            if (!_missing)
+            if (ready)
               CueIconButton(
                 'share',
                 tooltip: '공유',
@@ -280,17 +287,17 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                                         child: VideoPlayer(v),
                                       ),
                                     ),
-                                  if (_missing)
+                                  if (_availability != VideoAvailability.available || v?.value.hasError == true)
                                     Center(
                                       child: Text(
-                                        '원본 영상 없음',
+                                        _availability == VideoAvailability.missing ? VideoAvailability.missing.label : VideoAvailability.unavailable.label,
                                         style: cue(
                                           14,
                                           color: const Color(0xFFA8B19F),
                                         ),
                                       ),
                                     )
-                                  else
+                                  else if (ready)
                                     Center(
                                       child: AnimatedOpacity(
                                         opacity: ready && v.value.isPlaying
@@ -413,7 +420,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               if (notesTab)
                 InkWell(
                   borderRadius: BorderRadius.circular(CueRadius.sm),
-                  onTap: _missing ? null : _addNote,
+                  onTap: _availability == VideoAvailability.available && _video?.value.isInitialized == true && _video?.value.hasError != true ? _addNote : null,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 44),
                     child: Center(
@@ -421,7 +428,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                         '+ 메모',
                         style: cue(
                           14,
-                          color: _missing ? CueColors.muted : CueColors.ink,
+                          color: _availability == VideoAvailability.available && _video?.value.isInitialized == true && _video?.value.hasError != true ? CueColors.ink : CueColors.muted,
                         ),
                       ),
                     ),

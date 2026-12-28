@@ -91,9 +91,9 @@ class TakeThumb extends ConsumerWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (frame == null)
+          if (frame == null && exists)
             mark
-          else
+          else if (frame != null)
             Image.memory(frame, fit: BoxFit.contain, gaplessPlayback: true, excludeFromSemantics: true, errorBuilder: (_, _, _) => mark),
           if (best)
             Positioned(
@@ -136,7 +136,8 @@ class TakeTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = entry.take;
-    final exists = ref.watch(videoExistsProvider(t.mediaUri)).value != false;
+    final status = ref.watch(videoAvailabilityProvider(t.mediaUri)).value;
+    final exists = status == VideoAvailability.available;
     Widget line(String text, Color color) => Padding(
       padding: const EdgeInsets.only(top: 2),
       child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: cue(13, color: color, height: 1.45)),
@@ -161,7 +162,7 @@ class TakeTile extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(entry.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: cue(15.5, weight: FontWeight.w600)),
-                        if (!exists) line('원본 영상 없음', CueColors.error),
+                        if (status != null && !exists) line(status.label, CueColors.error),
                         for (final d in details) line(d, CueColors.muted),
                       ],
                     ),
@@ -241,8 +242,10 @@ class TimeLine extends StatelessWidget {
 }
 
 Future<void> shareVideo(BuildContext context, WidgetRef ref, String uri) async {
-  if (await videoMissing(ref, uri)) {
-    if (context.mounted) toast(context, '영상 파일이 없어요.');
+  final status = await recheckVideoAvailability(ref, uri);
+  if (!context.mounted) return;
+  if (status != VideoAvailability.available) {
+    if (context.mounted) toast(context, status.label);
     return;
   }
   try {
@@ -252,24 +255,39 @@ Future<void> shareVideo(BuildContext context, WidgetRef ref, String uri) async {
   }
 }
 
-/// Whether the take's gallery file is still there; null when it can't be
-/// checked (no permission, no channel), which is not shown as missing.
-final videoExistsProvider = FutureProvider.autoDispose.family<bool?, String>((ref, uri) async {
-  try {
-    return await ref.watch(cueMediaProvider).exists(uri);
-  } catch (_) {
-    return null;
-  }
-});
+enum VideoAvailability {
+  available,
+  missing,
+  unavailable;
 
-/// A fresh check right before play, share or compare. Updates the lists too.
-Future<bool> videoMissing(WidgetRef ref, String uri) async {
-  bool gone;
+  String get label => switch (this) {
+    available => '',
+    missing => '원본 영상 없음',
+    unavailable => '영상 접근 불가',
+  };
+}
+
+/// An unreadable original is not necessarily deleted.
+Future<VideoAvailability> checkVideoAvailability(CueMedia media, String uri) async {
   try {
-    gone = !await ref.read(cueMediaProvider).exists(uri);
+    return await media.exists(uri)
+        ? VideoAvailability.available
+        : VideoAvailability.missing;
   } catch (_) {
-    gone = false;
+    return VideoAvailability.unavailable;
   }
-  if (gone) ref.invalidate(videoExistsProvider(uri));
-  return gone;
+}
+
+final videoAvailabilityProvider = FutureProvider.autoDispose.family<VideoAvailability, String>(
+  (ref, uri) => checkVideoAvailability(ref.watch(cueMediaProvider), uri),
+);
+
+/// Recheck before media actions; stale results never authorize playback.
+Future<VideoAvailability> recheckVideoAvailability(WidgetRef ref, String uri) async {
+  final context = ref.context;
+  final status = await checkVideoAvailability(ref.read(cueMediaProvider), uri);
+  if (context.mounted && status != VideoAvailability.available) {
+    ref.invalidate(videoAvailabilityProvider(uri));
+  }
+  return status;
 }
