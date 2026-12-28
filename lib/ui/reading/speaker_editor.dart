@@ -426,14 +426,6 @@ class _RoleSheetState extends State<_RoleSheet> {
           ),
         if (canGroup && _all)
           _ChangePreview(from: widget.name!, to: name, lines: widget.lines),
-        if (_direction && p.picked)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              '지문은 내 대사에서 제외돼요.',
-              style: cue(13, color: CueColors.muted),
-            ),
-          ),
         if (p.speakerOverride != null)
           TextButton(
             onPressed: () => Navigator.pop(context, (role: null, all: false)),

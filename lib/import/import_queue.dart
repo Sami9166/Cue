@@ -181,7 +181,7 @@ class ImportQueue extends Notifier<List<QueueItem>> {
   /// Adds every file, then extracts each one; per-file status updates as it goes.
   /// Photos picked together are pages of one script and become one item.
   Future<void> addFiles(List<ImportSource> files, {String? targetId}) async {
-    if (files.length > maxImportFiles) throw ArgumentError('파일은 한 번에 $maxImportFiles개까지 선택할 수 있어요.');
+    if (files.length > maxImportFiles) throw ArgumentError('한 번에 최대 $maxImportFiles개까지 올릴 수 있어요.');
     final photos = [
       for (final f in files)
         if (_photoExts.contains(_ext(f.name))) f,

@@ -329,7 +329,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
     if (!await confirmSheet(
           context,
           title: '휴지통을 비울까요?',
-          body: '비운 뒤에는 복원할 수 없어요.\n갤러리 영상과 기기 캘린더 일정은 남아요.',
+          body: '삭제 후 복원할 수 없어요.\n갤러리와 기기 캘린더에는 영향을 주지 않아요.',
           confirm: '영구 삭제',
           danger: true,
         ) ||
@@ -401,7 +401,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
       count: entries,
       load: (offset) => trash.list(limit: pageSize, offset: offset),
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-      header: const [_TrashNotice('삭제한 항목은 7일간 보관해요.')],
+      header: const [_TrashNotice('삭제 후 7일간 보관')],
       row: (entry, _) => Padding(
         padding: const EdgeInsets.only(top: 8),
         child: _TrashTile(

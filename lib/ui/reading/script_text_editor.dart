@@ -63,7 +63,7 @@ class _ScriptTextEditorState extends ConsumerState<ScriptTextEditor> {
       final text = _fields[line.id]?.text ?? line.text;
       if (text == line.text) continue;
       if (text.trim().isEmpty || text.contains(RegExp(r'[\r\n]'))) {
-        _rowErrors[line.id] = '본문을 비우거나 여러 줄로 나눌 수 없어요.';
+        _rowErrors[line.id] = '내용을 한 줄로 입력해 주세요.';
       } else {
         changes[line.id] = (expectedText: line.text, text: text);
       }

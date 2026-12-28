@@ -109,7 +109,7 @@ class _VoiceDownloadDialogState extends State<_VoiceDownloadDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '한 번만 받으면 인터넷 없이 쓸 수 있어요.',
+              '다운로드 후에는 인터넷 없이 사용할 수 있어요.',
               style: cue(14, color: CueColors.muted, height: 1.5),
             ),
             if (!busy)

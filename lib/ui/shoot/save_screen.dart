@@ -235,7 +235,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
   Future<bool> _confirmLeave() => confirmSheet(
     context,
     title: _alreadySaved != null ? '테이크를 저장하지 않고 나갈까요?' : '저장하지 않고 나갈까요?',
-    body: _alreadySaved != null ? '영상은 갤러리에만 남아요.' : '방금 찍은 영상은 영구 삭제돼요.',
+    body: _alreadySaved != null ? '영상은 갤러리에만 남아요.' : '삭제한 영상은 복구할 수 없어요.',
     confirm: '나가기',
     danger: true,
   );
@@ -244,7 +244,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
     final confirmed = await confirmSheet(
       context,
       title: '다시 촬영할까요?',
-      body: '방금 찍은 영상은 영구 삭제돼요.',
+      body: '삭제한 영상은 복구할 수 없어요.',
       confirm: '다시 촬영',
       danger: true,
     );
@@ -329,7 +329,7 @@ class _SaveScreenState extends ConsumerState<SaveScreen> {
                                   child: Padding(
                                     padding: const EdgeInsets.all(16),
                                     child: Text(
-                                      '미리보기를 불러오지 못했어요.\n저장은 할 수 있어요.',
+                                      '미리보기 없이 저장할 수 있어요.',
                                       textAlign: TextAlign.center,
                                       style: cue(
                                         14,

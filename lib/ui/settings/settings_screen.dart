@@ -240,7 +240,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
     final confirmed = await confirmSheet(
       context,
       title: '음성 모델을 삭제할까요?',
-      body: '다음에 상대역 음성을 쓸 때 다시 받아야 해요.',
+      body: '상대역 음성을 사용하려면 다시 다운로드해야 해요.',
       confirm: '삭제',
       danger: true,
     );
@@ -280,7 +280,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
               padding: const EdgeInsets.only(bottom: 6),
               child: Row(
                 children: [
-                  Expanded(child: Text('기기에서 알림이 꺼져 있어요.', style: cue(13.5, color: CueColors.muted))),
+                  Expanded(child: Text('기기 알림이 꺼져 있어요.', style: cue(13.5, color: CueColors.muted))),
                   TextButton(
                     style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: CueColors.ink),
                     onPressed: openAppSettings,
@@ -305,7 +305,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
             trailing: voice == null
                 ? const _Value('')
                 : voice == 0
-                ? const _Value('받지 않음')
+                ? const _Value('미설치')
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

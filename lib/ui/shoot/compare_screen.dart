@@ -899,7 +899,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
     final children = <Widget>[];
     if (p == null) {
       final hint = a.mark == null && b.mark == null
-          ? '같은 대사에서 시작점을 지정하세요.'
+          ? '같은 대사에 재생 위치를 맞추세요.'
           : '${a.mark == null ? 'A' : 'B'}도 같은 대사에 맞추세요.';
       children.addAll([
         Expanded(

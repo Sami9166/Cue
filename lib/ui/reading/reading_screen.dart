@@ -118,7 +118,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       return null;
     }
     if (pack == null) {
-      toast(context, '이 기기에서는 상대역 음성을 사용할 수 없어요.');
+      toast(context, '이 기기는 상대역 음성을 지원하지 않아요.');
       return null;
     }
     var downloaded = false;
@@ -475,7 +475,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
 
   Future<void> _newMemo(Paragraph p, TextSelection sel) async {
     if (!_ctrl.canMark(p.id, sel.start, sel.end))
-      return toast(context, '대사를 펼친 뒤 필기할 수 있어요.');
+      return toast(context, '대사 가리기를 먼저 해제해 주세요.');
     final r = await _duringMemo(
       () => showMemoSheet(context, quote: p.text.substring(sel.start, sel.end)),
     );

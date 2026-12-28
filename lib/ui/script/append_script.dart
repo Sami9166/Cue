@@ -69,7 +69,7 @@ Future<void> chooseAppendSource(
       title: '대본',
       icon: 'book',
       exclude: target.id,
-      empty: '보관함에 이어 붙일 다른 대본이 없어요.',
+      empty: '이어 붙일 대본이 없어요.',
     );
     final id = choice?.id;
     if (id == null || !context.mounted) return;

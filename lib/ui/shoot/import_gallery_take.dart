@@ -40,7 +40,7 @@ Future<void> importGalleryTake(
         if (await confirmSheet(
           context,
           title: '사진 접근 권한이 필요해요',
-          body: '설정에서 Cue의 사진 접근을 허용해 주세요.',
+          body: '설정에서 사진 접근을 허용해 주세요.',
           confirm: '설정 열기',
         )) {
           await PhotoManager.openSetting();
@@ -98,7 +98,7 @@ Future<void> importGalleryTake(
   } on MediaException catch (e) {
     if (context.mounted) toast(context, e.message);
   } on PlatformException {
-    if (context.mounted) toast(context, '영상을 열 수 없어요. 기기에 저장된 영상을 선택해 주세요.');
+    if (context.mounted) toast(context, '기기에 저장된 영상만 선택할 수 있어요.');
   } catch (_) {
     if (context.mounted) toast(context, '테이크에 추가하지 못했어요.');
   }

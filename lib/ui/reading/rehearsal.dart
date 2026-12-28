@@ -408,7 +408,7 @@ class Rehearsal extends ChangeNotifier {
     while (ticket == _ticket && active && !paused) {
       if (_index >= _turns.length) {
         if (_turns.isEmpty || _recording || !options.loop) {
-          _finish('재생이 끝났어요.');
+          _finish('재생 완료');
           return;
         }
         _index = 0;
@@ -417,7 +417,7 @@ class Rehearsal extends ChangeNotifier {
       if (turn.mine) {
         _nextIndex = _endOfMine(_index);
         waiting = true;
-        status = _manual ? '마이크를 쓸 수 없어요.' : '내 차례';
+        status = _manual ? '마이크 사용 불가' : '내 차례';
         notifyListeners();
         if (ticket != _ticket || !autoListening) return;
         _installHandler();
@@ -434,12 +434,12 @@ class Rehearsal extends ChangeNotifier {
         } catch (_) {
           if (ticket != _ticket) return;
           if (_recording) {
-            _finish('마이크 연결이 끊겨 상대역 음성을 멈췄어요.', failed: true);
+            _finish('마이크 연결이 끊겼어요.', failed: true);
             return;
           }
           _manual = true;
           _nextIndex = _index + 1;
-          status = '마이크를 쓸 수 없어요.';
+          status = '마이크 사용 불가';
           notifyListeners();
           return;
         } finally {
@@ -899,7 +899,7 @@ Future<bool?> voiceSheet(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('내 대사 후 대기', style: cue(15)),
+                      Text('대기 시간', style: cue(15)),
                       const SizedBox(height: 8),
                       SegmentedButton<int>(
                         showSelectedIcon: false,

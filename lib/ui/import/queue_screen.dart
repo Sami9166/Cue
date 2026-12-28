@@ -13,13 +13,13 @@ import '../../import/import_queue.dart';
 import '../common/widgets.dart';
 
 String failureText(ExtractionFailure f, String ext) => switch (f) {
-      ExtractionFailure.missingSource => '원본이 없어요. 목록에서 뺀 뒤 다시 고르세요.',
-      ExtractionFailure.tooLarge => '파일은 최대 20MB, PDF는 1,000쪽까지 가져올 수 있어요.',
+      ExtractionFailure.missingSource => '원본 파일이 없어요. 목록에서 삭제하고 다시 올려주세요.',
+      ExtractionFailure.tooLarge => '파일당 최대 20MB, PDF는 1,000쪽까지 가능해요.',
       ExtractionFailure.corrupt => ext == 'hwp'
           ? 'HWP 파일을 열 수 없어요. 한글에서 HWPX로 다시 저장해 주세요.'
           : '파일을 읽을 수 없어요. 파일이 손상됐는지 확인해 주세요.',
-      ExtractionFailure.empty => '본문이 없어요. 다른 파일을 고르거나 대본을 붙여넣으세요.',
-      ExtractionFailure.recognitionFailed => '글자를 읽지 못했어요. 파일을 다시 선택해 주세요.',
+      ExtractionFailure.empty => '본문을 찾지 못했어요.',
+      ExtractionFailure.recognitionFailed => '글자를 인식하지 못했어요.',
       ExtractionFailure.scannedPdf => 'PDF에서 글자를 읽지 못했어요. 다른 파일을 고르거나 대본을 붙여넣으세요.',
       ExtractionFailure.notUtf8 => '텍스트 파일을 UTF-8로 저장한 뒤 다시 고르세요.',
       ExtractionFailure.encrypted => '파일 암호를 해제한 뒤 다시 올려주세요.',
@@ -42,7 +42,7 @@ class QueueScreen extends ConsumerWidget {
       appBar: CueBar(title: '대본 올리기', sub: '남은 대본 ${items.length}개', onBack: () => context.go('/library')),
       body: ListView(padding: const EdgeInsets.fromLTRB(22, 14, 22, 24), children: [
         if (ref.watch(importWarningProvider))
-          const Text('올리기 기록을 저장하거나 불러오지 못했어요. 앱을 닫기 전에 대본을 저장해 주세요.'),
+          const Text('올리기 기록에 문제가 생겼어요. 앱을 닫기 전에 대본을 저장해 주세요.'),
         if (items.isEmpty) CueButton('보관함으로', onPressed: () => context.go('/library')),
         for (final group in groups.values)
           if (group.length > 1)
@@ -176,7 +176,7 @@ class _BatchState extends ConsumerState<_Batch> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       CueSwitch(
         title: '한 대본으로 합치기',
-        sub: together ? '위에서부터 이어 붙여요.' : null,
+        sub: together ? '목록 순서대로 합쳐요.' : null,
         value: together,
         onChanged: (v) => ref.read(_batchOptionsProvider.notifier).setOptions(batchId, _BatchOptions(together: v, order: sorted.map((item) => item.id).toList())),
       ),

@@ -297,7 +297,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       if (!mounted) return null;
       if (!_voiceRequestIsCurrent(epoch)) return null;
       if (pack == null) {
-        toast(context, '이 기기에서는 상대역 음성을 사용할 수 없어요.');
+        toast(context, '이 기기는 상대역 음성을 지원하지 않아요.');
         return null;
       }
       if (!await downloadVoiceIfNeeded(
@@ -333,7 +333,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       return;
     }
     if ((settings || !enabled) && !_turns.any((t) => t.mine)) {
-      toast(context, '리딩에서 내 대사를 먼저 골라 주세요.');
+      toast(context, '리딩에서 내 대사를 지정해 주세요.');
       return;
     }
     if ((settings || !enabled) && !_turns.any((t) => !t.mine)) {
@@ -966,7 +966,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                       ),
                       const SizedBox(height: 6),
                       if (_reminders.isEmpty)
-                        Text('선택한 메모가 없어요.', style: cue(15, height: 1.65)),
+                        Text('촬영 전 메모가 없어요.', style: cue(15, height: 1.65)),
                       for (final m in _reminders) ...[
                         Text(
                           '“${m.quote}”',

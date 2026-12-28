@@ -320,7 +320,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     } else {
       await moveToTrash(
         context, ref, TrashKind.phoneEvent, p.id,
-        details: 'Cue에서만 삭제해요.\n기기 캘린더의 원본은 그대로 남아요.',
+        details: '기기 캘린더에는 그대로 남아요.',
       );
     }
   }
@@ -373,7 +373,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
       if (!mounted) return;
       refreshSchedule(ref);
       toast(context, switch (n) {
-        null => '기기 캘린더 접근을 허용해 주세요.',
+        null => '캘린더 접근을 허용해 주세요.',
         0 => '새 일정이 없어요.',
         _ => '일정 $n개를 가져왔어요.',
       });
@@ -387,7 +387,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     final phone = ref.read(phoneCalendarProvider);
     try {
       if (!await phone.requestAccess(write: true)) {
-        if (mounted) toast(context, '기기 캘린더 접근을 허용해 주세요.');
+        if (mounted) toast(context, '캘린더 접근을 허용해 주세요.');
         return;
       }
       final cals = await phone.calendars();
@@ -434,9 +434,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
       toast(
         context,
         n == null
-            ? '기기 캘린더 접근을 허용해 주세요.'
+            ? '캘린더 접근을 허용해 주세요.'
             : n == 0
-            ? '내보낼 새 일정이 없어요.'
+            ? '내보낼 일정이 없어요.'
             : '일정 $n개를 내보냈어요.',
       );
     } on CalendarException catch (e) {

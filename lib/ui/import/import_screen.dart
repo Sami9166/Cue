@@ -17,7 +17,7 @@ Future<void> pickScriptFiles(BuildContext context, WidgetRef ref, {String? targe
       : [?await FilePicker.pickFile(type: FileType.custom, allowedExtensions: formats)];
   if (picked.isEmpty || !context.mounted) return; // cancelled: keep current input
   if (picked.length > maxImportFiles) {
-    return toast(context, '파일은 한 번에 $maxImportFiles개까지 선택할 수 있어요.');
+    return toast(context, '한 번에 최대 $maxImportFiles개까지 올릴 수 있어요.');
   }
   final files = [
     for (final f in picked)

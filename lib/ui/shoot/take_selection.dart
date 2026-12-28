@@ -34,17 +34,6 @@ mixin TakeSelection<T extends ConsumerStatefulWidget>
           pair.add(take);
         }
       }
-      if (pair.length == 2) {
-        final a = pair.first, b = pair.last;
-        if (a.isFree != b.isFree) {
-          hint = '자유 촬영 영상끼리만 비교할 수 있어요.';
-        } else if (!a.isFree && (a.sceneId == null || b.sceneId == null)) {
-          hint = '먼저 씬을 연결하세요.';
-        } else if (!a.isFree &&
-            (a.scriptId != b.scriptId || a.sceneId != b.sceneId)) {
-          hint = '같은 씬의 테이크를 고르세요.';
-        }
-      }
     }
     final enabled = pair.length == 2 && hint == null && !selectionBusy;
     return FootBar(
