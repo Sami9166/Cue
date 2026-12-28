@@ -261,14 +261,25 @@ class ReadingController extends AsyncNotifier<ReadingState> {
   }, history: false);
 
   /// Paragraph id → picked. Unchanged entries are skipped.
-  Future<void> setPicked(Map<String, bool> changes) async {
+  Future<void> setPicked(
+    Map<String, bool> changes, {
+    required bool solo,
+    required Set<String>? other,
+  }) async {
+    final sceneId = _s.scene.id;
     final real = {
       for (final p in _s.paragraphs)
         if (changes.containsKey(p.id) && changes[p.id] != p.picked)
           p.id: changes[p.id]!,
     };
-    if (real.isEmpty) return;
-    await ref.read(scriptRepositoryProvider).setPicked(scriptId, real);
+    await ref
+        .read(scriptRepositoryProvider)
+        .setPicked(
+          scriptId,
+          real,
+          mode: (sceneId: sceneId, solo: solo, other: other),
+        );
+    if (!ref.mounted || _s.scene.id != sceneId || real.isEmpty) return;
     _emit(
       _s.copyWith(
         paragraphs: [

@@ -13,8 +13,8 @@ enum CoachPoint {
   edit('대본 수정하기', '대사나 지문을 눌러 수정하세요.'),
   split('씬 나누기', '문단 사이를 눌러 씬을 나누세요.'),
   merge('두 씬 합치기', '×를 눌러 위 씬과 합치세요.'),
-  pick('내 대사 선택', '내 대사를 한 줄씩 눌러보세요.'),
-  tools('대본에 필기하기', '형광펜, 밑줄, 손필기를\n사용할 수 있어요.'),
+  pick('내 대사 선택', '한 줄씩 고르거나 배역별로\n한 번에 선택할 수 있어요.'),
+  tools('대본에 필기하기', '형광펜으로 표시하거나 직접 써 보세요.'),
   mic('상대역 음성', '길게 눌러 목소리를 바꾸세요.'),
   highlight('형광펜으로 표시하기', '길게 눌러 색을 바꾸고,\n반대로 그어 지우세요.'),
   memo('대사에 메모 남기기', '한 줄을 누르거나 원하는 부분을 드래그하세요.'),
@@ -233,7 +233,7 @@ class _CoachMarksState extends State<CoachMarks> {
     ];
     final picked = step == CoachPoint.pick && widget.picked > 0;
     final title = picked ? '내 대사 ${widget.picked}줄' : step.title;
-    final text = picked ? '내 대사를 바꾸려면 여기를 누르세요.' : step.body;
+    final text = picked ? '여기서 대사를 다시 고를 수 있어요.' : step.body;
     final dots = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -378,7 +378,11 @@ class _CoachMarksState extends State<CoachMarks> {
                                   Expanded(
                                     child: Text(
                                       title,
-                                      style: cue(18, weight: FontWeight.w700),
+                                      style: cue(
+                                        18,
+                                        weight: FontWeight.w700,
+                                        color: CueColors.ink,
+                                      ),
                                     ),
                                   ),
                                   close,

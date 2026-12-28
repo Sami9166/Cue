@@ -94,6 +94,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   VoicePack? _pack;
   VoiceOptions? _voiceOptions;
   bool _voiceEnabled = false;
+  bool _soloScene = false;
   bool _preferencesReady = false;
   bool _checkingVoice = false;
   bool _voiceCapture = false;
@@ -102,7 +103,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   int _activityEpoch = 0;
 
   bool get _canUseVoice =>
-      _turns.any((t) => t.mine) && _turns.any((t) => !t.mine);
+      !_soloScene && _turns.any((t) => t.mine) && _turns.any((t) => !t.mine);
   bool _voiceRequestIsCurrent(int epoch) =>
       mounted &&
       _foreground &&
@@ -174,11 +175,15 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         if (validRange == null || (i >= validRange.$1 && i <= validRange.$2))
           paragraphs[i].id: i,
     };
+    final solo = (await ref.read(scriptRepositoryProvider).scenePicks(scene.id))
+        .solo;
+    if (!mounted) return;
     final memos = await ref.read(annotationRepositoryProvider).memosFor(s.id);
     final next = await ref.read(takeRepositoryProvider).nextTakeNo(scene.id);
     if (!mounted) return;
     setState(() {
       _script = s;
+      _soloScene = solo;
       _range = validRange;
       _turns = rehearsalTurns(paragraphs, validRange);
       _nextNo = next;
@@ -325,6 +330,10 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       return;
     if (widget.scriptId != null && _script == null) {
       toast(context, '대본을 불러오는 중이에요.');
+      return;
+    }
+    if (_soloScene) {
+      toast(context, '독백에서는 상대역 음성이 꺼져요.');
       return;
     }
     final enabled = _voiceEnabled && _canUseVoice;

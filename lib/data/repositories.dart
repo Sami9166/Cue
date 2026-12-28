@@ -67,8 +67,14 @@ abstract interface class ScriptRepository {
     Map<String, String> takeMoves,
   );
 
-  /// Picks or unpicks paragraphs as lines to practice: paragraph id → picked.
-  Future<void> setPicked(String scriptId, Map<String, bool> changes);
+  /// Null means the other mode has not been used. An empty set means all lines were cleared.
+  Future<({bool solo, Set<String>? other})> scenePicks(String sceneId);
+
+  Future<void> setPicked(
+    String scriptId,
+    Map<String, bool> changes, {
+    ({String sceneId, bool solo, Set<String>? other})? mode,
+  });
 
   /// Apply a role to the selected paragraphs, or null to restore detection.
   Future<void> setSpeaker(String scriptId, Set<String> ids, String? speaker);

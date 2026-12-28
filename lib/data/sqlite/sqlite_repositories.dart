@@ -393,8 +393,43 @@ class SqliteScriptRepository implements ScriptRepository {
   }
 
   @override
-  Future<void> setPicked(String scriptId, Map<String, bool> changes) async {
+  Future<({bool solo, Set<String>? other})> scenePicks(String sceneId) async {
+    final row = (await (await _db).query(
+      'scenes',
+      columns: ['solo', 'other_picks'],
+      where: 'id = ?',
+      whereArgs: [sceneId],
+    )).single;
+    final other = row['other_picks'] as String?;
+    return (
+      solo: _bool(row['solo']),
+      other: other == null
+          ? null
+          : (jsonDecode(other) as List).cast<String>().toSet(),
+    );
+  }
+
+  @override
+  Future<void> setPicked(
+    String scriptId,
+    Map<String, bool> changes, {
+    ({String sceneId, bool solo, Set<String>? other})? mode,
+  }) async {
     await (await _db).transaction((txn) async {
+      if (mode != null) {
+        final updated = await txn.update(
+          'scenes',
+          {
+            'solo': _flag(mode.solo),
+            'other_picks': mode.other == null
+                ? null
+                : jsonEncode(mode.other!.toList()),
+          },
+          where: 'id = ? AND script_id = ?',
+          whereArgs: [mode.sceneId, scriptId],
+        );
+        if (updated != 1) throw const RepositoryException('씬을 찾을 수 없어요.');
+      }
       final batch = txn.batch();
       changes.forEach(
         (id, picked) => batch.rawUpdate(_q(sql.updatePicked, 'updatePicked'), [

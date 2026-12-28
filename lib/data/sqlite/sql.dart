@@ -40,7 +40,7 @@
 // ── Schema ──────────────────────────────────────────────────────────────────
 
 /// Bump this when tables change, and add the steps to [migrations].
-const schemaVersion = 13;
+const schemaVersion = 14;
 
 /// Run in order on a brand-new database (CREATE TABLE, CREATE INDEX, ...).
 const createTables = <String>[
@@ -72,6 +72,8 @@ const createTables = <String>[
     ''',
   '''
     CREATE TABLE scenes (
+        solo INTEGER NOT NULL DEFAULT 0,
+        other_picks TEXT,
         id TEXT PRIMARY KEY NOT NULL,
         script_id TEXT NOT NULL REFERENCES scripts(id) ON DELETE CASCADE,
         seq INTEGER NOT NULL,
@@ -316,6 +318,10 @@ const migrations = <int, List<String>>{
     createInkScriptParagraphIndex,
   ],
   12: [createDismissedPhoneEvents],
+  13: [
+    'ALTER TABLE scenes ADD COLUMN solo INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE scenes ADD COLUMN other_picks TEXT',
+  ],
 };
 
 // ── Scripts ─────────────────────────────────────────────────────────────────

@@ -17,6 +17,25 @@ void main() {
   late TestStore store;
   setUp(() => store = TestStore());
 
+  test('scene mode and picks save together and stay local to the scene', () async {
+    final s = await store.scripts.createScript(sample('연습'));
+    final id = s.scenes.first.id;
+    final line = s.paragraphs[1].id;
+    final other = {s.paragraphs[2].id};
+    await store.scripts.setPicked(s.id, {line: true},
+        mode: (sceneId: id, solo: true, other: other));
+    final saved = await store.scripts.scenePicks(id);
+    expect(saved.solo, isTrue);
+    expect(saved.other, other);
+    expect((await store.scripts.scenePicks(s.scenes.last.id)).solo, isFalse);
+    await expectLater(store.scripts.setPicked(s.id, {line: false},
+        mode: (sceneId: 'missing', solo: false, other: null)), throwsException);
+    expect((await store.scripts.getScript(s.id))!.paragraphs[1].picked, isTrue);
+    await store.scripts.setPicked(s.id, {},
+        mode: (sceneId: id, solo: false, other: {}));
+    expect((await store.scripts.scenePicks(id)).other, isEmpty);
+  });
+
   test('script round-trip keeps order, picks and scenes, then removes its marks', () async {
     final s = await store.scripts.createScript(sample('여름'));
     await store.scripts.setPicked(s.id, {s.paragraphs[1].id: true});

@@ -91,7 +91,7 @@ void main() {
     }
 
     await tap('왔어?');
-    expect(find.textContaining('대본 전체'), findsNothing);
+    expect(find.textContaining('줄 모두 변경'), findsNothing);
     expect(find.byType(TextField), findsNothing);
     expect(find.text('민수'), findsNothing);
     await tap('＋ 직접 입력');
@@ -109,7 +109,7 @@ void main() {
     await tester.tap(find.byTooltip('직접 입력 닫기'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
-    await tap('대본 전체에서 ‘민호’ 대사 2줄 변경');
+    await tap('‘민호’ 대사 2줄 모두 변경');
     await save('2줄 변경', '지아');
     await tap('왔어?');
     await tap('지문');

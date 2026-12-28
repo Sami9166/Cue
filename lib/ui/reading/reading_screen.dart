@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/theme.dart';
+import '../../data/providers.dart';
 import '../../data/queries.dart';
 import '../../domain/annotation.dart';
 import '../../domain/script.dart';
@@ -157,6 +158,15 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       _stopVoice();
       return;
     }
+    final voiceContext = _voiceContext;
+    final mode = await ref
+        .read(scriptRepositoryProvider)
+        .scenePicks(s.scene.id);
+    if (!mounted || _changingScene || voiceContext != _voiceContext) return;
+    if (mode.solo) {
+      toast(context, '독백에서는 상대역 음성이 꺼져요.');
+      return;
+    }
     final turns = rehearsalTurns(s.paragraphs, _range);
     if (!turns.any((t) => t.mine)) {
       toast(context, '내 대사를 먼저 골라 주세요.');
@@ -276,7 +286,9 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
   double _fontSize = 16.5;
   double _lineSpacing = 1.85;
   final _transform = TransformationController();
-  late bool _picking = widget.pick;
+  bool _picking = false;
+  // Keep the viewport when selection adds a header and a drag detector.
+  final _viewportKey = GlobalKey();
   final _scroll = ScrollController();
   final _touchCount = ValueNotifier<int>(0);
   final _touchPointers = <int>{};
@@ -290,6 +302,12 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
 
   /// Range being dragged in pick mode, shown before it is saved.
   Map<String, bool> _preview = const {};
+  Map<String, bool> _draftPicks = {};
+  final Map<bool, Map<String, bool>> _modePicks = {};
+  bool _solo = false;
+  bool _draftReady = false;
+  bool _savingPicks = false;
+  int _pickGeneration = 0;
   int? _dragFrom;
   bool _dragValue = true;
 
@@ -304,6 +322,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
       ); // also remembers it as the last scene
       if (!mounted) return;
       refreshData(ref);
+      if (widget.pick) _beginPick();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final c = _focusKey.currentContext;
         if (c != null && c.mounted) Scrollable.ensureVisible(c, alignment: 0.3);
@@ -408,11 +427,12 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
   }
 
   Future<void> _pick(Map<String, bool> changes) async {
-    await _ctrl.setPicked(changes);
-    refreshData(ref);
+    if (!_picking || !_draftReady || _savingPicks) return;
+    setState(() => _draftPicks.addAll(changes));
   }
 
-  bool _picked(Paragraph p) => _preview[p.id] ?? p.picked;
+  bool _picked(Paragraph p) =>
+      _preview[p.id] ?? (_picking ? _draftPicks[p.id] : null) ?? p.picked;
 
   (Script, String)? _spokenKey;
   Map<String, String> _spoken = const {};
@@ -544,14 +564,88 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
   }
 
   void _beginPick() {
+    final state = ref.read(readingProvider(widget.scriptId)).value;
+    if (state == null) return;
+    final generation = ++_pickGeneration;
+    _draftReady = false;
+    _draftPicks = {for (final p in state.paragraphs) p.id: p.picked};
+    _modePicks.clear();
+    ref
+        .read(scriptRepositoryProvider)
+        .scenePicks(state.scene.id)
+        .then((mode) {
+          if (!mounted ||
+              !_picking ||
+              _draftReady ||
+              generation != _pickGeneration ||
+              ref.read(readingProvider(widget.scriptId)).value?.scene.id !=
+                  state.scene.id)
+            return;
+          setState(() {
+            _solo = mode.solo;
+            _modePicks[_solo] = Map.of(_draftPicks);
+            final ids = mode.other;
+            if (ids != null) {
+              _modePicks[!_solo] = {
+                for (final p in state.paragraphs) p.id: ids.contains(p.id),
+              };
+            }
+            _draftReady = true;
+          });
+        })
+        .catchError((Object error) {
+          if (!mounted || generation != _pickGeneration) return;
+          setState(() => _picking = false);
+          toast(context, '내 대사를 불러오지 못했어요.');
+        });
     _stopVoice();
     setState(() {
+      _solo = false;
       _picking = true;
       _range = null;
       _tool = null;
       _toolsOpen = false;
       _transform.value = Matrix4.identity();
     });
+  }
+
+  void _switchMode(
+    bool solo,
+    List<Paragraph> paras,
+    Map<String, String> spoken,
+  ) {
+    if (solo == _solo || !_draftReady || _savingPicks) return;
+    setState(() {
+      _modePicks[_solo] = Map.of(_draftPicks);
+      _solo = solo;
+      _draftPicks = Map.of(
+        _modePicks[solo] ??
+            {for (final p in paras) p.id: solo && _canPick(p, spoken)},
+      );
+    });
+  }
+
+  Future<void> _finishPick(ReadingState s) async {
+    if (!_draftReady || _savingPicks) return;
+    setState(() => _savingPicks = true);
+    try {
+      final other = _modePicks[!_solo];
+      await _ctrl.setPicked(
+        _draftPicks,
+        solo: _solo,
+        other: other == null
+            ? null
+            : {
+                for (final entry in other.entries)
+                  if (entry.value) entry.key,
+              },
+      );
+      if (!mounted) return;
+      refreshData(ref);
+      setState(() => _picking = false);
+    } finally {
+      if (mounted) setState(() => _savingPicks = false);
+    }
   }
 
   Future<void> _chooseTool(ReaderTool tool) async {
@@ -824,13 +918,14 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           : p.spokenFrom(_speakers(s)[p.id]),
       picked: _picked(p),
       picking: _picking,
+      solo: _solo,
       choosingRange: _choosingRange,
       rangeSelected: selected,
       tool: !_picking && !_choosingRange ? _tool : null,
       fontSize: _fontSize,
       lineSpacing: _lineSpacing,
       onRangePick: () => _selectRange(index),
-      onPick: () => _save(() => _pick({p.id: !p.picked})),
+      onPick: () => _save(() => _pick({p.id: !_picked(p)})),
       onReveal: () => _ctrl.toggleReveal(p.id),
       onTap: (offset) => _save(() => _tap(s, p, offset)),
       onHighlight: (sel) => _save(() => _highlight(p, sel)),
@@ -886,9 +981,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         fit: StackFit.passthrough,
         children: [
           Padding(
-            padding: _picking
-                ? const EdgeInsets.symmetric(horizontal: 10)
-                : const EdgeInsets.symmetric(horizontal: 22),
+            padding: const EdgeInsets.symmetric(horizontal: 22),
             child: CustomPaint(
               painter: selected
                   ? _RangeBracket(
@@ -1012,7 +1105,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
     final allPicked = pickable.isNotEmpty && pickable.every(_picked);
     final texts = [for (final p in paras) p.text];
     final groups = <(String, List<Paragraph>)>[];
-    if (_picking) {
+    if (_picking && !_solo) {
       final roles = Map.of(spoken);
       // Keep the existing plain-space heuristic for unassigned lines.
       for (final name in speakerNames(texts)) {
@@ -1027,14 +1120,21 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
         if (name != null) (byName[name] ??= []).add(p);
       }
       for (final e in byName.entries) {
-        if (e.value.length >= 2) groups.add((e.key, e.value));
+        if (e.value.isNotEmpty) groups.add((e.key, e.value));
       }
       groups.sort((a, b) => b.$2.length.compareTo(a.$2.length));
     }
     void toScenes() => context.canPop()
         ? context.pop()
         : context.go('/script/${widget.scriptId}');
-    void stopPicking() => setState(() => _picking = false);
+    void stopPicking() {
+      if (_savingPicks) return;
+      _pickGeneration++;
+      _preview = const {};
+      _dragFrom = null;
+      setState(() => _picking = false);
+    }
+
     // Text marks stay attached to UTF-16 ranges. Only freehand ink needs a
     // canonical page: ink in a different scene must not freeze this one.
     final paragraphIds = paras.map((p) => p.id).toSet();
@@ -1077,6 +1177,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           document = MediaQuery.withNoTextScaling(child: document);
         }
         Widget scroll = SingleChildScrollView(
+          key: _viewportKey,
           controller: _scroll,
           physics:
               !_picking &&
@@ -1122,7 +1223,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
               final k = _indexAt(paras, d.globalPosition);
               if (k == null) return;
               _dragFrom = k;
-              _dragValue = !paras[k].picked;
+              _dragValue = !_picked(paras[k]);
               _dragTo(paras, d.globalPosition);
             },
             onLongPressMoveUpdate: (d) => _dragTo(paras, d.globalPosition),
@@ -1230,8 +1331,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
               )
             : _picking
             ? CueBar(
-                title: '대사 고르기',
-                sub: '$count줄',
+                title: '내 대사 선택',
                 height: 64,
                 onBack: stopPicking,
                 actions: [
@@ -1245,33 +1345,6 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                             }),
                           ),
                   ),
-                  if (groups.isNotEmpty)
-                    PopupMenuButton<int>(
-                      tooltip: '배역별 선택',
-                      position: PopupMenuPosition.under,
-                      onSelected: (index) {
-                        final lines = groups[index].$2;
-                        final all = lines.every(_picked);
-                        _save(() => _pick({for (final p in lines) p.id: !all}));
-                      },
-                      itemBuilder: (_) => [
-                        for (var n = 0; n < groups.length; n++)
-                          PopupMenuItem(
-                            value: n,
-                            height: 50,
-                            child: Text(
-                              '${groups[n].$1} 대사 전부',
-                              style: cue(14),
-                            ),
-                          ),
-                      ],
-                      child: const SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Center(child: CueIcon('more', size: 20)),
-                      ),
-                    ),
-                  BarTextButton('완료', onPressed: stopPicking),
                 ],
               )
             : CueBar(
@@ -1333,6 +1406,149 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
               ),
         body: Column(
           children: [
+            if (_picking)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 8, 22, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onTap: _savingPicks
+                                ? null
+                                : () async {
+                                    final index = await showCueSheet<int>(
+                                      context,
+                                      (c) => Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          const SheetTitle('씬 선택'),
+                                          Flexible(
+                                            child: ListView.builder(
+                                              shrinkWrap: true,
+                                              itemCount: s.script.scenes.length,
+                                              itemBuilder: (_, n) => SheetOption(
+                                                '씬 ${two(n + 1)}  ${s.script.scenes[n].name}',
+                                                onTap: () =>
+                                                    Navigator.pop(c, n),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (!mounted ||
+                                        !context.mounted ||
+                                        index == null ||
+                                        index == i)
+                                      return;
+                                    final leave = await showDialog<bool>(
+                                      context: context,
+                                      builder: (c) => AlertDialog(
+                                        title: const Text('선택을 취소하고 이동할까요?'),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(c, false),
+                                            child: const Text('계속 선택'),
+                                          ),
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(c, true),
+                                            child: const Text('이동'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (!mounted || leave != true) return;
+                                    _pickGeneration++;
+                                    setState(() => _picking = false);
+                                    await _go(index);
+                                    if (mounted) _beginPick();
+                                  },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '씬 ${two(i + 1)}  ${s.scene.name}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: cue(14, weight: FontWeight.w600),
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.keyboard_arrow_down,
+                                    size: 20,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (!_solo && groups.isNotEmpty)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: PopupMenuButton<int>(
+                              tooltip: '배역 선택',
+                              position: PopupMenuPosition.under,
+                              onSelected: (index) {
+                                final ids = groups[index].$2
+                                    .map((p) => p.id)
+                                    .toSet();
+                                _save(
+                                  () => _pick({
+                                    for (final p in pickable)
+                                      p.id: ids.contains(p.id),
+                                  }),
+                                );
+                              },
+                              itemBuilder: (_) => [
+                                for (var n = 0; n < groups.length; n++)
+                                  PopupMenuItem(
+                                    value: n,
+                                    child: Text(
+                                      '${groups[n].$1}  ${groups[n].$2.length}줄',
+                                    ),
+                                  ),
+                              ],
+                              child: Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: Text(
+                                  '배역 선택 ▾',
+                                  style: cue(14, color: CueColors.deepGreen),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (_solo)
+                          Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Text(
+                              '뺄 대사를 눌러 주세요.',
+                              style: cue(14, color: CueColors.ink),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('대화')),
+                        ButtonSegment(value: true, label: Text('독백')),
+                      ],
+                      selected: {_solo},
+                      onSelectionChanged: (v) =>
+                          _switchMode(v.first, paras, spoken),
+                    ),
+                  ],
+                ),
+              ),
             if (tablet && !_picking && !_choosingRange) _tools(true),
             Expanded(child: list),
             if (_voice.status.isNotEmpty)
@@ -1347,7 +1563,29 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
           ],
         ),
         bottomNavigationBar: _picking
-            ? null
+            ? SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 8, 22, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '내 대사 $count줄${_solo ? '' : '  상대역 ${pickable.length - count}줄'}',
+                          style: cue(14),
+                        ),
+                      ),
+                      CueButton.primary(
+                        '완료',
+                        height: 44,
+                        onPressed: _draftReady && !_savingPicks
+                            ? () => _save(() => _finishPick(s))
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
+              )
             : SafeArea(
                 top: false,
                 child: _choosingRange
@@ -1363,7 +1601,7 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen>
                     ? _tools(false)
                     : _bottomActions(
                         CueButton(
-                          count == 0 ? '대사 고르기' : '내 대사 $count줄',
+                          count == 0 ? '내 대사 선택' : '내 대사 $count줄',
                           key: _coach[CoachPoint.pick],
                           height: 44,
                           fontSize: 14,
@@ -1529,6 +1767,7 @@ class _Para extends StatelessWidget {
     required this.split,
     required this.picked,
     required this.picking,
+    required this.solo,
     required this.choosingRange,
     required this.rangeSelected,
     required this.tool,
@@ -1544,7 +1783,7 @@ class _Para extends StatelessWidget {
   final Paragraph paragraph;
   final ReadingState state;
   // [label]: a name over dialogue. A line that only looks like one is spoken.
-  final bool spoken, label, picked, picking, choosingRange, rangeSelected;
+  final bool spoken, label, picked, picking, solo, choosingRange, rangeSelected;
   // Where what is said starts, after the name.
   final int split;
   final ReaderTool? tool;
@@ -1569,7 +1808,7 @@ class _Para extends StatelessWidget {
       p,
       s,
       split: split,
-      picked: picked,
+      picked: picked && !picking,
       base: base,
       rangeSelected: rangeSelected,
     );
@@ -1577,14 +1816,7 @@ class _Para extends StatelessWidget {
     if (picking || choosingRange) {
       text = Text.rich(span);
       if (picking) {
-        // Keep the same line width and include the checkbox in the tap target.
-        text = SizedBox(
-          width: double.infinity,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 24),
-            child: text,
-          ),
-        );
+        text = SizedBox(width: double.infinity, child: text);
       }
       if (spoken && !label) {
         text = GestureDetector(
@@ -1594,38 +1826,18 @@ class _Para extends StatelessWidget {
             label: p.text,
             selected: choosingRange ? rangeSelected : picked,
             button: true,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                ExcludeSemantics(child: text),
-                if (picking)
-                  Positioned(
-                    right: 0,
-                    top: 4,
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: picked ? CueColors.lime : null,
-                          border: Border.all(
-                            color: picked ? CueColors.lime : CueColors.border,
-                          ),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: picked
-                            ? const Center(
-                                child: CueIcon(
-                                  'check',
-                                  size: 14,
-                                  color: CueColors.onLime,
-                                ),
-                              )
-                            : null,
-                      ),
-                    ),
-                  ),
-              ],
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: picking && picked
+                    ? CueColors.lime.withValues(alpha: .20)
+                    : Colors.transparent,
+              ),
+              child: ExcludeSemantics(
+                child: Opacity(
+                  opacity: picking && solo && !picked ? .68 : 1,
+                  child: text,
+                ),
+              ),
             ),
           ),
         );
@@ -1729,7 +1941,8 @@ TextSpan _spans(
         text: segment.text,
         style: TextStyle(
           // Gray directions fade into a mark at night.
-          color: color != null && CueColors.night && base.color == CueColors.muted
+          color:
+              color != null && CueColors.night && base.color == CueColors.muted
               ? CueColors.ink
               : null,
           fontWeight: segment.start < split ? FontWeight.w600 : null,
