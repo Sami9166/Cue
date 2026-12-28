@@ -10,7 +10,7 @@ import 'marker.dart';
 import 'widgets.dart';
 
 /// Dashed scene boundaries between paragraphs (design 5.3). Used by import and
-/// by "씬 다시 나누기".
+/// by "씬 편집".
 class SceneEditor extends StatefulWidget {
   const SceneEditor({super.key, required this.paragraphs, required this.boundaries, required this.onChanged, this.header, this.paragraph, this.keys, this.coach});
   final CoachTargets? coach;

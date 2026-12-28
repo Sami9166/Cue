@@ -15,7 +15,7 @@ Future<ScriptAction?> showScriptMenu(BuildContext context, String title) => show
           SheetTitle(title),
           item(ScriptAction.rename, 'edit', '대본 제목 바꾸기'),
           item(ScriptAction.append, 'plus', '대본 이어 붙이기'),
-          item(ScriptAction.rescene, 'sparkle', '씬 다시 나누기'),
+          item(ScriptAction.rescene, 'sparkle', '씬 편집'),
           item(ScriptAction.export, 'file', '텍스트로 내보내기'),
           item(ScriptAction.delete, 'trash', '대본 삭제', last: true, color: CueColors.error),
         ]);

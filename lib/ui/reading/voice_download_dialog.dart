@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -54,6 +55,8 @@ void _showVoiceModelLicense(BuildContext context) {
 }
 
 class _VoiceDownloadDialogState extends State<_VoiceDownloadDialog> {
+  late final _termsTap = TapGestureRecognizer()
+    ..onTap = () => _showVoiceModelLicense(context);
   VoiceDownload? _task;
   double _progress = 0;
   bool _failed = false;
@@ -90,6 +93,7 @@ class _VoiceDownloadDialogState extends State<_VoiceDownloadDialog> {
   @override
   void dispose() {
     _task?.cancel();
+    _termsTap.dispose();
     super.dispose();
   }
 
@@ -109,9 +113,22 @@ class _VoiceDownloadDialogState extends State<_VoiceDownloadDialog> {
               style: cue(14, color: CueColors.muted, height: 1.5),
             ),
             if (!busy)
-              TextButton(
-                onPressed: () => _showVoiceModelLicense(context),
-                child: Text('음성 모델 이용약관', style: cue(13, color: CueColors.muted)),
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text.rich(
+                  TextSpan(
+                    text: '다운로드하면 음성 모델 ',
+                    children: [
+                      TextSpan(
+                        text: '이용약관',
+                        recognizer: _termsTap,
+                        style: const TextStyle(decoration: TextDecoration.underline),
+                      ),
+                      const TextSpan(text: '에 동의하게 됩니다.'),
+                    ],
+                  ),
+                  style: cue(12, color: CueColors.muted, height: 1.5),
+                ),
               ),
             if (busy) ...[
               const SizedBox(height: 16),

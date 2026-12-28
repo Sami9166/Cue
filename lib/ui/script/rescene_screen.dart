@@ -12,7 +12,7 @@ import '../common/coach_marks.dart';
 import '../common/scene_editor.dart';
 import '../common/widgets.dart';
 
-/// "씬 다시 나누기" (design 5.3).
+/// "씬 편집" (design 5.3).
 class ResceneScreen extends ConsumerStatefulWidget {
   const ResceneScreen({super.key, required this.scriptId});
   final String scriptId;
@@ -95,9 +95,9 @@ class _ResceneScreenState extends ConsumerState<ResceneScreen> {
   @override
   Widget build(BuildContext context) {
     final s = _script;
-    if (s == null) return const Scaffold(appBar: CueBar(title: '씬 다시 나누기'), body: SizedBox.shrink());
+    if (s == null) return const Scaffold(appBar: CueBar(title: '씬 편집'), body: SizedBox.shrink());
     final screen = Scaffold(
-      appBar: CueBar(title: '씬 다시 나누기', actions: [SceneCountButton(_b.length, editor: _editor, enabled: !_saving)]),
+      appBar: CueBar(title: '씬 편집', actions: [SceneCountButton(_b.length, editor: _editor, enabled: !_saving)]),
       body: SceneEditor(key: _editor, coach: _coach, paragraphs: [for (final p in s.paragraphs) p.text], boundaries: _b, onChanged: (b) => setState(() => _b = b)),
       bottomNavigationBar: FootBar(children: [
         CueButton('처음으로 되돌리기', onPressed: () => setState(() => _b = _initial)),

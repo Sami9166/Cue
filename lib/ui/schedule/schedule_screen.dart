@@ -243,6 +243,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
   Future<void> _edit(ScheduleItem it) async =>
       _after(await showEventSheet(context, ref, day: _sel, event: it.event));
 
+  Future<void> _editItem(ScheduleItem it) =>
+      it.isCue ? _edit(it) : _phoneItem(it);
+
+  Future<void> _openItem(ScheduleItem it) =>
+      it.scriptId == null ? _editItem(it) : _openReading(it);
+
   Future<void> _openReading(ScheduleItem it) async {
     final id = it.scriptId;
     if (id == null) return;
@@ -621,7 +627,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => _select(d),
+          onTap: () => _openItem(it),
+          onLongPress: () => _editItem(it),
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
@@ -1067,7 +1074,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
   );
 
   Widget _eventRow(ScheduleItem it, Widget lead) => InkWell(
-    onTap: it.isCue ? () => _edit(it) : () => _phoneItem(it),
+    onTap: () => _openItem(it),
+    onLongPress: () => _editItem(it),
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
@@ -1104,10 +1112,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
             ),
           ),
           if (it.scriptId != null)
-            IconButton(
-              tooltip: '연결된 대본 리딩 열기',
-              onPressed: () => _openReading(it),
-              icon: const Doodle('movie-clapper', width: 32, height: 32),
+            const Padding(
+              padding: EdgeInsets.all(8),
+              child: Doodle('movie-clapper', width: 32, height: 32),
             )
           else if (it.isCue)
             Padding(

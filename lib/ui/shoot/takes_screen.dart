@@ -146,14 +146,15 @@ class _TakesScreenState extends ConsumerState<TakesScreen>
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(top: 20, bottom: 2),
-              child: Text(
-                '테이크 ${scene.takes}',
-                style: cue(15, weight: FontWeight.w600),
-              ),
-            ),
-            if (scene.takes == 0)
+            if (scene.takes > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 20, bottom: 2),
+                child: Text(
+                  '테이크 ${scene.takes}',
+                  style: cue(15, weight: FontWeight.w600),
+                ),
+              )
+            else
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Text(
