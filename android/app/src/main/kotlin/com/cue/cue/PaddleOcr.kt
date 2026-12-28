@@ -22,7 +22,7 @@ class PaddleOcr(private val context: Context) {
         val env = OrtEnvironment.getEnvironment()
         val bytes = context.assets.open("flutter_assets/assets/ocr/$model.onnx").use { it.readBytes() }
         OrtSession.SessionOptions().use { options ->
-            options.setIntraOpNumThreads(2)
+            options.setIntraOpNumThreads(4)
             options.setInterOpNumThreads(1)
             env.createSession(bytes, options)
         }

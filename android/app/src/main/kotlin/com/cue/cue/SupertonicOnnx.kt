@@ -46,6 +46,7 @@ class SupertonicOnnx(context: Context) {
 
     private val root = File(context.noBackupFilesDir, "voice-supertonic-w8")
     private val worker = Executors.newSingleThreadExecutor()
+    private val audioWriter = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val generation = AtomicInteger()
     private val outputLock = Any()
@@ -180,17 +181,16 @@ class SupertonicOnnx(context: Context) {
     // Keep each model invocation short, including inputs without sentence punctuation.
     private fun chunks(text: String): List<String> {
         val result = mutableListOf<String>()
-        for (sentence in text.trim().split(Regex("(?<=[.!?])\\s+|\\n\\s*\\n+"))) {
-            var rest = sentence.trim()
-            while (rest.length > 120) {
-                var end = rest.lastIndexOf(' ', 120)
-                if (end < 40) end = 120
-                if (Character.isHighSurrogate(rest[end - 1])) end--
-                result.add(rest.substring(0, end).trim())
-                rest = rest.substring(end).trim()
-            }
-            if (rest.isNotEmpty()) result.add(rest)
+        var rest = text.trim()
+        while (rest.length > 120) {
+            var end = (119 downTo 39).firstOrNull { rest[it] in ".!?。！？" }
+                ?.plus(1) ?: rest.lastIndexOf(' ', 120)
+            if (end < 40) end = 120
+            if (Character.isHighSurrogate(rest[end - 1])) end--
+            result.add(rest.substring(0, end).trim())
+            rest = rest.substring(end).trim()
         }
+        if (rest.isNotEmpty()) result.add(rest)
         return result
     }
 
@@ -384,19 +384,30 @@ class SupertonicOnnx(context: Context) {
                 }
                 val cancelled = { generation.get() != ticket }
                 var written = 0
-                for ((index, chunk) in chunks(text).withIndex()) {
-                    if (cancelled()) return@execute
-                    val samples = if (index == 0 && cached != null && cached.chunk == chunk) cached.samples
-                        else synthesize(chunk, style, m, cancelled)
-                    var offset = 0
-                    while (offset < samples.size && generation.get() == ticket) {
-                        val count = speaker.write(
-                            samples, offset, minOf(2048, samples.size - offset), AudioTrack.WRITE_BLOCKING,
-                        )
-                        check(count > 0)
-                        offset += count
-                        written += count
+                // Keep one write in flight while the model prepares the next chunk.
+                var pending: java.util.concurrent.Future<Int>? = null
+                try {
+                    for ((index, chunk) in chunks(text).withIndex()) {
+                        if (cancelled()) return@execute
+                        val samples = if (index == 0 && cached != null && cached.chunk == chunk) cached.samples
+                            else synthesize(chunk, style, m, cancelled)
+                        written += pending?.get() ?: 0
+                        if (cancelled()) return@execute
+                        pending = audioWriter.submit<Int> {
+                            var offset = 0
+                            while (offset < samples.size && !cancelled()) {
+                                val count = speaker.write(
+                                    samples, offset, minOf(2048, samples.size - offset), AudioTrack.WRITE_BLOCKING,
+                                )
+                                check(count > 0)
+                                offset += count
+                            }
+                            offset
+                        }
                     }
+                } finally {
+                    // Do not release the track while another thread is writing to it.
+                    written += pending?.get() ?: 0
                 }
                 val deadline = SystemClock.elapsedRealtime() + 5000
                 while (generation.get() == ticket && speaker.playbackHeadPosition < written &&
@@ -433,7 +444,7 @@ class SupertonicOnnx(context: Context) {
         closed = true
         stopPlayback()
         cancelPreparation()
-        worker.execute { models?.close(); models = null }
+        worker.execute { audioWriter.shutdown(); models?.close(); models = null }
         worker.shutdown()
     }
 }
