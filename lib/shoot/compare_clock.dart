@@ -25,9 +25,6 @@ class AlignedPair {
 
   /// How far B is ahead (+) or behind (−) where it should be for A's position.
   int driftMs({required int positionA, required int positionB}) => (positionB - alignB) - (positionA - alignA);
-
-  bool needsResync({required int positionA, required int positionB, int toleranceMs = 80}) =>
-      driftMs(positionA: positionA, positionB: positionB).abs() > toleranceMs;
 }
 
 String _mss(int ms, {bool tenths = false}) {

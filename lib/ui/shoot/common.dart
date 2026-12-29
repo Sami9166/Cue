@@ -10,7 +10,7 @@ import '../../shoot/compare_clock.dart';
 import '../common/widgets.dart';
 import 'take_menu.dart';
 
-/// Camera, save, review and compare are landscape-only (design 7).
+/// Shares orientation and system bar settings across the video screens.
 class Landscape extends StatefulWidget {
   const Landscape({super.key, required this.child, this.allowPortrait = false, this.showBars = false});
   final Widget child;

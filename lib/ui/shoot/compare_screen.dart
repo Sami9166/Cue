@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -71,8 +72,8 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
   /// is still awaiting the players knows it is stale.
   int _gen = 0;
 
-  /// No B resync before this time (ms since epoch): every seek makes B load,
-  /// and seeking again before it settles only makes it fall further behind.
+  /// No resync seek before this time (ms since epoch): every seek makes the
+  /// video load, and seeking again before it settles only widens the gap.
   int _resyncAfter = 0;
 
   /// Slider drag: the shared time shown while dragging, and the latest one
@@ -96,6 +97,12 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
           durationB: _b!.duration,
         )
       : null;
+
+  /// The taller of the two shapes, so both videos get boxes of one height.
+  double get _narrowest {
+    final a = _a!.video.value.aspectRatio, b = _b!.video.value.aspectRatio;
+    return a < b ? a : b;
+  }
 
   @override
   void initState() {
@@ -330,19 +337,32 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
         _showSinglePlaybackFallback();
         return;
       }
-      // Speeds drift a little; pull B back onto A, then let it settle.
+      // Only the muted video is corrected, so the sound never breaks up.
+      final drift = p.driftMs(positionA: pa, positionB: pb);
+      final (heard, muted, mutedAt, ahead) = _soundA
+          ? (a.video, b.video, pb, drift)
+          : (b.video, a.video, pa, -drift);
+      await _setSpeed(heard, 1);
+      if (!mounted || gen != _gen) return;
       final now = DateTime.now().millisecondsSinceEpoch;
-      if (now >= _resyncAfter &&
-          p.needsResync(positionA: pa, positionB: pb, toleranceMs: 200)) {
+      if (ahead.abs() > 2000 && now >= _resyncAfter) {
         _resyncAfter = now + 1500;
-        _lastPb = -1;
-        _stalledB = 0;
-        await b.video.seekTo(
-          Duration(
-            milliseconds: p.positionsAt(p.sharedTimeOf(positionA: pa)).$2,
-          ),
-        );
+        _lastPa = _lastPb = -1;
+        _stalledA = _stalledB = 0;
+        await muted.seekTo(Duration(milliseconds: mutedAt - ahead));
+        return;
       }
+      // A seek takes longer to load than a small gap is worth and leaves the
+      // video behind again, so close the gap with speed instead.
+      // Near the end go slower, or the video overshoots.
+      final gap = ahead.abs();
+      final correcting = muted.value.playbackSpeed != 1;
+      final change = gap <= (correcting ? 40 : 100)
+          ? 0.0
+          : gap <= 300
+          ? .1
+          : .25;
+      await _setSpeed(muted, ahead > 0 ? 1 - change : 1 + change);
     } catch (error, stack) {
       debugPrint('CueCompare: synchronizing playback failed: $error\n$stack');
       await _stopLinked();
@@ -352,11 +372,20 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
     }
   }
 
+  Future<void> _setSpeed(VideoPlayerController v, double speed) async {
+    if (v.value.playbackSpeed != speed) await v.setPlaybackSpeed(speed);
+  }
+
   /// Never throws: it runs from catch blocks and timer callbacks.
   Future<void> _stopLinked() async {
     _gen++;
     _sync?.cancel();
     await _pauseBoth();
+    if (!mounted) return;
+    await Future.wait([
+      for (final s in [_a, _b])
+        if (s != null) _safely('speed', () => _setSpeed(s.video, 1)),
+    ]);
     if (mounted) setState(() => _playing = false);
   }
 
@@ -474,11 +503,35 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
   Widget build(BuildContext context) {
     final a = _a, b = _b, p = _pair;
     final writing = _editing != null;
-    // The memo is written where the other video was, beside its own.
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+    final stacked =
+        portrait &&
+        (writing ||
+            (a != null &&
+                b != null &&
+                a.video.value.aspectRatio > 1 &&
+                b.video.value.aspectRatio > 1));
     Widget side(String k, _Side s) => Expanded(
-      child: writing && _editing!.$1 != s ? _editor() : _panel(k, s, p != null),
+      child: writing && _editing!.$1 != s
+          ? _editor()
+          : !portrait || stacked
+          ? _panel(k, s, p != null)
+          // Side by side, a box is only as tall as the videos need. The rest
+          // of the screen goes to the controls, which keep at least 170.
+          : LayoutBuilder(
+              builder: (context, box) => _panel(
+                k,
+                s,
+                p != null,
+                videoHeight: min(
+                  box.maxWidth / _narrowest,
+                  max(0, box.maxHeight - 170),
+                ),
+              ),
+            ),
     );
     final screen = Landscape(
+      allowPortrait: true,
       child: Scaffold(
         backgroundColor: CueColors.dark,
         // The keyboard takes half the screen: leave the rest to the video.
@@ -550,26 +603,40 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                   children: [
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-                        child: Row(
+                        padding: portrait && !stacked
+                            ? const EdgeInsets.fromLTRB(8, 4, 8, 4)
+                            : const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                        child: Flex(
+                          direction: stacked ? Axis.vertical : Axis.horizontal,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             side('A', a),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 10, height: 10),
                             side('B', b),
                           ],
                         ),
                       ),
                     ),
+                    if (stacked && !writing) ...[
+                      _portraitControls('A', a, p != null),
+                      _portraitControls('B', b, p != null),
+                    ],
                     if (writing) const SizedBox(height: 6) else _foot(a, b, p),
                   ],
                 ),
         ),
       ),
     );
-    final ready = a != null && b != null && _error == null &&
-        !_playing && !_busy && a.mark == null && b.mark == null &&
-        !a.video.value.isPlaying && !b.video.value.isPlaying &&
+    final ready =
+        a != null &&
+        b != null &&
+        _error == null &&
+        !_playing &&
+        !_busy &&
+        a.mark == null &&
+        b.mark == null &&
+        !a.video.value.isPlaying &&
+        !b.video.value.isPlaying &&
         MediaQuery.orientationOf(context) == Orientation.landscape;
     return PopScope(
       canPop: !writing,
@@ -585,7 +652,9 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
   }
 
   // .cpanel
-  Widget _panel(String k, _Side s, bool linked) {
+  Widget _panel(String k, _Side s, bool linked, {double? videoHeight}) {
+    final columns = videoHeight != null;
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
     final v = s.video;
     final soundHere = (k == 'A') == _soundA;
     final playing = v.value.isPlaying;
@@ -599,11 +668,14 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
         : s.mark != null
         ? const Color(0x997FB23B)
         : Colors.transparent;
+    Widget fit(Widget video) => videoHeight == null
+        ? Expanded(child: video)
+        : SizedBox(height: videoHeight, child: video);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: GestureDetector(
+        fit(
+          GestureDetector(
             onTap: writing
                 ? null
                 : linked
@@ -643,33 +715,41 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                       ),
                     // .ctag
                     Positioned(
-                      left: 10,
-                      top: 9,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0x66000000),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '$k 테이크 ${two(s.take.takeNo)}${s.take.isBest ? ' ★' : ''}',
-                              style: cue(14, color: Colors.white),
-                            ),
-                            if (soundHere) ...[
-                              const SizedBox(width: 5),
-                              const CueIcon(
-                                'sound',
-                                size: 13,
-                                color: Colors.white,
+                      left: 8,
+                      right: 8,
+                      top: 8,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0x66000000),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  '$k 테이크 ${two(s.take.takeNo)}${s.take.isBest ? ' ★' : ''}',
+                                  style: cue(14, color: Colors.white),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
+                              if (soundHere) ...[
+                                const SizedBox(width: 5),
+                                const CueIcon(
+                                  'sound',
+                                  size: 13,
+                                  color: Colors.white,
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -687,12 +767,14 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            '시작 ${clockLabel(s.mark ?? 0)} / 현재 ${clockLabel(s.pos)}',
+                            portrait
+                                ? clockLabel(s.pos)
+                                : '시작 ${clockLabel(s.mark ?? 0)} / 현재 ${clockLabel(s.pos)}',
                             style: cue(14, color: const Color(0xFFD7E4CA)),
                           ),
                         ),
                       ),
-                    if (s.listOpen && !writing)
+                    if (s.listOpen && !writing && !columns)
                       Positioned.fill(
                         child: _NoteList(
                           notes: s.notes,
@@ -706,20 +788,120 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
             ),
           ),
         ),
+        if (columns && !linked) ...[
+          if (_a!.take.description.isNotEmpty ||
+              _b!.take.description.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                s.take.description,
+                style: cue(14, color: CueColors.onDarkSoft, height: 1.4),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  clockLabel(s.pos),
+                  style: cue(13, color: CueColors.onDark),
+                ),
+                Text(
+                  clockLabel(s.duration),
+                  style: cue(13, color: CueColors.onDarkSoft),
+                ),
+              ],
+            ),
+          ),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              activeTrackColor: CueColors.lime,
+              inactiveTrackColor: const Color(0x44FFFFFF),
+              thumbColor: CueColors.lime,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+              overlayShape: SliderComponentShape.noOverlay,
+            ),
+            child: SizedBox(
+              height: 42,
+              child: Slider(
+                padding: const EdgeInsets.symmetric(horizontal: 7),
+                semanticFormatterCallback: (ms) =>
+                    '$k ${clockLabel(ms.round())}',
+                min: 0,
+                max: s.duration <= 0 ? 1 : s.duration.toDouble(),
+                value: s.pos.clamp(0, s.duration).toDouble(),
+                onChanged: (ms) => _safely(
+                  'seek',
+                  () => v.seekTo(Duration(milliseconds: ms.round())),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(height: 48, child: _markButton(k, s)),
+        ],
+        if (columns) ...[
+          if (linked)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _NotePill(
+                icon: 'edit',
+                label: '메모',
+                semanticLabel: '$k 메모 남기기',
+                outlined: true,
+                wide: true,
+                onTap: () => _addNote(s),
+              ),
+            ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: s.notes.isEmpty
+                  ? null
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(CueRadius.sm),
+                      child: _NoteList(
+                        notes: s.notes,
+                        current: s.currentNote,
+                        inline: true,
+                        onTap: (n) => _openNote(s, n),
+                      ),
+                    ),
+            ),
+          ),
+        ],
+        if (portrait &&
+            !columns &&
+            !writing &&
+            !linked &&
+            (_a!.notes.isNotEmpty || _b!.notes.isNotEmpty))
+          SizedBox(
+            height: 44,
+            child: Row(children: _noteRow(k, s, compact: true)),
+          ),
         // Linked play gives this line to the memos.
-        if (!linked && !writing && s.take.description.isNotEmpty)
+        if (!linked &&
+            !writing &&
+            !columns &&
+            (portrait
+                ? (_a!.take.description.isNotEmpty ||
+                      _b!.take.description.isNotEmpty)
+                : s.take.description.isNotEmpty))
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Text(
               s.take.description,
               style: cue(14, color: CueColors.onDarkSoft, height: 1.4),
-              maxLines: 2,
+              maxLines: portrait ? 1 : 2,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-        if (linked && !writing)
+        if (linked && !writing && !portrait)
           SizedBox(height: 46, child: Row(children: _noteRow(k, s, add: true))),
-        if (!linked && !writing) ...[
+        if (!linked && !writing && !portrait) ...[
           // .ctl
           SizedBox(
             height: 34,
@@ -738,49 +920,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
               children: [
                 ..._noteRow(k, s),
                 const SizedBox(width: 6),
-                // .setsync: 48 high to tap, 38 to see.
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _mark(s),
-                  child: Center(
-                    child: SizedBox(
-                      key: _coach[k == 'A' ? CoachPoint.matchA : CoachPoint.matchB],
-                      height: 38,
-                      child: Material(
-                        color: s.mark == null
-                            ? Colors.transparent
-                            : CueColors.lime,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(color: CueColors.lime),
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: () => _mark(s),
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 34),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            alignment: Alignment.center,
-                            child: Text(
-                              s.mark == null
-                                  ? '시작점 지정'
-                                  : '✓ ${clockLabel(s.mark!)}',
-                              style: cue(
-                                14,
-                                weight: s.mark == null
-                                    ? FontWeight.w400
-                                    : FontWeight.w600,
-                                color: s.mark == null
-                                    ? CueColors.lime
-                                    : CueColors.onLime,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                _markButton(k, s),
               ],
             ),
           ),
@@ -789,9 +929,95 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
     );
   }
 
+  Widget _markButton(String k, _Side s) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: () => _mark(s),
+    child: Center(
+      child: SizedBox(
+        key: _coach[k == 'A' ? CoachPoint.matchA : CoachPoint.matchB],
+        height: 38,
+        child: Material(
+          color: s.mark == null ? Colors.transparent : CueColors.lime,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: CueColors.lime),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => _mark(s),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 34),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.center,
+              child: Text(
+                s.mark == null ? '시작점 지정' : '✓ ${clockLabel(s.mark!)}',
+                style: cue(
+                  14,
+                  weight: s.mark == null ? FontWeight.w400 : FontWeight.w600,
+                  color: s.mark == null ? CueColors.lime : CueColors.onLime,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _portraitControls(String k, _Side s, bool linked) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: SizedBox(
+        height: 48,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 24,
+              child: Text(
+                k,
+                style: cue(
+                  16,
+                  weight: FontWeight.w700,
+                  color: CueColors.onDark,
+                ),
+              ),
+            ),
+            if (linked)
+              ..._noteRow(
+                k,
+                s,
+                add: true,
+                compact: MediaQuery.sizeOf(context).width < 360,
+              )
+            else ...[
+              Expanded(
+                child: TimeLine(
+                  positionMs: s.pos,
+                  durationMs: s.duration,
+                  dark: true,
+                  onSeek: (ms) => _safely(
+                    'seek',
+                    () => s.video.seekTo(Duration(milliseconds: ms)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _markButton(k, s),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   /// One line however many memos there are: the current one, and how many
   /// there are in all (opens the list over the video).
-  List<Widget> _noteRow(String k, _Side s, {bool add = false}) {
+  List<Widget> _noteRow(
+    String k,
+    _Side s, {
+    bool add = false,
+    bool compact = false,
+  }) {
     // A memo just marked holds its place, so the next one can't slide in
     // under the finger about to tap it.
     final n =
@@ -803,7 +1029,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
             : Align(
                 alignment: Alignment.centerLeft,
                 child: _NotePill(
-                  time: clockLabel(n.positionMs),
+                  time: compact ? null : clockLabel(n.positionMs),
                   label: n.body.isEmpty ? '메모 쓰기' : n.body,
                   outlined: n.body.isEmpty,
                   color: n.id == _freshNote ? CueColors.lime : null,
@@ -896,6 +1122,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
         _safely('volume', _applySound);
       },
     );
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
     final children = <Widget>[];
     if (p == null) {
       final hint = a.mark == null && b.mark == null
@@ -908,45 +1135,50 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
             height: 48,
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text(hint, style: cue(14, color: CueColors.onDark, height: 1.5)),
+              child: Text(
+                hint,
+                style: cue(14, color: CueColors.onDark, height: 1.5),
+              ),
             ),
           ),
         ),
         sound,
       ]);
     } else {
+      final reset = _DarkPill(
+        icon: 'restart',
+        label: '시작점 초기화',
+        onTap: _unlink,
+      );
       final t = (_dragT ?? p.sharedTimeOf(positionA: a.pos)).clamp(
         p.minT,
         p.maxT,
       );
-      children.addAll([
-        _DarkPill(icon: 'restart', label: '시작점 초기화', onTap: _unlink),
-        const SizedBox(width: 8),
-        Semantics(
-          button: true,
-          label: _playing ? '일시정지' : '같이 재생',
-          child: Material(
-            color: CueColors.lime,
+      final play = Semantics(
+        button: true,
+        label: _playing ? '일시정지' : '같이 재생',
+        child: Material(
+          color: CueColors.lime,
+          borderRadius: BorderRadius.circular(CueRadius.md),
+          child: InkWell(
             borderRadius: BorderRadius.circular(CueRadius.md),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(CueRadius.md),
-              onTap: _playLinked,
-              child: SizedBox(
-                width: 52,
-                height: 44,
-                child: Center(
-                  child: CueIcon(
-                    _playing ? 'pause' : 'play',
-                    size: 17,
-                    filled: true,
-                    color: CueColors.onLime,
-                  ),
+            onTap: _playLinked,
+            child: SizedBox(
+              width: portrait ? 76 : 52,
+              height: portrait ? 48 : 44,
+              child: Center(
+                child: CueIcon(
+                  _playing ? 'pause' : 'play',
+                  size: 17,
+                  filled: true,
+                  color: CueColors.onLime,
                 ),
               ),
             ),
           ),
         ),
-        const SizedBox(width: 8),
+      );
+      final timeline = [
         SizedBox(
           width: 74,
           child: Text(
@@ -986,6 +1218,39 @@ class _CompareScreenState extends ConsumerState<CompareScreen>
             ),
           ),
         ),
+      ];
+      if (portrait) {
+        Widget end(Alignment at, Widget child) => Expanded(
+          child: Align(
+            alignment: at,
+            child: FittedBox(fit: BoxFit.scaleDown, child: child),
+          ),
+        );
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+          child: Column(
+            children: [
+              SizedBox(height: 44, child: Row(children: timeline)),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  end(Alignment.centerLeft, reset),
+                  const SizedBox(width: 8),
+                  play,
+                  const SizedBox(width: 8),
+                  end(Alignment.centerRight, sound),
+                ],
+              ),
+            ],
+          ),
+        );
+      }
+      children.addAll([
+        reset,
+        const SizedBox(width: 8),
+        play,
+        const SizedBox(width: 8),
+        ...timeline,
         sound,
       ]);
     }
@@ -1006,6 +1271,7 @@ class _NotePill extends StatelessWidget {
     this.semanticLabel,
     this.color,
     this.outlined = false,
+    this.wide = false,
   });
   final String label;
   final VoidCallback onTap;
@@ -1016,6 +1282,9 @@ class _NotePill extends StatelessWidget {
   /// A light fill; the text turns dark on it.
   final Color? color;
   final bool outlined;
+
+  /// Fills the width given, with the label in the middle.
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
@@ -1047,7 +1316,8 @@ class _NotePill extends StatelessWidget {
                   : null,
             ),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (icon != null) ...[
                   CueIcon(icon!, size: 15, color: fg),
@@ -1080,13 +1350,16 @@ class _NotePill extends StatelessWidget {
   }
 }
 
-/// All memos of one take, over its video. Opens at the current one.
+/// All memos of one take. Opens at the current one: over the video, or
+/// [inline] under it, where it also follows playback.
 class _NoteList extends StatefulWidget {
   const _NoteList({
     required this.notes,
     required this.current,
     required this.onTap,
+    this.inline = false,
   });
+  final bool inline;
   final List<TakeNote> notes;
   final TakeNote? current;
   final ValueChanged<TakeNote> onTap;
@@ -1100,12 +1373,20 @@ class _NoteListState extends State<_NoteList> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_current.currentContext case final c?) {
-        Scrollable.ensureVisible(c, alignment: .3);
-      }
-    });
+    _showCurrent();
   }
+
+  @override
+  void didUpdateWidget(_NoteList old) {
+    super.didUpdateWidget(old);
+    if (widget.inline && widget.current?.id != old.current?.id) _showCurrent();
+  }
+
+  void _showCurrent() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (_current.currentContext case final c?) {
+      Scrollable.ensureVisible(c, alignment: .3);
+    }
+  });
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -1123,8 +1404,8 @@ class _NoteListState extends State<_NoteList> {
                 onTap: () => widget.onTap(n),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 44),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.inline ? 10 : 16,
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
@@ -1209,7 +1490,11 @@ class _DarkPill extends StatelessWidget {
 
 /// `.sound`: A / B audio source.
 class _SoundToggle extends StatelessWidget {
-  const _SoundToggle({super.key, required this.soundA, required this.onChanged});
+  const _SoundToggle({
+    super.key,
+    required this.soundA,
+    required this.onChanged,
+  });
   final bool soundA;
   final ValueChanged<bool> onChanged;
   @override
